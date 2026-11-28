@@ -1,0 +1,12 @@
+[Unit]
+Description=Körjournal – surfzon eller egen åtkomstpunkt
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/opt/korjournal/netwatch.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

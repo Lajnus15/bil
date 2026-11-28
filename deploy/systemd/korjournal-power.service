@@ -1,0 +1,10 @@
+[Unit]
+Description=Körjournal – tändningsövervakning och säker avstängning
+After=korjournal-logger.service
+
+[Service]
+ExecStart=/opt/korjournal/venv/bin/korjournal-power
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

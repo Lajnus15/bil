@@ -1,0 +1,29 @@
+import { defineConfig, type Plugin } from 'vite';
+import preact from '@preact/preset-vite';
+import { readFileSync } from 'node:fs';
+
+/** Skapar sw.js med lista över alla byggda filer (app-skalet cachas för offline-bruk). */
+function serviceWorker(): Plugin {
+  return {
+    name: 'korjournal-sw',
+    apply: 'build',
+    generateBundle(_opts, bundle) {
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      const assets = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon.svg', ...files];
+      const version = Date.now().toString(36);
+      const src = readFileSync('src/sw-template.js', 'utf8')
+        .replace('__VERSION__', version)
+        .replace('__ASSETS__', JSON.stringify(assets));
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: src });
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [preact(), serviceWorker()],
+  base: './',
+  build: { outDir: 'dist', sourcemap: false, chunkSizeWarningLimit: 800 },
+  server: {
+    proxy: { '/api': { target: process.env.KORJOURNAL_API ?? 'http://127.0.0.1:8080', changeOrigin: true } },
+  },
+});

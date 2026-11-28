@@ -1,0 +1,9 @@
+[Unit]
+Description=Körjournal – säkerhetskopia vid start och varannan körtimme
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=2h
+
+[Install]
+WantedBy=timers.target

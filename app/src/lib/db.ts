@@ -1,0 +1,63 @@
+/** Lokal lagring i telefonen (IndexedDB): cache av resor och utkorg med osynkade ändringar. */
+import { openDB, type IDBPDatabase } from 'idb';
+import type { Op, Trip } from './types';
+
+let dbp: Promise<IDBPDatabase> | null = null;
+
+export function db() {
+  if (!dbp) {
+    dbp = openDB('korjournal', 1, {
+      upgrade(d) {
+        const trips = d.createObjectStore('trips', { keyPath: 'id' });
+        trips.createIndex('start_ts', 'start_ts');
+        d.createObjectStore('outbox', { keyPath: 'op_id' }).createIndex('created', 'created');
+        d.createObjectStore('kv');
+      },
+    });
+    // Be webbläsaren att inte rensa lagringen automatiskt.
+    navigator.storage?.persist?.().catch(() => undefined);
+  }
+  return dbp;
+}
+
+export async function putTrips(trips: Trip[]) {
+  const d = await db();
+  const tx = d.transaction('trips', 'readwrite');
+  for (const t of trips) {
+    const old = await tx.store.get(t.id) as Trip | undefined;
+    // Behåll rutt från detaljhämtning om listan saknar den.
+    await tx.store.put(old?.route && !t.route ? { ...t, route: old.route, odometer_estimate: t.odometer_estimate ?? old.odometer_estimate } : t);
+  }
+  await tx.done;
+}
+
+export async function getTrip(id: number): Promise<Trip | undefined> {
+  return (await db()).get('trips', id);
+}
+
+export async function tripsBetween(startIso: string, endIso: string): Promise<Trip[]> {
+  const d = await db();
+  const all = await d.getAllFromIndex('trips', 'start_ts', IDBKeyRange.bound(startIso, endIso, false, true));
+  return (all as Trip[]).sort((a, b) => b.start_ts.localeCompare(a.start_ts));
+}
+
+export async function allTrips(): Promise<Trip[]> {
+  return ((await (await db()).getAll('trips')) as Trip[]).sort((a, b) => b.start_ts.localeCompare(a.start_ts));
+}
+
+export async function kvGet<T>(key: string): Promise<T | undefined> {
+  return (await db()).get('kv', key);
+}
+export async function kvSet(key: string, value: any) {
+  await (await db()).put('kv', value, key);
+}
+
+export async function outboxAll(): Promise<Op[]> {
+  return (await (await db()).getAllFromIndex('outbox', 'created')) as Op[];
+}
+export async function outboxPut(op: Op) {
+  await (await db()).put('outbox', op);
+}
+export async function outboxDelete(id: string) {
+  await (await db()).delete('outbox', id);
+}

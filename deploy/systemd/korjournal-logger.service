@@ -1,0 +1,16 @@
+[Unit]
+Description=Körjournal – GPS-loggning
+Requires=korjournal-check.service
+After=korjournal-check.service gpsd.socket gpsd.service
+Wants=gpsd.service
+
+[Service]
+User=korjournal
+ExecStart=/opt/korjournal/venv/bin/korjournal-logger
+Restart=always
+RestartSec=2
+TimeoutStopSec=15
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

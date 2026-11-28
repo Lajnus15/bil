@@ -1,0 +1,70 @@
+/* Körjournal service worker – genereras vid bygget (se vite.config.ts).
+ *
+ * - App-skalet cachas så att appen öppnas även när telefonen inte är ansluten till Pi:n.
+ * - /api/* går alltid mot nätet (data cachas av appen själv i IndexedDB).
+ * - OSM-kartrutor cachas (cache-first) så att tidigare visade kartor fungerar offline.
+ */
+const VERSION = '__VERSION__';
+const SHELL = `shell-${VERSION}`;
+const TILES = 'tiles-v1';
+const ASSETS = __ASSETS__;
+const MAX_TILES = 3000;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('shell-') && k !== SHELL).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+async function trimTiles() {
+  const cache = await caches.open(TILES);
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - MAX_TILES; i++) await cache.delete(keys[i]);
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  if (url.hostname.endsWith('tile.openstreetmap.org')) {
+    event.respondWith(
+      caches.open(TILES).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        try {
+          const res = await fetch(req);
+          if (res.ok || res.type === 'opaque') {
+            cache.put(req, res.clone());
+            trimTiles();
+          }
+          return res;
+        } catch (e) {
+          return new Response('', { status: 504 });
+        }
+      }),
+    );
+    return;
+  }
+
+  if (url.origin !== self.location.origin || url.pathname.includes('/api/')) return;
+
+  // App-skal: cache först, uppdatera i bakgrunden.
+  event.respondWith(
+    caches.open(SHELL).then(async (cache) => {
+      const hit = await cache.match(req, { ignoreSearch: true }) ||
+        (req.mode === 'navigate' ? await cache.match('./') : undefined);
+      const network = fetch(req).then((res) => {
+        if (res.ok && ASSETS.some((a) => url.pathname.endsWith(a.replace('./', '/')))) cache.put(req, res.clone());
+        return res;
+      }).catch(() => undefined);
+      return hit || (await network) || new Response('Offline', { status: 503 });
+    }),
+  );
+});

@@ -1,0 +1,204 @@
+/** Appens tillstånd, synkronisering och utkorg.
+ *
+ * Alla ändringar sparas först lokalt i utkorgen (IndexedDB) och visas direkt.
+ * De skickas till Pi:n när den går att nå. Varje ändring har ett unikt op_id så att
+ * en ändring som skickats två gånger (t.ex. vid avbrott mitt i svaret) bara verkställs en gång.
+ */
+import { signal, computed } from '@preact/signals';
+import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
+import { allTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putTrips } from './db';
+import type { Op, OpKind, Status, Trip, TripEditable } from './types';
+
+export const online = signal<boolean | null>(null);      // kontakt med Pi:n
+export const loggedIn = signal<boolean>(!!getToken());
+export const outbox = signal<Op[]>([]);
+export const trips = signal<Trip[]>([]);
+export const status = signal<Status | null>(null);
+export const lastSync = signal<string | null>(null);
+export const syncing = signal(false);
+export const pendingCount = computed(() => outbox.value.filter((o) => o.state === 'pending').length);
+export const problemOps = computed(() => outbox.value.filter((o) => o.state !== 'pending'));
+
+export async function loadLocal() {
+  outbox.value = await outboxAll();
+  trips.value = await allTrips();
+  lastSync.value = (await kvGet<string>('lastSync')) ?? null;
+}
+
+/** Resa med väntande lokala ändringar applicerade (det användaren ska se). */
+export function withPending(t: Trip, ops: Op[] = outbox.value): Trip {
+  let out = t;
+  for (const op of ops) {
+    if (op.kind === 'trip_patch' && op.trip_id === t.id && op.state !== 'failed') {
+      out = { ...out, ...op.payload.changes };
+      const ch = op.payload.changes;
+      if ('start_address' in ch) { out.start_address_manual = ch.start_address; out.start_address = ch.start_address || t.start_address_auto; }
+      if ('end_address' in ch) { out.end_address_manual = ch.end_address; out.end_address = ch.end_address || t.end_address_auto; }
+      if ('distance_km_override' in ch) out.distance_km = ch.distance_km_override ?? t.gps_distance_km;
+    }
+  }
+  return out;
+}
+
+export function hasPending(tripId: number) {
+  return outbox.value.some((o) => o.trip_id === tripId && o.kind === 'trip_patch');
+}
+
+async function enqueue(kind: OpKind, payload: Record<string, any>, extra: Partial<Op> = {}) {
+  const op: Op = { op_id: uuid(), kind, created: new Date().toISOString(), payload, state: 'pending', attempts: 0, ...extra };
+  await outboxPut(op);
+  outbox.value = [...outbox.value, op];
+  void sync();
+  return op;
+}
+
+export function saveTrip(t: Trip, changes: Partial<TripEditable>, reason?: string) {
+  // Basrevision = senaste kända serverversion; servern slår ihop ändringar i olika fält.
+  return enqueue('trip_patch', { changes, reason: reason || null }, { trip_id: t.id, base_revision: t.revision });
+}
+export const saveOdometer = (p: Record<string, any>) => enqueue('odometer', p);
+export const saveVehicle = (changes: Record<string, any>) => enqueue('vehicle', { changes });
+export const savePlace = (data: Record<string, any>, id?: number) => enqueue('place', { data, id });
+export const saveGeocode = (tripId: number, which: 'start' | 'end', address: string) =>
+  enqueue('geocode', { which, address, source: 'nominatim' }, { trip_id: tripId });
+
+export async function discardOp(op: Op) {
+  await outboxDelete(op.op_id);
+  outbox.value = outbox.value.filter((o) => o.op_id !== op.op_id);
+}
+
+/** Skicka en konfliktande ändring igen och skriv över serverns värde. */
+export async function forceOp(op: Op) {
+  const next: Op = { ...op, state: 'pending', error: undefined, conflict: undefined, payload: { ...op.payload, force: true } };
+  await outboxPut(next);
+  outbox.value = outbox.value.map((o) => (o.op_id === op.op_id ? next : o));
+  void sync();
+}
+
+async function send(op: Op): Promise<any> {
+  const cid = clientId();
+  switch (op.kind) {
+    case 'trip_patch':
+      return api(`trips/${op.trip_id}`, {
+        method: 'PATCH',
+        json: { changes: op.payload.changes, base_revision: op.base_revision, op_id: op.op_id,
+          reason: op.payload.reason, client_id: cid, force: !!op.payload.force },
+      });
+    case 'odometer':
+      return op.payload.id
+        ? api(`odometer/${op.payload.id}`, { method: 'PUT', json: { ...op.payload, op_id: op.op_id, client_id: cid } })
+        : api('odometer', { method: 'POST', json: { ...op.payload, op_id: op.op_id, client_id: cid } });
+    case 'vehicle':
+      return api('vehicle', { method: 'PUT', json: { changes: op.payload.changes, op_id: op.op_id, client_id: cid } });
+    case 'place':
+      return op.payload.id
+        ? api(`places/${op.payload.id}`, { method: 'PUT', json: { data: op.payload.data, op_id: op.op_id, client_id: cid } })
+        : api('places', { method: 'POST', json: { data: op.payload.data, op_id: op.op_id, client_id: cid } });
+    case 'geocode':
+      return api(`trips/${op.trip_id}/geocode`, { method: 'PUT', json: op.payload });
+  }
+}
+
+async function updateOp(op: Op) {
+  await outboxPut(op);
+  outbox.value = outbox.value.map((o) => (o.op_id === op.op_id ? op : o));
+}
+
+/** Skicka utkorgen i ordning. Avbryts vid nätverksfel (försöker igen senare). */
+export async function flushOutbox(): Promise<boolean> {
+  const ops = await outboxAll();
+  for (const op of ops) {
+    if (op.state !== 'pending') continue;
+    try {
+      const res = await send(op);
+      await outboxDelete(op.op_id);
+      outbox.value = outbox.value.filter((o) => o.op_id !== op.op_id);
+      if (op.kind === 'trip_patch' && res?.trip) {
+        await mergeTrips([res.trip]);
+        // Efterföljande ändringar av samma resa byggde på samma revision → flytta fram basen.
+        for (const later of outbox.value) {
+          if (later.kind === 'trip_patch' && later.trip_id === op.trip_id && later.base_revision === op.base_revision) {
+            await updateOp({ ...later, base_revision: res.trip.revision });
+          }
+        }
+      }
+    } catch (e) {
+      if (e instanceof NetworkError) { online.value = false; return false; }
+      if (e instanceof ApiError && e.status === 401) { loggedIn.value = false; return false; }
+      if (e instanceof ApiError && e.status === 409) {
+        await updateOp({ ...op, state: 'conflict', conflict: { fields: e.body.fields, current: e.body.current }, attempts: op.attempts + 1 });
+        if (e.body?.current) await mergeTrips([e.body.current]);
+      } else if (e instanceof ApiError && e.status >= 500) {
+        await updateOp({ ...op, attempts: op.attempts + 1 });
+        return false;
+      } else {
+        await updateOp({ ...op, state: 'failed', error: (e as Error).message, attempts: op.attempts + 1 });
+      }
+    }
+  }
+  return true;
+}
+
+export async function mergeTrips(list: Trip[]) {
+  await putTrips(list);
+  const map = new Map(trips.value.map((t) => [t.id, t]));
+  for (const t of list) map.set(t.id, { ...map.get(t.id), ...t, route: t.route ?? map.get(t.id)?.route });
+  trips.value = [...map.values()].sort((a, b) => b.start_ts.localeCompare(a.start_ts));
+}
+
+let syncPromise: Promise<void> | null = null;
+
+/** Full synk: skicka utkorg, hämta resor (aktuellt + föregående år) och status. */
+export function sync(full = false): Promise<void> {
+  if (syncPromise) return syncPromise;
+  syncPromise = (async () => {
+    if (!getToken()) { loggedIn.value = false; return; }
+    syncing.value = true;
+    try {
+      const flushed = await flushOutbox();
+      if (!flushed) return;
+      const year = new Date().getFullYear();
+      const fetchYears = full ? [year, year - 1] : [year];
+      const fresh: Trip[] = [];
+      for (const y of fetchYears) fresh.push(...await api<Trip[]>(`trips?year=${y}&limit=5000`, { timeout: 20000 }));
+      // Resor från december föregående år behövs i början av januari.
+      if (!full && new Date().getMonth() === 0) fresh.push(...await api<Trip[]>(`trips?year=${year - 1}&month=12`));
+      await mergeTrips(fresh);
+      status.value = await api<Status>('status');
+      online.value = true;
+      lastSync.value = new Date().toISOString();
+      await kvSet('lastSync', lastSync.value);
+    } catch (e) {
+      if (e instanceof NetworkError) online.value = false;
+      else if (e instanceof ApiError && e.status === 401) loggedIn.value = false;
+      else console.error(e);
+    } finally {
+      syncing.value = false;
+    }
+  })().finally(() => { syncPromise = null; });
+  return syncPromise;
+}
+
+export async function fetchTripDetail(id: number): Promise<Trip | null> {
+  try {
+    const t = await api<Trip>(`trips/${id}`);
+    await mergeTrips([t]);
+    online.value = true;
+    return t;
+  } catch (e) {
+    if (e instanceof NetworkError) online.value = false;
+    return null;
+  }
+}
+
+/** Startar periodisk synk och synk när appen blir synlig/nätet ändras. */
+let loopStarted = false;
+export function startSyncLoop() {
+  if (loopStarted) { void sync(true); return; }
+  loopStarted = true;
+  void loadLocal().then(() => sync(true));
+  setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void sync(); });
+  window.addEventListener('online', () => void sync());
+  window.addEventListener('offline', () => { online.value = false; });
+}

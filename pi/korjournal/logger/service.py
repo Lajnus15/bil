@@ -69,11 +69,11 @@ class LoggerService:
         # GPS-tiden är den enda pålitliga klockan. Starttiden beräknas från drifttiden.
         boot_ts = fix.ts - timedelta(seconds=max(0.0, _uptime_s()))
         self.store.set_first_fix(fix.ts, boot_ts)
+        self.detector.session_start = max(boot_ts, fix.ts - timedelta(seconds=300))
         if self._pending_anchor is not None:
             lat, lon = self._pending_anchor
             # Bilen har stått på sista kända position sedan den startades.
-            anchor_ts = max(boot_ts, fix.ts - timedelta(seconds=300))
-            self.detector.restore_anchor(lat, lon, anchor_ts)
+            self.detector.restore_anchor(lat, lon, self.detector.session_start)
         log.info("Första GPS-fix %s (%.5f, %.5f)", iso(fix.ts), fix.lat, fix.lon)
 
     def handle_fix(self, fix: Fix) -> None:

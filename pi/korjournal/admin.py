@@ -35,6 +35,9 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--password", help="(annars frågas interaktivt)")
     sub.add_parser("init-db", help="skapa/migrera databasen")
     sub.add_parser("revoke-tokens", help="logga ut alla enheter")
+    dp = sub.add_parser("demo", help="fyll en (ny) databas med simulerade resor – endast för test")
+    dp.add_argument("--days", type=int, default=30)
+    dp.add_argument("--classify", action="store_true", help="klassificera en del av resorna")
     vp = sub.add_parser("set-vehicle", help="sätt registreringsnummer m.m.")
     vp.add_argument("--registration")
     vp.add_argument("--description")
@@ -57,6 +60,8 @@ def main(argv: list[str] | None = None) -> int:
         _set_config_value(cfg_path, "password_hash", hash_password(pw))
         print(f"Lösenord sparat i {cfg_path}. Starta om API-tjänsten: systemctl restart korjournal-api")
         return 0
+    if args.cmd == "demo":
+        return _demo(cfg, args)
     conn = open_db(cfg.db_path)
     if args.cmd == "init-db":
         print(f"Databas klar: {cfg.db_path}")
@@ -68,6 +73,62 @@ def main(argv: list[str] | None = None) -> int:
                                      "default_driver": args.driver, "company": args.company}.items() if v}
         Journal(conn).update_vehicle(changes, reason="admin")
         print("Fordon uppdaterat")
+    return 0
+
+
+def _demo(cfg, args) -> int:
+    import json
+    import tempfile
+    from datetime import datetime, timezone
+
+    from .journal import Journal
+    from .logger.gps_reader import FileSource
+    from .logger.service import LoggerService
+    from .sim import demo_places, demo_sessions
+
+    conn = open_db(cfg.db_path)
+    if conn.execute("SELECT COUNT(*) FROM trips").fetchone()[0]:
+        print("Databasen innehåller redan resor – demo körs bara på en tom databas", file=sys.stderr)
+        return 1
+    j = Journal(conn, cfg.timezone)
+    j.update_vehicle({"registration": "ABC 123", "description": "Volvo V60", "default_driver": "Kim Svensson",
+                      "company": "Exempelbolaget AB"}, reason="demo")
+    for p in demo_places():
+        j.save_place(p)
+    conn.close()
+    sessions = demo_sessions(args.days)
+    cfg.commit_interval_s = 0
+    with tempfile.TemporaryDirectory() as d:
+        for i, fixes in enumerate(sessions + [[]]):
+            path = f"{d}/s{i}.jsonl"
+            with open(path, "w") as fh:
+                if not fixes:   # sista: Pi:n startar "nu" hemma och stänger gårdagens resa
+                    from .sim import DEMO_PLACES, Track
+                    tr = Track(DEMO_PLACES["Hem"][0], DEMO_PLACES["Hem"][1], datetime.now(timezone.utc)).stand(20)
+                    fixes = tr.fixes
+                for f in fixes:
+                    fh.write(json.dumps({"class": "TPV", "mode": 3, "time": f.ts.isoformat().replace("+00:00", "Z"),
+                                         "lat": f.lat, "lon": f.lon, "speed": f.speed, "hdop": f.hdop}) + "\n")
+                if i < len(sessions):
+                    fh.write('{"class": "_POWER_CUT"}\n')
+            svc = LoggerService(cfg, FileSource(path))
+            svc.run()
+    conn = open_db(cfg.db_path)
+    j = Journal(conn, cfg.timezone)
+    trips = sorted(j.list_trips(limit=100000), key=lambda t: t["start_ts"])
+    year = datetime.now().year
+    j.set_odometer(year, "year_start", 48210, f"{year}-01-01", reason="demo")
+    if args.classify:
+        for t in trips[: max(0, len(trips) - 6)]:
+            if t["end_place"] in ("Acme AB", "Nordbygg"):
+                place = next(p for p in demo_places() if p["name"] == t["end_place"])
+                j.update_trip(t["id"], {"classification": "business", "customer": place["default_customer"],
+                                        "purpose": place["default_purpose"], "visit_address": place["address"]})
+            elif t["end_place"] == "Kontoret" or t["start_place"] == "Kontoret":
+                j.update_trip(t["id"], {"classification": "business", "purpose": "Resa till/från kontoret (ärende)"})
+            else:
+                j.update_trip(t["id"], {"classification": "private"})
+    print(f"Demo klar: {len(trips)} resor i {cfg.db_path}")
     return 0
 
 

@@ -104,6 +104,9 @@ class TripDetector:
         self._pending: list[Fix] = []             # fixar i IDLE sedan ankarpunkten
         self._stop_since: datetime | None = None
         self._stop_pos: tuple[float, float] | None = None
+        # Ungefärlig tidpunkt då enheten (och därmed bilen) startades. Används som starttid
+        # när bilen kör iväg innan GPS:en hunnit få fix.
+        self.session_start: datetime | None = None
 
     # ------------------------------------------------------------------ återställning
     def restore_anchor(self, lat: float, lon: float, ts: datetime) -> None:
@@ -161,7 +164,10 @@ class TripDetector:
                 end = self._end_trip("gap" if self.state == MOVING else "resume_stationary")
                 events.append(end)
                 # Bilen stod på slutpositionen; den blir ny ankarpunkt.
-                self.anchor = _Anchor(end.end_lat, end.end_lon, fix.ts)
+                anchor_ts = fix.ts
+                if self.session_start is not None and end.end_ts < self.session_start < fix.ts:
+                    anchor_ts = self.session_start
+                self.anchor = _Anchor(end.end_lat, end.end_lon, anchor_ts)
                 prev = None
         elif self.trip is None and prev is not None and gap > self.cfg.gap_threshold_s:
             fix.after_gap = True
