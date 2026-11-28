@@ -3,8 +3,7 @@ import { Empty, PageHeader, PeriodStepper, Segmented, Skeleton } from '../compon
 import { TripCard } from '../components/TripCard';
 import { IconRoute } from '../components/icons';
 import { dayKey, km, periodBounds } from '../lib/format';
-import { mergeTrips, online, trips, withPending } from '../lib/store';
-import { api } from '../lib/api';
+import { online, trips, withPending } from '../lib/store';
 import type { Trip } from '../lib/types';
 
 const FILTERS = [['all', 'Alla'], ['unclassified', 'Att göra'], ['business', 'Tjänst'], ['private', 'Privat']] as const;
@@ -25,7 +24,6 @@ export function Trips({ filter }: { filter: string }) {
   const f = (FILTERS.some(([k]) => k === filter) ? filter : 'all') as F;
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState<number | null>(f === 'unclassified' ? null : now.getMonth() + 1);
-  const [loadingOld, setLoadingOld] = useState(false);
 
   const [s, e] = periodBounds(year, month);
   const inPeriod = trips.value.filter((t) => t.start_ts >= s && t.start_ts < e).map((t) => withPending(t));
@@ -38,14 +36,9 @@ export function Trips({ filter }: { filter: string }) {
     groups.set(k, [...(groups.get(k) ?? []), t]);
   }
 
-  async function changePeriod(y: number, m: number | null) {
+  // Alla år finns lokalt i telefonen (synkas från bilen) – ingen hämtning behövs.
+  function changePeriod(y: number, m: number | null) {
     setYear(y); setMonth(m);
-    if (y < now.getFullYear() - 1) {
-      setLoadingOld(true);
-      try { await mergeTrips(await api<Trip[]>(`trips?year=${y}&limit=5000`, { timeout: 20000 })); }
-      catch { /* offline */ }
-      finally { setLoadingOld(false); }
-    }
   }
 
   const total = list.reduce((a, t) => a + t.distance_km, 0);
@@ -57,7 +50,7 @@ export function Trips({ filter }: { filter: string }) {
         <Segmented label="Filter" value={f} options={FILTERS.map(([k, l]) => [k, k === 'unclassified' && todo ? `${l} (${todo})` : l] as const)}
           onChange={(v) => { location.hash = `#/trips?filter=${v}`; }} />
       </div>
-      {(loadingOld || (trips.value.length === 0 && online.value === null)) ? <Skeleton rows={4} /> :
+      {(trips.value.length === 0 && online.value === null) ? <Skeleton rows={4} /> :
         list.length === 0 ? (
           <Empty icon={<IconRoute size={28} />}>{f === 'unclassified' ? 'Allt är klassificerat för perioden.' : 'Inga resor för vald period.'}</Empty>
         ) : [...groups.entries()].map(([day, ts]) => (

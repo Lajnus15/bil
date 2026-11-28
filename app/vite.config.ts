@@ -24,6 +24,14 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   plugins: [preact(), serviceWorker()],
   base: './',
+  resolve: {
+    // jsPDF:s valfria beroenden för HTML-/SVG-rendering används inte (vi ritar tabeller själva).
+    alias: {
+      html2canvas: '/src/lib/empty-module.ts',
+      dompurify: '/src/lib/empty-module.ts',
+      canvg: '/src/lib/empty-module.ts',
+    },
+  },
   build: { outDir: 'dist', sourcemap: false, chunkSizeWarningLimit: 800 },
   server: {
     proxy: { '/api': { target: process.env.KORJOURNAL_API ?? 'http://127.0.0.1:8080', changeOrigin: true } },

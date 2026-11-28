@@ -35,3 +35,4 @@ export const IconFileSheet = mk(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 
 export const IconCar = mk(<><path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5" /><path d="M3.5 12h17v4.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" /><circle cx="7.5" cy="14.8" r=".9" /><circle cx="16.5" cy="14.8" r=".9" /><path d="M6 17.5V19M18 17.5V19" /></>);
 export const IconDatabase = mk(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" /><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" /></>);
 export const IconPower = mk(<><path d="M12 3v8" /><path d="M6.3 6.7a8 8 0 1 0 11.4 0" /></>);
+export const IconShare = mk(<><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" /><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" /></>);

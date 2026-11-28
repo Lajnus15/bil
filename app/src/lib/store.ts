@@ -6,8 +6,8 @@
  */
 import { signal, computed } from '@preact/signals';
 import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
-import { allTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putTrips } from './db';
-import type { Op, OpKind, Status, Trip, TripEditable } from './types';
+import { allAudit, allTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
+import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, TripEditable, Vehicle } from './types';
 
 export const online = signal<boolean | null>(null);      // kontakt med Pi:n
 export const loggedIn = signal<boolean>(!!getToken());
@@ -18,11 +18,47 @@ export const lastSync = signal<string | null>(null);
 export const syncing = signal(false);
 export const pendingCount = computed(() => outbox.value.filter((o) => o.state === 'pending').length);
 export const problemOps = computed(() => outbox.value.filter((o) => o.state !== 'pending'));
+// Lokal kopia av övriga data – gör att appen fungerar helt utan Pi:n.
+export const audit = signal<AuditEntry[]>([]);
+export const odometerReadings = signal<OdometerReading[]>([]);
+export const vehicle = signal<Vehicle | null>(null);
+export const places = signal<Place[]>([]);
 
 export async function loadLocal() {
   outbox.value = await outboxAll();
   trips.value = await allTrips();
   lastSync.value = (await kvGet<string>('lastSync')) ?? null;
+  audit.value = await allAudit();
+  odometerReadings.value = (await kvGet<OdometerReading[]>('odometer:all')) ?? [];
+  vehicle.value = (await kvGet<Vehicle>('vehicle')) ?? null;
+  places.value = (await kvGet<Place[]>('places')) ?? [];
+}
+
+interface SyncResponse {
+  cursor: string; full: boolean; trips: Trip[]; audit: AuditEntry[]; audit_cursor: number;
+  odometer: OdometerReading[]; vehicle: Vehicle; places: Place[];
+}
+
+/** Hämtar ändringar sedan förra synken (första gången: allt, alla år). */
+async function pullChanges() {
+  const since = await kvGet<string>('syncCursor');
+  const auditAfter = (await kvGet<number>('auditCursor')) ?? 0;
+  const q = new URLSearchParams();
+  if (since) q.set('since', since);
+  q.set('audit_after', String(auditAfter));
+  const res = await api<SyncResponse>(`sync?${q}`, { timeout: since ? 20000 : 60000 });
+  await mergeTrips(res.trips);
+  await putAudit(res.audit);
+  if (res.audit.length) audit.value = [...audit.value, ...res.audit];
+  await kvSet('odometer:all', res.odometer);
+  await kvSet('vehicle', res.vehicle);
+  await kvSet('places', res.places);
+  odometerReadings.value = res.odometer;
+  vehicle.value = res.vehicle;
+  places.value = res.places;
+  await kvSet('syncCursor', res.cursor);
+  await kvSet('auditCursor', res.audit_cursor);
+  return res;
 }
 
 /** Resa med väntande lokala ändringar applicerade (det användaren ska se). */
@@ -157,13 +193,8 @@ export function sync(full = false): Promise<void> {
     try {
       const flushed = await flushOutbox();
       if (!flushed) return;
-      const year = new Date().getFullYear();
-      const fetchYears = full ? [year, year - 1] : [year];
-      const fresh: Trip[] = [];
-      for (const y of fetchYears) fresh.push(...await api<Trip[]>(`trips?year=${y}&limit=5000`, { timeout: 20000 }));
-      // Resor från december föregående år behövs i början av januari.
-      if (!full && new Date().getMonth() === 0) fresh.push(...await api<Trip[]>(`trips?year=${year - 1}&month=12`));
-      await mergeTrips(fresh);
+      void full;
+      await pullChanges();
       status.value = await api<Status>('status');
       online.value = true;
       lastSync.value = new Date().toISOString();

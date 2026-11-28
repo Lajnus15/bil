@@ -2,11 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Badge, Card, Empty, Field, StatusPill } from '../components/ui';
 import { RouteMap } from '../components/RouteMap';
 import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconUser } from '../components/icons';
-import { api } from '../lib/api';
 import { date, dateTime, duration, km, num0, place, time } from '../lib/format';
-import { kvGet, kvSet } from '../lib/db';
-import { fetchTripDetail, hasPending, online, outbox, savePlace, saveTrip, showToast, trips, withPending } from '../lib/store';
-import type { AuditEntry, Classification, Place, Trip, TripEditable } from '../lib/types';
+import { estimateOdometers } from '../lib/odometer';
+import { audit, fetchTripDetail, hasPending, odometerReadings, online, outbox, places, savePlace, saveTrip, showToast, trips, withPending } from '../lib/store';
+import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
 const FIELD_LABEL: Record<string, string> = {
   classification: 'Klassificering', purpose: 'Syfte', customer: 'Kund/företag', visit_address: 'Besöksadress',
@@ -48,19 +47,25 @@ function suggestions(list: Trip[], key: 'customer' | 'purpose' | 'contact' | 'vi
 
 export function TripDetail({ id, focus }: { id: number; focus?: string | null }) {
   const cached = trips.value.find((t) => t.id === id);
-  const [history, setHistory] = useState<AuditEntry[] | null>(null);
-  const [places, setPlaces] = useState<Place[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [reason, setReason] = useState('');
   const purposeRef = useRef<HTMLInputElement>(null);
   const trip = cached ? withPending(cached, outbox.value) : undefined;
 
-  useEffect(() => {
-    void fetchTripDetail(id);
-    api<AuditEntry[]>(`trips/${id}/history`).then(setHistory).catch(() => setHistory(null));
-    api<Place[]>('places').then((p) => { setPlaces(p); void kvSet('places', p); })
-      .catch(async () => setPlaces((await kvGet<Place[]>('places')) ?? []));
-  }, [id, cached?.revision]);
+  // Historik från den lokala kopian av ändringsloggen + egna ändringar som väntar på synk.
+  const history: (AuditEntry & { pending?: boolean })[] = useMemo(() => {
+    const synced = audit.value.filter((a) => a.entity === 'trip' && a.entity_id === id).sort((a, b) => a.id - b.id);
+    const pending = outbox.value.filter((o) => o.kind === 'trip_patch' && o.trip_id === id && o.state !== 'failed')
+      .flatMap((o) => Object.entries(o.payload.changes).map(([field, value], i) => ({
+        id: -1 - i, ts: o.created, entity: 'trip', entity_id: id, field, old_value: null,
+        new_value: value == null ? null : String(value), revision: null, reason: o.payload.reason ?? null, pending: true,
+      })));
+    return [...pending.reverse(), ...synced.reverse()];
+  }, [audit.value, outbox.value, id]);
+  const est = useMemo(() => (trip ? estimateOdometers(Number(trip.start_ts.slice(0, 4))).get(id) : undefined),
+    [trips.value, outbox.value, odometerReadings.value, id]);
+
+  useEffect(() => { void fetchTripDetail(id); }, [id, cached?.revision]);
 
   useEffect(() => { if (trip && !form) setForm(toForm(trip)); }, [trip?.id, !!trip]);
   useEffect(() => {
@@ -85,8 +90,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   const changes = diff(trip, form);
   const dirty = Object.keys(changes).length > 0;
   const wasClassified = cached!.classification !== 'unclassified';
-  const est = trip.odometer_estimate;
-  const endPlace = places.find((p) => p.name === trip.end_place);
+  const endPlace = places.value.find((p) => p.name === trip.end_place);
 
   function classify(c: Classification) {
     const next = { ...form!, classification: c };
@@ -126,7 +130,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   return (
     <div class="page detail">
       <div class="detail-map">
-        <RouteMap route={trip.route} start={trip.start} end={trip.end} />
+        <RouteMap route={trip.route ?? trip.route_preview} start={trip.start} end={trip.end} />
         <div class="detail-top">
           <a class="icon-btn glass" href="#/trips" aria-label="Tillbaka"><IconChevronLeft /></a>
           <StatusPill />
@@ -211,12 +215,12 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
 
         <details class="card disclosure">
           <summary><span><IconHistory size={18} />Ändringshistorik</span></summary>
-          {history === null ? <p class="muted small">Kräver anslutning till bilen.</p> : history.length === 0 ? <p class="muted small">Inga ändringar ännu.</p> : (
+          {history.length === 0 ? <p class="muted small">Inga ändringar ännu.</p> : (
             <ol class="history">
               {history.map((h) => (
-                <li key={h.id}>
-                  <div class="h-top"><strong>{FIELD_LABEL[h.field] ?? h.field}</strong><span>{dateTime(h.ts)}</span></div>
-                  <div class="h-change"><s>{VALUE_LABEL[h.old_value ?? ''] ?? h.old_value ?? '–'}</s> → {VALUE_LABEL[h.new_value ?? ''] ?? h.new_value ?? '–'}</div>
+                <li key={h.id} class={h.pending ? 'hist-pending' : ''}>
+                  <div class="h-top"><strong>{FIELD_LABEL[h.field] ?? h.field}</strong><span>{h.pending ? 'Väntar på synk' : dateTime(h.ts)}</span></div>
+                  <div class="h-change">{!h.pending && <><s>{VALUE_LABEL[h.old_value ?? ''] ?? h.old_value ?? '–'}</s> → </>}{VALUE_LABEL[h.new_value ?? ''] ?? h.new_value ?? '–'}</div>
                   {h.reason && <div class="h-reason">{h.reason}</div>}
                 </li>
               ))}

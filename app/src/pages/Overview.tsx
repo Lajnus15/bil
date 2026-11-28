@@ -1,4 +1,4 @@
-import { Card, CountUp, PageHeader, Skeleton } from '../components/ui';
+import { Card, CountUp, PageHeader, Skeleton, SyncedLine } from '../components/ui';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
@@ -36,7 +36,10 @@ export function Overview() {
 
   return (
     <div class="page">
-      <PageHeader title="Översikt" subtitle={`${greeting()}! Här är din körning ${MONTHS[month - 1]} ${year}.`} />
+      <PageHeader title="Översikt" subtitle={<>
+        {`${greeting()}! Här är din körning ${MONTHS[month - 1]} ${year}.`}
+        {online.value === false && lastSync.value && <SyncedLine />}
+      </>} />
 
       {loading ? <Skeleton rows={3} /> : (
         <>

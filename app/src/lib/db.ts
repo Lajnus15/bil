@@ -1,17 +1,24 @@
 /** Lokal lagring i telefonen (IndexedDB): cache av resor och utkorg med osynkade ändringar. */
 import { openDB, type IDBPDatabase } from 'idb';
-import type { Op, Trip } from './types';
+import type { AuditEntry, Op, Trip } from './types';
 
 let dbp: Promise<IDBPDatabase> | null = null;
 
 export function db() {
   if (!dbp) {
-    dbp = openDB('korjournal', 1, {
-      upgrade(d) {
-        const trips = d.createObjectStore('trips', { keyPath: 'id' });
-        trips.createIndex('start_ts', 'start_ts');
-        d.createObjectStore('outbox', { keyPath: 'op_id' }).createIndex('created', 'created');
-        d.createObjectStore('kv');
+    dbp = openDB('korjournal', 2, {
+      upgrade(d, oldVersion) {
+        if (oldVersion < 1) {
+          const trips = d.createObjectStore('trips', { keyPath: 'id' });
+          trips.createIndex('start_ts', 'start_ts');
+          d.createObjectStore('outbox', { keyPath: 'op_id' }).createIndex('created', 'created');
+          d.createObjectStore('kv');
+        }
+        if (oldVersion < 2) {
+          // Ändringsloggen lokalt (för historik och rapporter offline). Synkmarkören nollställs
+          // så att nästa synk hämtar allt.
+          d.createObjectStore('audit', { keyPath: 'id' });
+        }
       },
     });
     // Be webbläsaren att inte rensa lagringen automatiskt.
@@ -50,6 +57,16 @@ export async function kvGet<T>(key: string): Promise<T | undefined> {
 }
 export async function kvSet(key: string, value: any) {
   await (await db()).put('kv', value, key);
+}
+
+export async function putAudit(rows: AuditEntry[]) {
+  if (!rows.length) return;
+  const tx = (await db()).transaction('audit', 'readwrite');
+  for (const r of rows) await tx.store.put(r);
+  await tx.done;
+}
+export async function allAudit(): Promise<AuditEntry[]> {
+  return (await (await db()).getAll('audit')) as AuditEntry[];
 }
 
 export async function outboxAll(): Promise<Op[]> {

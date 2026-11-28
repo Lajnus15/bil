@@ -25,6 +25,26 @@ export function StatusPill() {
   return <button class="pill pill-ok" onClick={() => void sync(true)}><IconWifi size={15} />{p ? `${p} väntar` : 'Ansluten'}</button>;
 }
 
+/** "för 3 dagar sedan", "idag 08:12" – hur färsk den lokala kopian är. */
+export function syncedAgo(iso: string | null): string {
+  if (!iso) return 'aldrig';
+  const d = new Date(iso);
+  const now = new Date();
+  const t = d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
+  if (days <= 0) {
+    const min = Math.round((now.getTime() - d.getTime()) / 60000);
+    return min < 2 ? 'nyss' : min < 60 ? `för ${min} min sedan` : `idag ${t}`;
+  }
+  if (days === 1) return `igår ${t}`;
+  if (days < 7) return `för ${days} dagar sedan`;
+  return d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+
+export function SyncedLine({ prefix = 'Data från bilen synkad' }: { prefix?: string }) {
+  return <p class="synced-line"><IconSync size={14} />{prefix} {syncedAgo(lastSync.value)}</p>;
+}
+
 export function PageHeader({ title, subtitle, back, settings = true }: { title: string; subtitle?: ComponentChildren; back?: string; settings?: boolean }) {
   return (
     <header class="page-header">

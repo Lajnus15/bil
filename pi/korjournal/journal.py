@@ -480,6 +480,44 @@ class Journal:
         ).fetchone()[0]
         return result
 
+    # ------------------------------------------------------------------ synk till appen
+    _CHANGED_AT = """MAX(COALESCE(t.closed_at, ''), COALESCE(t.last_ts, ''), COALESCE(t.created_at, ''),
+                         COALESCE(d.updated_at, ''), COALESCE(gs.created_at, ''), COALESCE(ge.created_at, ''))"""
+
+    def sync_changes(self, since: str | None = None, audit_after: int = 0, overlap_s: float = 120) -> dict:
+        """Allt appen behöver för en komplett lokal kopia, inkrementellt.
+
+        ``since`` är markören från förra synken. Två minuters överlapp används eftersom
+        GPS-tid (last_ts) och serverns klocka kan skilja något; dubbletter är ofarliga.
+        """
+        from datetime import timedelta, timezone
+
+        now = datetime.now(timezone.utc)
+        cursor = iso(now)
+        sql = self._TRIP_SQL
+        args: list = []
+        if since:
+            try:
+                since_dt = parse_ts(since) - timedelta(seconds=overlap_s)
+            except ValueError:
+                since_dt = None
+            if since_dt is not None:
+                sql += f" WHERE {self._CHANGED_AT} > ?"
+                args.append(iso(since_dt))
+        rows = self.conn.execute(sql + " ORDER BY t.start_ts", args).fetchall()
+        audit = [dict(r) for r in self.conn.execute(
+            "SELECT * FROM audit_log WHERE id > ? ORDER BY id", (int(audit_after or 0),))]
+        return {
+            "cursor": cursor,
+            "full": not since,
+            "trips": [self._trip_dict(r) for r in rows],
+            "audit": audit,
+            "audit_cursor": audit[-1]["id"] if audit else int(audit_after or 0),
+            "odometer": self.list_odometer(),
+            "vehicle": self.get_vehicle(),
+            "places": self.list_places(),
+        }
+
     def audit_entries(self, start: str | None = None, end: str | None = None) -> list[dict]:
         sql = "SELECT * FROM audit_log"
         args: list = []

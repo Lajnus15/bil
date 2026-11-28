@@ -47,4 +47,16 @@ Alternativ:
 * Klassificera resor: **Privatresa** = ett tryck. **Tjänsteresa**: ange syfte, kund, besöksadress och ev. kontaktperson.
 * Ändringar som görs utan anslutning sparas i telefonen och skickas automatiskt nästa gång.
 * Ange mätarställning vid årets början och slut under *Mätare*.
-* Rapporter (PDF/Excel) laddas ner under *Rapporter*. Säkerhetskopia under *Inställningar*.
+* Rapporter (PDF/Excel) skapas i telefonen under *Rapporter* och kan sparas eller delas (mejl, Drive …).
+  Säkerhetskopia av hela databasen under *Inställningar* (kräver anslutning).
+
+## Utan anslutning till bilen
+
+Telefonen har en komplett kopia av körjournalen – alla år, ändringshistorik, mätarställningar, fordon och
+sparade platser. Allt i appen fungerar därför utan att bilen är igång: titta på resor och sammanställningar,
+klassificera och komplettera, ange mätarställning och skapa PDF/Excel-rapporter. Översikten visar när datan
+senast synkades. Det enda som kräver anslutning är att få in **nya** resor från bilen och den fullständiga
+säkerhetskopian. Kartbakgrunden hämtas via mobildata (tidigare visade kartor sparas).
+
+Ändringar gjorda utan anslutning skickas automatiskt nästa gång telefonen når bilen. Rapporter skapade innan
+dess innehåller ändå ändringarna (det framgår i rapporten att de inte är synkade ännu).

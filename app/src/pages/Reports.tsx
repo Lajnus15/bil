@@ -1,20 +1,63 @@
 import { useState } from 'preact/hooks';
-import { Card, PageHeader, PeriodStepper } from '../components/ui';
+import { Card, PageHeader, PeriodStepper, SyncedLine } from '../components/ui';
 import { SplitBar } from '../components/charts';
-import { IconAlert, IconDoc, IconDownload, IconFileSheet, IconWifiOff } from '../components/icons';
-import { downloadUrl } from '../lib/api';
+import { IconAlert, IconDoc, IconDownload, IconFileSheet, IconShare } from '../components/icons';
 import { km, MONTHS, periodBounds } from '../lib/format';
-import { online, pendingCount, trips } from '../lib/store';
+import { lastSync, pendingCount, showToast, trips } from '../lib/store';
 import { summarize } from '../lib/summary';
+import { canShareFiles, download, share } from '../lib/share';
+
+type Fmt = 'pdf' | 'xlsx';
 
 export function Reports() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState<number | null>(now.getMonth() + 1);
+  const [busy, setBusy] = useState<string | null>(null);
   const [s, e] = periodBounds(year, month);
   const sum = summarize(trips.value, s, e);
-  const path = month ? `reports/${year}/${month}` : `reports/${year}`;
   const label = month ? `${MONTHS[month - 1]} ${year}` : `${year}`;
+  const shareOk = canShareFiles();
+
+  async function make(fmt: Fmt, action: 'download' | 'share') {
+    const key = `${fmt}-${action}`;
+    setBusy(key);
+    try {
+      // Lokal data används direkt (synkas löpande när bilen är ansluten). Ingen väntan på nätet,
+      // så att dela-menyn fortfarande räknas som en direkt följd av knapptrycket.
+      // Rapportmodulerna laddas först när de behövs (finns i appens offline-cache).
+      const { buildReport } = await import('../lib/report');
+      const r = buildReport(year, month);
+      const blob = fmt === 'pdf'
+        ? (await import('../lib/report-pdf')).renderPdf(r)
+        : (await import('../lib/report-xlsx')).renderXlsx(r);
+      const name = `${r.file_base}.${fmt}`;
+      if (action === 'share') await share(blob, name, `Körjournal ${label}`);
+      else { download(blob, name); showToast(`${fmt === 'pdf' ? 'PDF' : 'Excel'} sparad`, { tone: 'ok' }); }
+    } catch (err) {
+      console.error(err);
+      showToast('Kunde inte skapa rapporten', { tone: 'warn' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const item = (fmt: Fmt, title: string, sub: string, icon: preact.JSX.Element) => (
+    <div class="download">
+      <span class={`dl-icon ${fmt}`}>{icon}</span>
+      <span class="dl-text"><strong>{title}</strong><span>{sub} · {label}</span></span>
+      <span class="dl-actions">
+        {shareOk && (
+          <button class="icon-btn soft" aria-label={`Dela ${title}`} disabled={!!busy} onClick={() => make(fmt, 'share')}>
+            {busy === `${fmt}-share` ? <span class="spinner" /> : <IconShare size={19} />}
+          </button>
+        )}
+        <button class="icon-btn soft" aria-label={`Ladda ner ${title}`} disabled={!!busy} onClick={() => make(fmt, 'download')}>
+          {busy === `${fmt}-download` ? <span class="spinner" /> : <IconDownload size={19} />}
+        </button>
+      </span>
+    </div>
+  );
 
   return (
     <div class="page">
@@ -33,27 +76,18 @@ export function Reports() {
         )}
       </Card>
 
-      <h2 class="section-title">Ladda ner</h2>
-      {online.value ? (
-        <>
-          {pendingCount.value > 0 && <p class="notice"><IconAlert size={18} />{pendingCount.value} ändringar är inte synkade ännu och kommer inte med.</p>}
-          <div class="downloads">
-            <a class="download" href={downloadUrl(`${path}.pdf`)} download>
-              <span class="dl-icon pdf"><IconDoc size={24} /></span>
-              <span class="dl-text"><strong>PDF</strong><span>För utskrift och arkiv · {label}</span></span>
-              <IconDownload size={20} class="dl-arrow" />
-            </a>
-            <a class="download" href={downloadUrl(`${path}.xlsx`)} download>
-              <span class="dl-icon xlsx"><IconFileSheet size={24} /></span>
-              <span class="dl-text"><strong>Excel</strong><span>För bokföring och analys · {label}</span></span>
-              <IconDownload size={20} class="dl-arrow" />
-            </a>
-          </div>
-          <p class="muted small">Innehåller registreringsnummer, mätarställningar, varje resa med adresser, syfte och kund, sammanställning per månad och ändringslogg. Välj år i stället för månad för årsrapporten.</p>
-        </>
+      <h2 class="section-title">Skapa körjournal</h2>
+      <div class="downloads">
+        {item('pdf', 'PDF', 'För utskrift och arkiv', <IconDoc size={24} />)}
+        {item('xlsx', 'Excel', 'För bokföring och analys', <IconFileSheet size={24} />)}
+      </div>
+      {!lastSync.value ? (
+        <p class="notice"><IconAlert size={18} />Ingen data från bilen ännu – anslut en gång för att synka.</p>
       ) : (
-        <div class="offline-box"><IconWifiOff size={22} /><div><strong>Kräver anslutning till bilen</strong><p class="muted small">Rapporterna skapas av bilenheten. Slå på surfzonen och starta bilen.</p></div></div>
+        <SyncedLine prefix="Skapas i telefonen från data synkad" />
       )}
+      {pendingCount.value > 0 && <p class="muted small">{pendingCount.value === 1 ? '1 ändring' : `${pendingCount.value} ändringar`} som ännu inte synkats med bilen kommer med i rapporten.</p>}
+      <p class="muted small">Innehåller registreringsnummer, mätarställningar, varje resa med adresser, syfte och kund, sammanställning per månad och ändringslogg. Välj "År" för årsrapporten.</p>
     </div>
   );
 }

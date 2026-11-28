@@ -1,37 +1,20 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Card, Empty, Field, PageHeader, PeriodStepper } from '../components/ui';
 import { IconGauge } from '../components/icons';
-import { api } from '../lib/api';
 import { km, num0, periodBounds } from '../lib/format';
-import { kvGet, kvSet } from '../lib/db';
-import { outbox, saveOdometer, showToast, trips } from '../lib/store';
+import { readingFor, readingsWithPending } from '../lib/odometer';
+import { saveOdometer, showToast, trips } from '../lib/store';
 import { summarize } from '../lib/summary';
-import type { OdometerReading } from '../lib/types';
 
 export function Odometer() {
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
-  const [readings, setReadings] = useState<OdometerReading[]>([]);
   const [vals, setVals] = useState({ year_start: '', year_end: '', other: '', otherNote: '' });
   const [editing, setEditing] = useState<null | 'year_start' | 'year_end'>(null);
 
-  async function load() {
-    try {
-      const r = await api<OdometerReading[]>(`odometer?year=${year}`);
-      setReadings(r);
-      await kvSet(`odometer:${year}`, r);
-    } catch {
-      setReadings((await kvGet<OdometerReading[]>(`odometer:${year}`)) ?? []);
-    }
-  }
-  useEffect(() => { void load(); }, [year, outbox.value.filter((o) => o.kind === 'odometer').length]);
-
-  const pending = outbox.value.filter((o) => o.kind === 'odometer' && o.payload.year === year);
-  const value = (kind: string) => {
-    const p = [...pending].reverse().find((o) => o.payload.kind === kind);
-    if (p) return p.payload.value_km as number;
-    return readings.find((r) => r.kind === kind)?.value_km ?? null;
-  };
+  // Lokal kopia (synkas från bilen) + ändringar som väntar i utkorgen.
+  const readings = readingsWithPending().filter((r) => r.year === year);
+  const value = (kind: 'year_start' | 'year_end') => readingFor(year, kind);
   const ys = value('year_start');
   const ye = value('year_end');
   const [s, e] = periodBounds(year);
@@ -103,8 +86,8 @@ export function Odometer() {
           <Field label="Anteckning"><input value={vals.otherNote} onInput={(e) => setVals({ ...vals, otherNote: (e.target as HTMLInputElement).value })} placeholder="t.ex. service" /></Field>
         </div>
         {readings.filter((r) => r.kind === 'other').length === 0 ? <Empty icon={<IconGauge size={26} />}>Inga övriga avläsningar.</Empty> : (
-          <div class="list">{readings.filter((r) => r.kind === 'other').map((r) => (
-            <div class="list-row" key={r.id}><span class="lr-label">{r.reading_date}{r.note && <span class="muted"> · {r.note}</span>}</span><span class="lr-value">{num0(r.value_km)} km</span></div>
+          <div class="list">{readings.filter((r) => r.kind === 'other').map((r, i) => (
+            <div class="list-row" key={`${r.id}-${i}`}><span class="lr-label">{r.reading_date}{r.note && <span class="muted"> · {r.note}</span>}</span><span class="lr-value">{num0(r.value_km)} km</span></div>
           ))}</div>
         )}
       </Card>

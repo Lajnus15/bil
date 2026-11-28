@@ -171,6 +171,11 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             start, end = j.period_bounds(year, month)
         return j.list_trips(start, end, classification, status, limit, offset)
 
+    @app.get("/api/sync", dependencies=auth)
+    def sync_data(since: str | None = None, audit_after: int = 0, j: Journal = Depends(journal)):
+        """Inkrementell synk: ändrade resor sedan `since`, nya rader i ändringsloggen m.m."""
+        return j.sync_changes(since, audit_after)
+
     @app.get("/api/trips/{trip_id}", dependencies=auth)
     def trip(trip_id: int, j: Journal = Depends(journal)):
         return j.get_trip(trip_id)

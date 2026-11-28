@@ -96,6 +96,39 @@ def test_conflict_detection_and_auto_merge(client):
     assert r.json()["trip"]["purpose"] == "B"
 
 
+def test_sync_full_and_incremental(client, cfg):
+    import time as _time
+
+    from korjournal.db import connect
+    from korjournal.journal import Journal
+
+    first = client.get("/api/sync").json()
+    assert first["full"] and len(first["trips"]) == 2
+    assert first["vehicle"]["id"] == 1 and isinstance(first["places"], list)
+    assert first["audit"] == [] and first["audit_cursor"] == 0
+    assert all(t["route_preview"] for t in first["trips"])
+
+    # Via API med standardöverlapp: ändringar strax efter markören kommer med.
+    tid = first["trips"][0]["id"]
+    client.patch(f"/api/trips/{tid}", json={"changes": {"classification": "private"}})
+    second = client.get("/api/sync", params={"since": first["cursor"], "audit_after": first["audit_cursor"]}).json()
+    assert tid in [t["id"] for t in second["trips"]]
+    assert [a["field"] for a in second["audit"]] == ["classification"]
+    assert second["audit_cursor"] == second["audit"][-1]["id"]
+
+    # Utan överlapp: bara det som ändrats efter markören.
+    j = Journal(connect(cfg.db_path))
+    cur = j.sync_changes()["cursor"]
+    _time.sleep(0.01)
+    assert j.sync_changes(cur, overlap_s=0)["trips"] == []
+    other = first["trips"][1]["id"]
+    _time.sleep(0.01)
+    j.update_trip(other, {"notes": "x"})
+    delta = j.sync_changes(cur, second["audit_cursor"], overlap_s=0)
+    assert [t["id"] for t in delta["trips"]] == [other]
+    assert [a["new_value"] for a in delta["audit"]] == ["x"]
+
+
 def test_validation(client):
     tid = client.get("/api/trips").json()[0]["id"]
     assert client.patch(f"/api/trips/{tid}", json={"changes": {"classification": "x"}}).status_code == 422
