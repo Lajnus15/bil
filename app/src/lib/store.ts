@@ -6,6 +6,7 @@
  */
 import { signal, computed } from '@preact/signals';
 import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
+import { isNative, Pi } from './native';
 import { allAudit, allTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
 import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, TripEditable, Vehicle } from './types';
 
@@ -46,19 +47,53 @@ async function pullChanges() {
   const q = new URLSearchParams();
   if (since) q.set('since', since);
   q.set('audit_after', String(auditAfter));
-  const res = await api<SyncResponse>(`sync?${q}`, { timeout: since ? 20000 : 60000 });
+  // Via Bluetooth tar första synken (alla år) längre tid.
+  const res = await api<SyncResponse>(`sync?${q}`, { timeout: since ? 30000 : 120000 });
+  await ingest(res);
+  return res;
+}
+
+/** Lägger in ett synksvar lokalt (från appens egen synk eller bakgrundssynkens inkorg). */
+async function ingest(res: SyncResponse) {
   await mergeTrips(res.trips);
   await putAudit(res.audit);
-  if (res.audit.length) audit.value = [...audit.value, ...res.audit];
+  if (res.audit.length) {
+    const known = new Set(audit.value.map((a) => a.id));
+    audit.value = [...audit.value, ...res.audit.filter((a) => !known.has(a.id))];
+  }
   await kvSet('odometer:all', res.odometer);
   await kvSet('vehicle', res.vehicle);
   await kvSet('places', res.places);
   odometerReadings.value = res.odometer;
   vehicle.value = res.vehicle;
   places.value = res.places;
-  await kvSet('syncCursor', res.cursor);
-  await kvSet('auditCursor', res.audit_cursor);
-  return res;
+  // Markörerna flyttas bara framåt (inkorgen kan vara äldre än appens senaste synk).
+  const cur = await kvGet<string>('syncCursor');
+  if (!cur || res.cursor > cur) await kvSet('syncCursor', res.cursor);
+  const ac = (await kvGet<number>('auditCursor')) ?? 0;
+  if (res.audit_cursor > ac) await kvSet('auditCursor', res.audit_cursor);
+  if (isNative) {
+    await Pi.setCursors({ since: await kvGet<string>('syncCursor'), auditAfter: (await kvGet<number>('auditCursor')) ?? 0 })
+      .catch(() => undefined);
+  }
+}
+
+/** Android-appen: tar emot det bakgrundssynken (Bluetooth) hämtat medan appen var stängd. */
+export async function ingestInbox() {
+  if (!isNative) return 0;
+  const { items } = await Pi.takeInbox().catch(() => ({ items: [] as string[] }));
+  for (const raw of items) {
+    try { await ingest(JSON.parse(raw) as SyncResponse); } catch (e) { console.warn('inkorg', e); }
+  }
+  if (items.length) lastSync.value = (await kvGet<string>('lastSync')) ?? lastSync.value;
+  return items.length;
+}
+
+/** Android-appen: öppna sidan som en notis pekar på. */
+export async function openLaunchRoute() {
+  if (!isNative) return;
+  const { route } = await Pi.takeLaunchRoute().catch(() => ({ route: null }));
+  if (route) location.hash = route;
 }
 
 /** Resa med väntande lokala ändringar applicerade (det användaren ska se). */
@@ -227,9 +262,11 @@ let loopStarted = false;
 export function startSyncLoop() {
   if (loopStarted) { void sync(true); return; }
   loopStarted = true;
-  void loadLocal().then(() => sync(true));
+  void loadLocal().then(ingestInbox).then(() => { void openLaunchRoute(); return sync(true); });
   setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, 30000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void sync(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void ingestInbox().then(() => { void openLaunchRoute(); return sync(); });
+  });
   window.addEventListener('online', () => void sync());
   window.addEventListener('offline', () => { online.value = false; });
 }

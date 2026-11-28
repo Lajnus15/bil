@@ -497,3 +497,15 @@ body:has(.login) { padding-bottom: 0; }
 .manual summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
 .manual p { margin: 8px 0 0; }
 .login .notice { margin-bottom: 12px; text-align: left; }
+
+/* ---------- Bluetooth-steg och uppdateringar ---------- */
+.steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.step { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; }
+.step-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: var(--bg-2); color: var(--muted); }
+.step-mark .spinner { width: 14px; height: 14px; border-width: 2px; }
+.step-ok .step-mark { background: var(--c-private); color: #fff; }
+.step-busy .step-mark { background: var(--accent-soft); color: var(--primary); }
+.step-fail .step-mark { background: var(--danger); color: #fff; }
+.step-fail .small { color: var(--danger); }
+.update-banner { display: flex; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 14px; border-radius: 16px; background: var(--accent-soft); color: var(--primary); font-weight: 600; font-size: 0.92rem; }
+.update-banner .arrow { margin-left: auto; font-size: 1.3rem; }

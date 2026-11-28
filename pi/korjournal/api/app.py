@@ -21,6 +21,7 @@ from ..backup import export_zip, list_backups
 from ..config import Config, load_config
 from ..db import connect, migrate
 from ..journal import Conflict, Journal, NotFound, ValidationError
+from ..version import installed_version
 from ..reports.model import build_report
 from ..reports.pdf import render_pdf
 from ..reports.xlsx import render_xlsx
@@ -29,6 +30,11 @@ from ..reports.xlsx import render_xlsx
 class LoginIn(BaseModel):
     password: str
     label: str = ""
+
+
+class BlePairIn(BaseModel):
+    label: str = Field(default="", max_length=100)
+    replace_client_id: str | None = Field(default=None, max_length=64)
 
 
 class TripPatchIn(BaseModel):
@@ -113,7 +119,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     # ------------------------------------------------------------------ öppna
     @app.get("/api/health")
     def health():
-        return {"ok": True, "version": __version__, "server_time": datetime.now().astimezone().isoformat(),
+        return {"ok": True, "version": installed_version() or __version__, "server_time": datetime.now().astimezone().isoformat(),
                 "auth_configured": bool(cfg.password_hash)}
 
     @app.post("/api/auth/login")
@@ -124,6 +130,76 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         return {"token": issue_token(conn, body.label or "app")}
 
     auth = [Depends(require_auth)]
+
+    # ------------------------------------------------------------------ uppdatering av bilenheten
+    latest_cache: dict = {"at": 0.0, "manifest": None, "error": None}
+
+    def _latest_manifest() -> tuple[dict | None, str | None]:
+        """Senaste version från GitHub (via telefonens surfzon). Cachas en timme."""
+        from .. import updater
+        if time.time() - latest_cache["at"] > 3600:
+            try:
+                latest_cache["manifest"] = updater.fetch_manifest(cfg.update_url, timeout=4)
+                latest_cache["error"] = None
+            except Exception as exc:  # noqa: BLE001
+                latest_cache["manifest"], latest_cache["error"] = None, str(exc)
+            latest_cache["at"] = time.time()
+        return latest_cache["manifest"], latest_cache["error"]
+
+    @app.get("/api/system/version", dependencies=auth)
+    def system_version(refresh: bool = False):
+        from .. import updater
+        if refresh:
+            latest_cache["at"] = 0.0
+        manifest, err = _latest_manifest()
+        current = installed_version() or __version__
+        latest = manifest.get("version") if manifest else None
+        return {"installed": current, "latest": latest, "update_available": updater.is_newer(latest, current),
+                "check_error": err, "status": updater.read_status(),
+                "pending": updater.request_path().exists()}
+
+    @app.post("/api/system/update", dependencies=auth)
+    def system_update(force: bool = False):
+        from .. import updater
+        updater.STATE_DIR.mkdir(parents=True, exist_ok=True)
+        updater.write_status("requested")
+        updater.request_path().write_text(json.dumps({"source": "github", "force": force}))
+        return {"status": "requested"}
+
+    @app.post("/api/system/update-bundle", dependencies=auth)
+    async def system_update_bundle(request: Request, version: str | None = None, sha256: str | None = None):
+        """Appen laddar upp versionspaketet (när bilenheten själv saknar internet)."""
+        from .. import updater
+        updater.STATE_DIR.mkdir(parents=True, exist_ok=True)
+        dest = updater.STATE_DIR / "upload.tar.gz"
+        size = 0
+        with open(dest, "wb") as fh:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > 80 * 1024 * 1024:
+                    raise HTTPException(413, "paketet är för stort")
+                fh.write(chunk)
+        if sha256 and updater.sha256_file(dest) != sha256.lower():
+            dest.unlink(missing_ok=True)
+            raise HTTPException(422, "kontrollsumman stämmer inte")
+        updater.write_status("requested", target=version)
+        updater.request_path().write_text(json.dumps({"source": "file", "file": str(dest), "sha256": sha256,
+                                                      "version": version}))
+        return {"status": "requested", "bytes": size}
+
+    # ------------------------------------------------------------------ Bluetooth
+    @app.post("/api/ble/pair", dependencies=auth)
+    def ble_pair(body: BlePairIn, conn: sqlite3.Connection = Depends(get_conn)):
+        """Skapar en nyckel för krypterad Bluetooth-trafik. Anropas av appen över den pinnade
+        HTTPS-förbindelsen (eller via Bluetooth av en redan parkopplad klient som byter nyckel)."""
+        from ..ble.codec import INFO_UUID, REQ_UUID, RESP_UUID, SERVICE_UUID
+        from ..ble.dispatch import create_client
+        import base64
+        if body.replace_client_id:
+            conn.execute("DELETE FROM ble_clients WHERE client_id = ?", (body.replace_client_id,))
+        client_id, key = create_client(conn, body.label)
+        return {"client_id": client_id, "key": base64.b64encode(key).decode(), "service_uuid": SERVICE_UUID,
+                "req_uuid": REQ_UUID, "resp_uuid": RESP_UUID, "info_uuid": INFO_UUID, "name": "Körjournal"}
 
     # ------------------------------------------------------------------ status
     @app.get("/api/status", dependencies=auth)

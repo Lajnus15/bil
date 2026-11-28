@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--password", help="(annars frågas interaktivt)")
     sub.add_parser("init-db", help="skapa/migrera databasen")
     sub.add_parser("revoke-tokens", help="logga ut alla enheter")
+    sub.add_parser("ble-status", help="visa Bluetooth-status och parkopplade appar")
     sub.add_parser("fingerprint", help="visa säkerhetskoden (CA-certifikatets fingeravtryck) för parkoppling av appen")
     dp = sub.add_parser("demo", help="fyll en (ny) databas med simulerade resor – endast för test")
     dp.add_argument("--days", type=int, default=30)
@@ -65,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
         return _demo(cfg, args)
     if args.cmd == "fingerprint":
         return _fingerprint(cfg)
+    if args.cmd == "ble-status":
+        return _ble_status(cfg)
     conn = open_db(cfg.db_path)
     if args.cmd == "init-db":
         print(f"Databas klar: {cfg.db_path}")
@@ -76,6 +79,30 @@ def main(argv: list[str] | None = None) -> int:
                                      "default_driver": args.driver, "company": args.company}.items() if v}
         Journal(conn).update_vehicle(changes, reason="admin")
         print("Fordon uppdaterat")
+    return 0
+
+
+def _ble_status(cfg) -> int:
+    import shutil
+    import subprocess
+
+    from .ble.codec import SERVICE_UUID
+
+    print(f"Tjänst (UUID): {SERVICE_UUID}")
+    if shutil.which("systemctl"):
+        for unit in ("bluetooth", "korjournal-ble"):
+            r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True)
+            print(f"{unit}: {r.stdout.strip() or r.stderr.strip()}")
+    if shutil.which("bluetoothctl"):
+        r = subprocess.run(["bluetoothctl", "show"], capture_output=True, text=True, timeout=10)
+        for line in r.stdout.splitlines():
+            if any(k in line for k in ("Controller", "Powered", "Alias", "Discoverable", "ActiveInstances")):
+                print(line.strip())
+    conn = open_db(cfg.db_path)
+    rows = conn.execute("SELECT client_id, label, created_at, last_seen_at FROM ble_clients ORDER BY created_at").fetchall()
+    print(f"Parkopplade appar: {len(rows)}")
+    for r in rows:
+        print(f"  {r['client_id']}  {r['label'] or ''}  skapad {r['created_at'][:16]}  senast {(r['last_seen_at'] or '–')[:16]}")
     return 0
 
 

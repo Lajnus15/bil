@@ -156,7 +156,7 @@ def export_zip(cfg: Config) -> bytes:
     tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
     files: dict[str, bytes] = {"korjournal.db": snap.read_bytes()}
     for t in tables:
-        if t == "api_tokens":
+        if t in ("api_tokens", "ble_clients"):   # hemligheter följer inte med
             continue
         rows = [dict(r) for r in conn.execute(f"SELECT * FROM {t}")]
         files[f"json/{t}.json"] = json.dumps(rows, ensure_ascii=False, indent=1).encode()

@@ -1,6 +1,6 @@
 /** Kommunikation med Raspberry Pi:n: samma ursprung i webbläsaren, PiPlugin i Android-appen. */
 import { signal } from '@preact/signals';
-import { getPairing, isNative, Pi, rediscover, type NativeResponse } from './native';
+import { getPairing, isNative, lastTransport, Pi, rediscover, type NativeResponse } from './native';
 
 const TOKEN_KEY = 'korjournal.token';
 
@@ -25,7 +25,7 @@ function flagCertProblem() {
   certProblem.value = true;
 }
 
-type ApiInit = RequestInit & { json?: any; timeout?: number };
+type ApiInit = RequestInit & { json?: any; timeout?: number; bodyBase64?: string; transport?: 'auto' | 'wifi' | 'ble' };
 
 /** Android-appen: anrop via PiPlugin med certifikatpinning. Försöker hitta Pi:n igen om IP:n bytts. */
 async function nativeRequest(path: string, init: ApiInit, binary = false, retry = true): Promise<NativeResponse> {
@@ -43,10 +43,13 @@ async function nativeRequest(path: string, init: ApiInit, binary = false, retry 
     body = init.body;
   }
   try {
-    return await Pi.request({
+    const res = await Pi.request({
       host: p.host, port: p.port, caPem: p.caPem, path: '/api/' + path.replace(/^\//, ''),
-      method: (init.method ?? 'GET').toUpperCase(), headers, body, binary, timeoutMs: init.timeout ?? 10000,
+      method: (init.method ?? 'GET').toUpperCase(), headers, body, bodyBase64: init.bodyBase64, binary,
+      timeoutMs: init.timeout ?? 10000, transport: init.transport ?? 'auto',
     });
+    if (res.transport) lastTransport.value = res.transport;
+    return res;
   } catch (e: any) {
     if (e?.code === 'CERT_MISMATCH') { flagCertProblem(); throw new CertMismatchError(e.message); }
     if (retry && (await rediscover())) return nativeRequest(path, init, binary, false);

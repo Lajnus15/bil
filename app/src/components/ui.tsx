@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
 import { CLASS_LABEL, MONTHS } from '../lib/format';
 import { lastSync, online, pendingCount, problemOps, sync, syncing } from '../lib/store';
+import { lastTransport } from '../lib/native';
 import { IconAlert, IconChevronLeft, IconChevronRight, IconGear, IconSync, IconWifi, IconWifiOff } from './icons';
 
 const SHORT: Record<Classification, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
@@ -22,7 +23,7 @@ export function StatusPill() {
       <IconWifiOff size={15} />{p ? `${p} väntar` : 'Offline'}
     </button>
   );
-  return <button class="pill pill-ok" onClick={() => void sync(true)}><IconWifi size={15} />{p ? `${p} väntar` : 'Ansluten'}</button>;
+  return <button class="pill pill-ok" onClick={() => void sync(true)}><IconWifi size={15} />{p ? `${p} väntar` : lastTransport.value === 'ble' ? 'Bluetooth' : 'Ansluten'}</button>;
 }
 
 /** "för 3 dagar sedan", "idag 08:12" – hur färsk den lokala kopian är. */

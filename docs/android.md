@@ -21,8 +21,8 @@ inget certifikat behöver installeras i telefonen.
 4. Om Play Protect varnar för en okänd app: välj **Mer information → Installera ändå**. (Appen är inte
    publicerad i Play Butik, därför varningen.)
 
-Uppdateringar installeras på samma sätt – ladda ner den senaste `korjournal.apk` och installera ovanpå.
-Data i appen finns kvar. Länken finns också i appen under *Inställningar → Sök efter uppdatering*.
+Framtida uppdateringar görs inifrån appen: *Inställningar → Uppdateringar → Uppdatera appen*. Första gången
+frågar Android om Körjournal får installera appar – välj **Tillåt**. Data i appen finns kvar.
 
 ## 3. Parkoppla med bilenheten (en gång)
 
@@ -38,6 +38,33 @@ surfzonen), eller ansluta telefonen till Pi:ns egen Wi-Fi `Korjournal` och ange 
 
 Om Pi:n installeras om (nytt certifikat) säger appen till och du parkopplar igen. Parkopplingen kan också
 tas bort under *Inställningar → Parkopplad bilenhet → Koppla från*.
+
+## 4. Bluetooth-synk (rekommenderas)
+
+Direkt efter inloggningen erbjuder appen **Synka via Bluetooth**. Då behöver surfzonen inte vara på i vardagen:
+
+1. Tryck **Aktivera Bluetooth-synk** och tillåt *Enheter i närheten* och *Notiser*.
+2. Appen hämtar en krypteringsnyckel från bilenheten (därför måste surfzonen vara på just denna gång) och
+   testar Bluetooth-förbindelsen.
+3. Android frågar **"Låt Körjournal hantera Korjournal?"** – välj bilenheten och **Tillåt**.
+
+Därefter, med Android 12 eller senare: när du sätter dig i bilen och bilenheten startar känner telefonen av
+den – även om appen är stängd – och hämtar nya resor i bakgrunden. Du får en notis, t.ex. *"2 nya resor att
+klassificera"*. Dina ändringar skickas till bilen nästa gång appen öppnas i bilen (via Bluetooth eller surfzon).
+
+* Allt via Bluetooth är krypterat (AES-256) med en nyckel som bara appen och bilenheten har.
+* Bluetooth är långsammare än surfzonen men räcker gott för dagliga resor. Första synken av ett helt år kan ta
+  någon minut – gör den gärna via surfzonen.
+* Status, test och avstängning finns under *Inställningar → Bluetooth*.
+* Med Android 8–11 synkar appen via Bluetooth när den öppnas (ingen bakgrundssynk).
+
+## Uppdatera bilenheten
+
+*Inställningar → Uppdateringar → Uppdatera bilenheten*. Bilenheten laddar själv ner den nya versionen via
+telefonens surfzon (som ger den internet), installerar och startar om – låt bilen vara igång någon minut.
+Är telefonen i stället ansluten till Pi:ns egen Wi-Fi (utan internet) visas **Skicka uppdateringen från
+telefonen**: appen laddar då ner paketet via mobildata och skickar det till bilenheten.
+Misslyckas en uppdatering återställs föregående version automatiskt.
 
 ## Webbversionen (valfritt)
 

@@ -8,10 +8,13 @@ dependencies = [
     "uvicorn[standard]>=0.29",
     "reportlab>=4.0",
     "openpyxl>=3.1",
+    "httpx>=0.27",
+    "cryptography>=41",
 ]
 
 [project.optional-dependencies]
 gpio = ["gpiozero>=2.0"]
+ble = ["dbus-next>=0.2.3"]
 test = ["pytest>=8", "httpx>=0.27"]
 
 [project.scripts]
@@ -20,6 +23,8 @@ korjournal-api = "korjournal.api.server:main"
 korjournal-backup = "korjournal.backup:main"
 korjournal-power = "korjournal.power:main"
 korjournal-admin = "korjournal.admin:main"
+korjournal-ble = "korjournal.ble.service:main"
+korjournal-update = "korjournal.updater:main"
 
 [build-system]
 requires = ["setuptools>=68"]

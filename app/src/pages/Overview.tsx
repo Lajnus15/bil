@@ -1,4 +1,6 @@
+import { useEffect } from 'preact/hooks';
 import { Card, CountUp, PageHeader, Skeleton, SyncedLine } from '../components/ui';
+import { checkUpdates, UpdateBanner } from '../components/Updates';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
@@ -22,6 +24,7 @@ export function Overview() {
   const unclassified = all.filter((t) => t.status === 'closed' && withPending(t).classification === 'unclassified');
   const current = all.find((t) => t.status === 'open');
   const lg = status.value?.logger;
+  useEffect(() => { void checkUpdates(); }, [online.value]);
 
   const [ms, me] = periodBounds(year, month);
   const mSum = summarize(all, ms, me);
@@ -41,6 +44,7 @@ export function Overview() {
         {online.value === false && lastSync.value && <SyncedLine />}
       </>} />
 
+      <UpdateBanner />
       {loading ? <Skeleton rows={3} /> : (
         <>
           <section class="hero">

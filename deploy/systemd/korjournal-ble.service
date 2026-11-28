@@ -1,0 +1,15 @@
+[Unit]
+Description=Körjournal – Bluetooth LE (synk utan surfzon)
+Requires=korjournal-check.service
+After=korjournal-check.service bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+User=korjournal
+SupplementaryGroups=bluetooth
+ExecStart=/opt/korjournal/venv/bin/korjournal-ble
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

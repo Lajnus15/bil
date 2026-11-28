@@ -1,0 +1,9 @@
+[Unit]
+Description=Körjournal – starta uppdatering när appen begär det
+
+[Path]
+PathExists=/var/lib/korjournal/update/request.json
+Unit=korjournal-update.service
+
+[Install]
+WantedBy=multi-user.target

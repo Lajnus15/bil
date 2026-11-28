@@ -2,8 +2,11 @@ import { useEffect, useState } from 'preact/hooks';
 import { Card, Empty, Field, ListRow, PageHeader } from '../components/ui';
 import { IconAlert, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconPlus, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
 import { apiBlob, setToken } from '../lib/api';
-import { clearPairing, getPairing, isNative, shortFingerprint } from '../lib/native';
+import { clearPairing, getPairing, isNative, Pi, shortFingerprint } from '../lib/native';
 import { download, share } from '../lib/share';
+import { BluetoothCard } from '../components/Bluetooth';
+import { UpdatesCard } from '../components/Updates';
+import { shareToken } from '../lib/native';
 import { dateTime } from '../lib/format';
 import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, places, problemOps, savePlace, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
 import type { Place, Vehicle } from '../lib/types';
@@ -217,6 +220,8 @@ function PairingCard() {
     if (!confirm('Koppla från bilenheten? Du behöver parkoppla och logga in igen. Data i telefonen och osynkade ändringar finns kvar.')) return;
     clearPairing();
     setToken(null);
+    void shareToken(null);
+    void Pi.clearBle();
     loggedIn.value = false;
   }
   return (
@@ -241,9 +246,11 @@ export function Settings() {
       <SyncCard />
       <VehicleCard />
       <PlacesCard />
+      <UpdatesCard />
+      {isNative && <BluetoothCard />}
       <DeviceCard />
       <PairingCard />
-      <button class="btn-ghost danger block logout" onClick={() => { if (confirm('Logga ut från appen? Osynkade ändringar finns kvar i telefonen.')) { setToken(null); loggedIn.value = false; } }}>
+      <button class="btn-ghost danger block logout" onClick={() => { if (confirm('Logga ut från appen? Osynkade ändringar finns kvar i telefonen.')) { setToken(null); void shareToken(null); loggedIn.value = false; } }}>
         <IconLogout size={18} />Logga ut
       </button>
     </div>

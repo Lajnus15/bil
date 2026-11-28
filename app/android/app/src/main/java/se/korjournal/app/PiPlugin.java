@@ -1,10 +1,31 @@
 package se.korjournal.app;
 
+import android.Manifest;
+import android.app.Activity;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.companion.AssociationInfo;
+import android.companion.AssociationRequest;
+import android.companion.BluetoothLeDeviceFilter;
+import android.companion.CompanionDeviceManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentSender;
+import android.content.pm.PackageManager;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.os.Build;
+import android.os.ParcelUuid;
 import android.util.Base64;
 
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -25,6 +46,7 @@ import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Iterator;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -175,7 +197,10 @@ public class PiPlugin extends Plugin {
         });
     }
 
-    // ------------------------------------------------------------------ anrop med pinning
+    // ------------------------------------------------------------------ anrop (Wi-Fi med pinning, annars Bluetooth)
+
+    /** Efter ett misslyckat Wi-Fi-försök går anrop direkt via Bluetooth en stund (snabbare). */
+    private volatile long wifiDownUntil = 0;
 
     @PluginMethod
     public void request(PluginCall call) {
@@ -184,50 +209,354 @@ public class PiPlugin extends Plugin {
         final String method = call.getString("method", "GET");
         final String caPem = call.getString("caPem");
         final String body = call.getString("body");
+        final String bodyBase64 = call.getString("bodyBase64");
         final boolean binary = Boolean.TRUE.equals(call.getBoolean("binary", false));
         final int timeoutMs = call.getInt("timeoutMs", 15000);
+        final String transport = call.getString("transport", "auto");
         final JSObject headers = call.getObject("headers", new JSObject());
-        if (base == null || caPem == null) { call.reject("Bilenheten är inte parkopplad", "NOT_PAIRED"); return; }
+        final boolean bleReady = BleStore.isConfigured(getContext()) && BleClient.isEnabled(getContext())
+                && bodyBase64 == null;
+        if ((base == null || caPem == null) && !bleReady) {
+            call.reject("Bilenheten är inte parkopplad", "NOT_PAIRED");
+            return;
+        }
 
         executor.execute(() -> {
-            HttpsURLConnection conn = null;
+            boolean tryWifi = !"ble".equals(transport) && base != null && caPem != null
+                    && (!bleReady || "wifi".equals(transport) || System.currentTimeMillis() > wifiDownUntil);
+            String wifiError = null;
+            if (tryWifi) {
+                try {
+                    JSObject ret = https(base + path, method, caPem, headers, body, bodyBase64, binary, timeoutMs,
+                            bleReady && !"wifi".equals(transport) ? 2500 : 6000);
+                    ret.put("transport", "wifi");
+                    wifiDownUntil = 0;
+                    call.resolve(ret);
+                    return;
+                } catch (SSLHandshakeException e) {
+                    call.reject("Bilenhetens certifikat stämmer inte med den parkopplade enheten", "CERT_MISMATCH");
+                    return;
+                } catch (Exception e) {
+                    wifiError = e.getMessage();
+                    wifiDownUntil = System.currentTimeMillis() + 60_000;
+                }
+            }
+            if (bleReady && !"wifi".equals(transport)) {
+                try {
+                    org.json.JSONObject h = new org.json.JSONObject(headers.toString());
+                    BleTransport.Result r = BleTransport.request(getContext(), method, path, h, body, binary,
+                            Math.max(timeoutMs, 30000));
+                    JSObject ret = new JSObject();
+                    ret.put("status", r.status);
+                    ret.put("contentType", r.contentType);
+                    ret.put("contentDisposition", r.contentDisposition);
+                    if (r.base64 != null) ret.put("base64", r.base64);
+                    else ret.put("text", r.text);
+                    ret.put("transport", "ble");
+                    call.resolve(ret);
+                    return;
+                } catch (Exception e) {
+                    call.reject("Ingen kontakt med bilenheten (Wi-Fi: " + wifiError + ", Bluetooth: " + e.getMessage() + ")", "NETWORK");
+                    return;
+                }
+            }
+            call.reject("Ingen kontakt med bilenheten: " + wifiError, "NETWORK");
+        });
+    }
+
+    private JSObject https(String url, String method, String caPem, JSObject headers, String body, String bodyBase64,
+                           boolean binary, int timeoutMs, int connectTimeoutMs) throws Exception {
+        HttpsURLConnection conn = null;
+        try {
+            conn = (HttpsURLConnection) new URL(url).openConnection();
+            conn.setSSLSocketFactory(pinnedContext(caPem).getSocketFactory());
+            conn.setHostnameVerifier((h, s) -> true);   // ersatt av CA-pinning
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(timeoutMs);
+            conn.setRequestMethod(method);
+            conn.setUseCaches(false);
+            Iterator<String> keys = headers.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                conn.setRequestProperty(k, headers.getString(k));
+            }
+            byte[] b = bodyBase64 != null ? Base64.decode(bodyBase64, Base64.DEFAULT)
+                    : body != null ? body.getBytes(StandardCharsets.UTF_8) : null;
+            if (b != null && !method.equals("GET")) {
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(b.length);
+                try (OutputStream os = conn.getOutputStream()) { os.write(b); }
+            }
+            int status = conn.getResponseCode();
+            InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            byte[] data = in != null ? readAll(in) : new byte[0];
+            JSObject ret = new JSObject();
+            ret.put("status", status);
+            ret.put("contentType", conn.getContentType());
+            ret.put("contentDisposition", conn.getHeaderField("Content-Disposition"));
+            if (binary && status < 400) ret.put("base64", Base64.encodeToString(data, Base64.NO_WRAP));
+            else ret.put("text", new String(data, StandardCharsets.UTF_8));
+            return ret;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    // ------------------------------------------------------------------ Bluetooth: inställningar och status
+
+    @PluginMethod
+    public void setBle(PluginCall call) {
+        String clientId = call.getString("clientId");
+        String key = call.getString("key");
+        if (clientId == null || key == null) { call.reject("clientId och key krävs", "BAD_ARGS"); return; }
+        BleStore.setCredentials(getContext(), clientId, key);
+        String token = call.getString("token");
+        if (token != null) BleStore.setToken(getContext(), token);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setToken(PluginCall call) {
+        BleStore.setToken(getContext(), call.getString("token"));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearBle(PluginCall call) {
+        BleClient.get(getContext()).close();
+        if (Build.VERSION.SDK_INT >= 33) {
             try {
-                conn = (HttpsURLConnection) new URL(base + path).openConnection();
-                conn.setSSLSocketFactory(pinnedContext(caPem).getSocketFactory());
-                conn.setHostnameVerifier((h, s) -> true);   // ersatt av CA-pinning
-                conn.setConnectTimeout(Math.min(timeoutMs, 6000));
-                conn.setReadTimeout(timeoutMs);
-                conn.setRequestMethod(method);
-                conn.setUseCaches(false);
-                Iterator<String> keys = headers.keys();
-                while (keys.hasNext()) {
-                    String k = keys.next();
-                    conn.setRequestProperty(k, headers.getString(k));
-                }
-                if (body != null && !method.equals("GET")) {
-                    conn.setDoOutput(true);
-                    byte[] b = body.getBytes(StandardCharsets.UTF_8);
-                    conn.setFixedLengthStreamingMode(b.length);
-                    try (OutputStream os = conn.getOutputStream()) { os.write(b); }
-                }
-                int status = conn.getResponseCode();
-                InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
-                byte[] data = in != null ? readAll(in) : new byte[0];
+                CompanionDeviceManager cdm = getContext().getSystemService(CompanionDeviceManager.class);
+                for (AssociationInfo a : cdm.getMyAssociations()) cdm.disassociate(a.getId());
+            } catch (Exception ignored) { }
+        }
+        BleStore.clear(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setBackgroundSync(PluginCall call) {
+        BleStore.setBgEnabled(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", true)));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void bleStatus(PluginCall call) {
+        Context c = getContext();
+        JSObject ret = new JSObject();
+        ret.put("supported", BleClient.isSupported(c));
+        ret.put("enabled", BleClient.isEnabled(c));
+        ret.put("configured", BleStore.isConfigured(c));
+        ret.put("address", BleStore.address(c));
+        ret.put("backgroundSupported", Build.VERSION.SDK_INT >= 31);
+        ret.put("associated", isAssociated());
+        ret.put("backgroundEnabled", BleStore.bgEnabled(c));
+        ret.put("lastBackgroundSync", BleStore.lastBgSync(c));
+        ret.put("lastBackgroundResult", BleStore.lastBgResult(c));
+        ret.put("permissions", hasBlePermissions());
+        ret.put("notifications", Build.VERSION.SDK_INT < 33
+                || ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
+        call.resolve(ret);
+    }
+
+    /** Testar Bluetooth-förbindelsen med ett anrop till /api/health. */
+    @PluginMethod
+    public void bleTest(PluginCall call) {
+        executor.execute(() -> {
+            long t0 = System.currentTimeMillis();
+            try {
+                BleTransport.Result r = BleTransport.request(getContext(), "GET", "/api/health", null, null, false, 20000);
                 JSObject ret = new JSObject();
-                ret.put("status", status);
-                ret.put("contentType", conn.getContentType());
-                ret.put("contentDisposition", conn.getHeaderField("Content-Disposition"));
-                if (binary && status < 400) ret.put("base64", Base64.encodeToString(data, Base64.NO_WRAP));
-                else ret.put("text", new String(data, StandardCharsets.UTF_8));
+                ret.put("status", r.status);
+                ret.put("ms", System.currentTimeMillis() - t0);
                 call.resolve(ret);
-            } catch (SSLHandshakeException e) {
-                call.reject("Bilenhetens certifikat stämmer inte med den parkopplade enheten", "CERT_MISMATCH");
             } catch (Exception e) {
-                call.reject("Ingen kontakt med bilenheten: " + e.getMessage(), "NETWORK");
-            } finally {
-                if (conn != null) conn.disconnect();
+                call.reject("Bluetooth: " + e.getMessage(), "NETWORK");
             }
         });
+    }
+
+    // ------------------------------------------------------------------ behörigheter
+
+    private ActivityResultLauncher<String[]> permissionLauncher;
+    private PluginCall permissionCall;
+    private ActivityResultLauncher<IntentSenderRequest> associateLauncher;
+    private PluginCall associateCall;
+
+    @Override
+    public void load() {
+        permissionLauncher = getBridge().registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                    PluginCall c = permissionCall;
+                    permissionCall = null;
+                    if (c == null) return;
+                    JSObject ret = new JSObject();
+                    ret.put("bluetooth", hasBlePermissions());
+                    ret.put("notifications", Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(getContext(),
+                            Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
+                    c.resolve(ret);
+                });
+        associateLauncher = getBridge().registerForActivityResult(
+                new ActivityResultContracts.StartIntentSenderForResult(), this::onAssociateResult);
+    }
+
+    private String[] blePermissions() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return new String[] { Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT };
+        }
+        return new String[] { Manifest.permission.ACCESS_FINE_LOCATION };
+    }
+
+    private boolean hasBlePermissions() {
+        for (String p : blePermissions()) {
+            if (ContextCompat.checkSelfPermission(getContext(), p) != PackageManager.PERMISSION_GRANTED) return false;
+        }
+        return true;
+    }
+
+    @PluginMethod
+    public void requestBlePermissions(PluginCall call) {
+        java.util.List<String> perms = new java.util.ArrayList<>(java.util.Arrays.asList(blePermissions()));
+        if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS);
+        permissionCall = call;
+        permissionLauncher.launch(perms.toArray(new String[0]));
+    }
+
+    // ------------------------------------------------------------------ koppling till bilen (CompanionDeviceManager)
+
+    private boolean isAssociated() {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        try {
+            CompanionDeviceManager cdm = (CompanionDeviceManager) getContext().getSystemService(Context.COMPANION_DEVICE_SERVICE);
+            if (cdm == null) return false;
+            if (Build.VERSION.SDK_INT >= 33) return !cdm.getMyAssociations().isEmpty();
+            @SuppressWarnings("deprecation") java.util.List<String> a = cdm.getAssociations();
+            return !a.isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Visar Androids dialog "Låt Körjournal hantera bilenheten?" och startar bevakning av närvaro. */
+    @PluginMethod
+    public void associate(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 26) { call.reject("Kräver Android 8 eller senare", "UNSUPPORTED"); return; }
+        CompanionDeviceManager cdm = (CompanionDeviceManager) getContext().getSystemService(Context.COMPANION_DEVICE_SERVICE);
+        if (cdm == null) { call.reject("Funktionen saknas i telefonen", "UNSUPPORTED"); return; }
+        ScanFilter sf = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(UUID.fromString(BleCodec.SERVICE_UUID))).build();
+        BluetoothLeDeviceFilter filter = new BluetoothLeDeviceFilter.Builder().setScanFilter(sf).build();
+        AssociationRequest req = new AssociationRequest.Builder().addDeviceFilter(filter).setSingleDevice(true).build();
+        associateCall = call;
+        CompanionDeviceManager.Callback cb = new CompanionDeviceManager.Callback() {
+            @Override
+            @SuppressWarnings("deprecation")
+            public void onDeviceFound(IntentSender sender) { launchChooser(sender); }
+
+            @Override
+            public void onAssociationPending(IntentSender sender) { launchChooser(sender); }
+
+            @Override
+            public void onAssociationCreated(AssociationInfo info) {
+                if (info.getDeviceMacAddress() != null) finishAssociation(info.getDeviceMacAddress().toString().toUpperCase());
+            }
+
+            @Override
+            public void onFailure(CharSequence error) {
+                PluginCall c = associateCall;
+                associateCall = null;
+                if (c != null) c.reject("Hittade inte bilenheten via Bluetooth: " + error, "NOT_FOUND");
+            }
+        };
+        try {
+            cdm.associate(req, cb, null);
+        } catch (Exception e) {
+            associateCall = null;
+            call.reject("Kunde inte starta kopplingen: " + e.getMessage(), "ERROR");
+        }
+    }
+
+    private void launchChooser(IntentSender sender) {
+        getActivity().runOnUiThread(() -> associateLauncher.launch(new IntentSenderRequest.Builder(sender).build()));
+    }
+
+    @SuppressWarnings("deprecation")
+    private void onAssociateResult(ActivityResult result) {
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            PluginCall c = associateCall;
+            associateCall = null;
+            if (c != null) c.reject("Avbrutet", "CANCELLED");
+            return;
+        }
+        Intent data = result.getData();
+        String address = null;
+        if (Build.VERSION.SDK_INT >= 33) {
+            AssociationInfo info = data.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo.class);
+            if (info != null && info.getDeviceMacAddress() != null) address = info.getDeviceMacAddress().toString().toUpperCase();
+        }
+        if (address == null) {
+            Object dev = data.getParcelableExtra(CompanionDeviceManager.EXTRA_DEVICE);
+            if (dev instanceof ScanResult) address = ((ScanResult) dev).getDevice().getAddress();
+            else if (dev instanceof BluetoothDevice) address = ((BluetoothDevice) dev).getAddress();
+        }
+        if (address == null) {
+            PluginCall c = associateCall;
+            associateCall = null;
+            if (c != null) c.reject("Ingen enhet valdes", "CANCELLED");
+            return;
+        }
+        finishAssociation(address);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void finishAssociation(String address) {
+        PluginCall c = associateCall;
+        associateCall = null;
+        BleStore.setAddress(getContext(), address);
+        boolean observing = false;
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                CompanionDeviceManager cdm = (CompanionDeviceManager) getContext().getSystemService(Context.COMPANION_DEVICE_SERVICE);
+                cdm.startObservingDevicePresence(address);
+                observing = true;
+            } catch (Exception e) {
+                // Bakgrundssynk blir inte tillgänglig, men Bluetooth fungerar när appen är öppen.
+            }
+        }
+        if (c != null) {
+            JSObject ret = new JSObject();
+            ret.put("address", address);
+            ret.put("background", observing);
+            c.resolve(ret);
+        }
+    }
+
+    // ------------------------------------------------------------------ inkorg från bakgrundssynk
+
+    @PluginMethod
+    public void takeInbox(PluginCall call) {
+        executor.execute(() -> {
+            JSArray items = new JSArray();
+            for (String s : BackgroundSync.takeInbox(getContext())) items.put(s);
+            JSObject ret = new JSObject();
+            ret.put("items", items);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void setCursors(PluginCall call) {
+        String since = call.getString("since");
+        Integer audit = call.getInt("auditAfter", 0);
+        BleStore.advanceCursors(getContext(), since, audit == null ? 0 : audit);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void takeLaunchRoute(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("route", MainActivity.pendingRoute);
+        MainActivity.pendingRoute = null;
+        call.resolve(ret);
     }
 
     // ------------------------------------------------------------------ hjälpare

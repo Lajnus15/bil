@@ -3,8 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import '@fontsource-variable/inter/wght.css';
 import './style.css';
 import { loggedIn, online, startSyncLoop } from './lib/store';
-import { certProblem } from './lib/api';
-import { isNative } from './lib/native';
+import { certProblem, getToken } from './lib/api';
+import { isNative, shareToken } from './lib/native';
 import { fillMissingAddresses } from './lib/geocode';
 import { Login } from './pages/Login';
 import { Overview } from './pages/Overview';
@@ -84,6 +84,9 @@ function App() {
 }
 
 render(<App />, document.getElementById('app')!);
+
+// Bakgrundssynken (Bluetooth) behöver inloggningen även när appen är stängd.
+if (isNative) void shareToken(getToken());
 
 // I Android-appen ligger webbfilerna redan i appen – ingen service worker behövs.
 if ('serviceWorker' in navigator && import.meta.env.PROD && !isNative) {

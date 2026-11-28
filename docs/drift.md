@@ -10,6 +10,8 @@
 | `korjournal-backup.timer` | Backup 5 min efter start och sedan varannan körtimme |
 | `korjournal-power` | Tändningsövervakning (endast om `ignition_gpio` är satt) |
 | `korjournal-netwatch` | Surfzon, annars egen åtkomstpunkt |
+| `korjournal-ble` | Bluetooth LE-tjänst: krypterad synk med appen utan surfzon |
+| `korjournal-update.path` / `.service` | Uppdatering av bilenheten när appen begär det |
 
 Loggar: `journalctl -u korjournal-logger -f`. Status: `cat /run/korjournal/status.json`.
 
@@ -52,6 +54,35 @@ där användaren väljer vilken version som gäller. Ändringar i olika fält sl
 * Fullständig export (databas + JSON + SHA-256-kontrollsummor): appen → *Inställningar* → *Ladda ner fullständig säkerhetskopia*.
   Spara exporten regelbundet utanför bilen (t.ex. en gång i månaden och vid årsskiftet).
 * Manuellt: `sudo -u korjournal korjournal-backup backup`, lista: `korjournal-backup list`.
+
+## Uppdateringar
+
+Appen begär en uppdatering via API:t; `korjournal-update.path` startar `korjournal-update` (root), som hämtar
+`version.json` och `korjournal-pi.tar.gz` från GitHub Releases, kontrollerar SHA-256 och kör paketets
+`deploy/install.sh --update`. Föregående version sparas i `/opt/korjournal.prev` och återställs vid fel.
+Status: `/var/lib/korjournal/update/status.json`. Manuellt:
+
+```bash
+sudo korjournal-update --check
+```
+
+```bash
+sudo korjournal-update
+```
+
+## Bluetooth
+
+`korjournal-ble` annonserar en egen GATT-tjänst (`6f1d0001-…`). Varje parkopplad app har en egen nyckel
+(tabellen `ble_clients`, följer inte med i exporter). Anropen körs mot samma API i processen, så samma regler
+och ändringslogg gäller. Felsökning:
+
+```bash
+sudo korjournal-admin ble-status
+```
+
+```bash
+journalctl -u korjournal-ble -f
+```
 
 ## Administration
 

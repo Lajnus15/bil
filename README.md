@@ -32,21 +32,26 @@ internetanslutning.
 ## Snabbstart (Raspberry Pi)
 
 1. Flasha Raspberry Pi OS Lite (64-bit, Bookworm eller senare) och koppla in hårdvaran ([docs/hardware.md](docs/hardware.md)).
-2. Klona repot på Pi:n och kör:
+2. Anslut Pi:n till internet (t.ex. hemmets Wi-Fi) och kör ett enda kommando:
    ```bash
-   sudo ./deploy/install.sh --ssid "Telefonens surfzon" --psk "surfzonslösenord"
+   curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/bootstrap.sh | sudo bash -s -- --ssid "Telefonens surfzon" --psk "surfzonslösenord"
    ```
-   Skriptet installerar gpsd, chrony (tid från GPS), avahi (`korjournal.local`), skapar TLS-certifikat,
-   NetworkManager-profiler, systemd-tjänster och frågar efter ett lösenord till appen.
+   Det laddar ner senaste färdiga version och installerar gpsd, chrony (tid från GPS), avahi, Bluetooth-tjänsten,
+   TLS-certifikat, nätverksprofiler och systemd-tjänster, och frågar efter ett lösenord till appen.
 3. Installera Android-appen från [Releases](https://github.com/Lajnus15/bil/releases/latest) och parkoppla
    den med bilenheten enligt [docs/android.md](docs/android.md).
+
+Därefter uppdateras både appen och bilenheten med en knapp i appen (*Inställningar → Uppdateringar*).
 
 ## Android-appen
 
 `app/` byggs både som webbapp och som Android-app (Capacitor, `app/android/`). GitHub Actions
 (`.github/workflows/android.yml`) bygger en signerad APK vid varje ändring i `app/` och publicerar den under
-Releases. Appen kommunicerar med Pi:n via ett eget plugin (`PiPlugin.java`) som hittar bilenheten med mDNS och
-bara litar på den parkopplade enhetens certifikat.
+Releases tillsammans med bilenhetens versionspaket (`korjournal-pi.tar.gz`) och `version.json`.
+Appen kommunicerar med Pi:n via ett eget plugin (`PiPlugin.java`): via surfzonen (HTTPS, hittar bilenheten med
+mDNS och litar bara på den parkopplade enhetens certifikat) eller via Bluetooth LE ("HTTP över BLE", AES-256-GCM,
+se `pi/korjournal/ble/codec.py` och `BleCodec.java`). Med Android 12+ väcker `CompanionDeviceManager` appen när
+bilenheten kommer inom räckvidd och nya resor hämtas i bakgrunden.
 
 APK:n signeras med `app/android/korjournal-sideload.keystore` (incheckad, så att uppdateringar kan installeras
 ovanpå varandra). Vill du använda en egen, hemlig nyckel: lägg in hemligheterna `ANDROID_KEYSTORE_BASE64`,

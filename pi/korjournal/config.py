@@ -52,6 +52,7 @@ class Config:
     heartbeat_interval_s: float = 30.0
     status_path: str = "/run/korjournal/status.json"
     timezone: str = "Europe/Stockholm"
+    update_url: str = "https://github.com/Lajnus15/bil/releases/download/android-latest/version.json"
     # API
     api_host: str = "0.0.0.0"
     api_port: int = 443

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, certProblem, setToken } from '../lib/api';
-import { clearPairing, getPairing, isNative, Pi, savePairing, shortFingerprint, type CaInfo } from '../lib/native';
+import { clearPairing, getPairing, isNative, Pi, savePairing, shareToken, shortFingerprint, type CaInfo } from '../lib/native';
+import { BluetoothSetup } from '../components/Bluetooth';
 import { loggedIn } from '../lib/store';
 import { IconShield, IconWifiOff } from '../components/icons';
 
-type Step = 'search' | 'confirm' | 'notfound' | 'password';
+type Step = 'search' | 'confirm' | 'notfound' | 'password' | 'bluetooth';
 
 /** Android-appen: hitta bilenheten och parkoppla (lita på dess certifikat). */
 function Pairing({ onPaired }: { onPaired: () => void }) {
@@ -111,6 +112,10 @@ export function Login() {
     try {
       const res = await api<{ token: string }>('auth/login', { method: 'POST', json: { password: pw, label: navigator.userAgent.slice(0, 80) } });
       setToken(res.token);
+      await shareToken(res.token);
+      // Appen: erbjud Bluetooth-synk direkt efter första inloggningen.
+      const ble = isNative ? await Pi.bleStatus().catch(() => null) : null;
+      if (ble && ble.supported && !ble.configured) { setStep('bluetooth'); return; }
       loggedIn.value = true;
     } catch (e) {
       if (certProblem.value) { setStep('search'); setErr(''); return; }
@@ -131,11 +136,12 @@ export function Login() {
       <div class="login-inner">
         <img src="icon.svg" alt="" width={76} height={76} class="login-logo" />
         <h1>Körjournal</h1>
-        <p class="muted">{step === 'password' ? 'Automatisk körjournal för företagsbilen.' : 'Anslut appen till bilenheten.'}</p>
+        <p class="muted">{step === 'password' ? 'Automatisk körjournal för företagsbilen.' : step === 'bluetooth' ? 'Inloggad! Ett sista steg.' : 'Anslut appen till bilenheten.'}</p>
         {certProblem.value && step !== 'password' && (
           <p class="notice">Bilenhetens certifikat har ändrats (t.ex. efter ominstallation). Parkoppla igen.</p>
         )}
-        {step !== 'password' ? <Pairing onPaired={() => setStep('password')} /> : (
+        {step === 'bluetooth' ? <BluetoothSetup onDone={() => { loggedIn.value = true; }} />
+          : step !== 'password' ? <Pairing onPaired={() => setStep('password')} /> : (
           <form onSubmit={submit} class="card login-card">
             <label class="field">
               <span class="field-label">Lösenord</span>

@@ -1,0 +1,24 @@
+{
+ "key_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+ "client_id": "vektor",
+ "message": {
+  "id": 1,
+  "method": "GET",
+  "path": "/api/health",
+  "headers": {
+   "Authorization": "Bearer t"
+  }
+ },
+ "envelope_b64": "AQZ2ZWt0b3IAAQIDBAUGBwgJCgs/nn1ND6mTqb+VxkH8xLGlhOQS6K04ywisbffOL+kcT8WS4gEjFdaEVOs45EDPYRXED9InDKSP3xW44LVSzzwiPz/sDpmcCisxBoI/RSIL6A0t0mE4C1kEUApzG6hC5gkbbNnl",
+ "frames_b64": [
+  "ACoAAAABBnZla3RvcgABAgMEBQYHCAk=",
+  "ACoAAQAKCz+efU0PqZOpv5XGQfzEsaU=",
+  "ACoAAgCE5BLorTjLCKxt984v6RxPxZI=",
+  "ACoAAwDiASMV1oRU6zjkQM9hFcQP0ic=",
+  "ACoABAAMpI/fFbjgtVLPPCI/P+wOmZw=",
+  "ACoABQAKKzEGgj9FIgvoDS3SYTgLWQQ=",
+  "ACoABgFQCnMbqELmCRts2eU="
+ ],
+ "max_frame": 23,
+ "msg_id": 42
+}
