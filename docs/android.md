@@ -1,34 +1,51 @@
 # Installera appen på Android
 
-Appen är en PWA som serveras direkt av Pi:n via HTTPS. Eftersom Pi:n inte finns på internet används en
-egen lokal certifikatutfärdare (CA), som installeras en gång på telefonen.
+Körjournalen är en vanlig Android-app (APK). Den byggs automatiskt av GitHub och laddas ner därifrån.
+Appen pratar krypterat med bilenheten (Raspberry Pi) och "parkopplas" med den första gången, så att
+inget certifikat behöver installeras i telefonen.
 
 ## 1. Anslut Pi:n till telefonens surfzon
 
-* Slå på **Surfzon** (Inställningar → Nätverk → Surfzon och internetdelning). SSID och lösenord ska vara
-  samma som angavs till `install.sh` (`--ssid`, `--psk`).
+* Slå på **Surfzon** (Inställningar → Nätverk och internet → Surfzon och internetdelning). Namn och lösenord
+  ska vara samma som angavs till `install.sh` (`--ssid`, `--psk`).
 * Starta bilen. Efter ca 30–60 s syns enheten `korjournal` bland anslutna enheter.
-* Tips: stäng av "Stäng av surfzon automatiskt" så att den inte slås av när ingen varit ansluten en stund.
+* Tips: stäng av "Stäng av surfzon automatiskt" och välj 2,4 GHz om telefonen har det valet.
 
-## 2. Installera CA-certifikatet (en gång)
+## 2. Installera appen
 
-1. Hämta certifikatet: öppna `https://korjournal.local/api/ca.crt` i Chrome. Varningen om osäker anslutning är
-   väntad just nu (certifikatet är inte installerat ännu) – välj *Avancerat → Fortsätt* och spara filen.
-   Alternativt kopiera `/etc/korjournal/tls/ca.crt` från Pi:n till telefonen (USB, `scp` e.d.).
-2. Inställningar → Säkerhet och integritet → Fler säkerhetsinställningar → **Kryptering och autentiseringsuppgifter →
-   Installera ett certifikat → CA-certifikat** → välj `korjournal-ca.crt`. (Menyernas namn varierar mellan tillverkare;
-   sök efter "CA-certifikat" i Inställningar.)
-3. Stäng Chrome helt och öppna igen.
+1. Öppna **https://github.com/Lajnus15/bil/releases/latest** i telefonens webbläsare
+   (logga in på GitHub om repot är privat).
+2. Tryck på **korjournal.apk** under *Assets* och öppna filen när den laddats ner.
+3. Android frågar om du vill tillåta installation från den här källan (Chrome eller Filer) – välj
+   **Inställningar → Tillåt från den här källan**, gå tillbaka och tryck **Installera**.
+4. Om Play Protect varnar för en okänd app: välj **Mer information → Installera ändå**. (Appen är inte
+   publicerad i Play Butik, därför varningen.)
 
-## 3. Installera appen
+Uppdateringar installeras på samma sätt – ladda ner den senaste `korjournal.apk` och installera ovanpå.
+Data i appen finns kvar. Länken finns också i appen under *Inställningar → Sök efter uppdatering*.
 
-1. Öppna **https://korjournal.local** i Chrome. Hänglåset ska visas utan varning.
-2. Logga in med lösenordet från installationen.
-3. Chrome-menyn (⋮) → **Installera app** / **Lägg till på startskärmen**.
+## 3. Parkoppla med bilenheten (en gång)
 
-Appen startar sedan som en vanlig app, även utan anslutning till bilen (visar senast synkade data).
+1. Se till att surfzonen är på och bilen igång, och öppna appen.
+2. Appen söker efter bilenheten och visar en **säkerhetskod**, t.ex. `D22A E3F2 6C69 27F3`.
+3. Vill du kontrollera att det är din bilenhet: kör `sudo korjournal-admin fingerprint` på Pi:n – koden
+   ska vara densamma.
+4. Tryck **Lita på den här bilenheten** och logga in med lösenordet från installationen.
 
-## Om `korjournal.local` inte går att nå
+Hittar appen inte bilenheten: vänta en minut efter att bilen startats och tryck *Sök igen*. Det går också
+att ange Pi:ns IP-adress under *Ange adress manuellt* (syns i telefonens lista över anslutna enheter i
+surfzonen), eller ansluta telefonen till Pi:ns egen Wi-Fi `Korjournal` och ange `10.42.0.1`.
+
+Om Pi:n installeras om (nytt certifikat) säger appen till och du parkopplar igen. Parkopplingen kan också
+tas bort under *Inställningar → Parkopplad bilenhet → Koppla från*.
+
+## Webbversionen (valfritt)
+
+Samma app finns som webbapp på `https://korjournal.local`. Den kräver att Pi:ns CA-certifikat
+(`/etc/korjournal/tls/ca.crt`) installeras i Android under *Inställningar → sök "CA-certifikat"*.
+Android-appen ovan rekommenderas eftersom den inte behöver det.
+
+## Om bilenheten inte går att nå (webbversionen)
 
 Android löser normalt `.local`-namn (mDNS) i nyare versioner, men inte alla tillverkare/versioner gör det.
 Alternativ:

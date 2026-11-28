@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, Empty, Field, ListRow, PageHeader } from '../components/ui';
 import { IconAlert, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconPlus, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
-import { downloadUrl, setToken } from '../lib/api';
+import { apiBlob, setToken } from '../lib/api';
+import { clearPairing, getPairing, isNative, shortFingerprint } from '../lib/native';
+import { download, share } from '../lib/share';
 import { dateTime } from '../lib/format';
 import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, places, problemOps, savePlace, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
 import type { Place, Vehicle } from '../lib/types';
@@ -178,9 +180,56 @@ function DeviceCard() {
         </div>
       )}
       <div class="buttons">
-        {online.value && <a class="btn-ghost" href={downloadUrl('backup/export')} download><IconDownload size={18} />Fullständig säkerhetskopia</a>}
-        <a class="btn-ghost" href="api/ca.crt" download><IconShield size={18} />CA-certifikat</a>
+        {online.value && <BackupButton />}
+        {!isNative && <a class="btn-ghost" href="api/ca.crt" download><IconShield size={18} />CA-certifikat</a>}
       </div>
+    </Card>
+  );
+}
+
+function BackupButton() {
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      const { blob, filename } = await apiBlob('backup/export');
+      const name = filename ?? `korjournal-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+      if (isNative) await share(blob, name, 'Körjournal – säkerhetskopia');
+      else showToast(await download(blob, name), { tone: 'ok' });
+    } catch {
+      showToast('Kunde inte hämta säkerhetskopian', { tone: 'warn' });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button class="btn-ghost" disabled={busy} onClick={run}>
+      {busy ? <span class="spinner" /> : <IconDownload size={18} />}Fullständig säkerhetskopia
+    </button>
+  );
+}
+
+/** Android-appen: vilken bilenhet appen är parkopplad med. */
+function PairingCard() {
+  const p = getPairing();
+  if (!isNative) return null;
+  function unpair() {
+    if (!confirm('Koppla från bilenheten? Du behöver parkoppla och logga in igen. Data i telefonen och osynkade ändringar finns kvar.')) return;
+    clearPairing();
+    setToken(null);
+    loggedIn.value = false;
+  }
+  return (
+    <Card title="Parkopplad bilenhet">
+      <div class="list">
+        <ListRow icon={<IconShield size={18} />} tone="ok" label="Certifikat" value={p ? shortFingerprint(p.fingerprint) : '–'} />
+        <ListRow icon={<IconWifi size={18} />} label="Senaste adress" value={p ? p.host : '–'} />
+        <ListRow icon={<IconClock size={18} />} label="Parkopplad" value={p ? dateTime(p.pairedAt) : '–'} />
+        {/* Externa länkar öppnas av appen i telefonens webbläsare. */}
+        <ListRow icon={<IconDownload size={18} />} label="Sök efter uppdatering av appen"
+          href="https://github.com/Lajnus15/bil/releases/latest" />
+      </div>
+      <div class="buttons"><button class="btn-ghost danger" onClick={unpair}>Koppla från</button></div>
     </Card>
   );
 }
@@ -193,6 +242,7 @@ export function Settings() {
       <VehicleCard />
       <PlacesCard />
       <DeviceCard />
+      <PairingCard />
       <button class="btn-ghost danger block logout" onClick={() => { if (confirm('Logga ut från appen? Osynkade ändringar finns kvar i telefonen.')) { setToken(null); loggedIn.value = false; } }}>
         <IconLogout size={18} />Logga ut
       </button>

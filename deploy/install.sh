@@ -90,7 +90,9 @@ systemctl restart gpsd chrony || true
 echo "== Värdnamn och mDNS (korjournal.local)"
 hostnamectl set-hostname korjournal
 sed -i 's/^127\.0\.1\.1.*/127.0.1.1\tkorjournal/' /etc/hosts
+install -m 644 "$REPO/deploy/avahi/korjournal.service" /etc/avahi/services/korjournal.service
 systemctl enable --now avahi-daemon
+systemctl reload avahi-daemon 2>/dev/null || systemctl restart avahi-daemon
 
 echo "== Skydd av SD-kort/minne"
 mkdir -p /etc/systemd/journald.conf.d
@@ -143,7 +145,8 @@ cat <<EOF
 
 Klart!
  1. Starta surfzonen på telefonen – Pi:n ansluter automatiskt.
- 2. Installera CA-certifikatet på telefonen (se docs/android.md):  /etc/korjournal/tls/ca.crt
- 3. Öppna https://korjournal.local i Chrome och välj "Installera app".
- 4. Ange registreringsnummer m.m. under Inställningar.
+ 2. Installera appen Körjournal på telefonen:
+    https://github.com/Lajnus15/bil/releases/latest  (se docs/android.md)
+ 3. Öppna appen och parkoppla. Säkerhetskoden visas med:  sudo korjournal-admin fingerprint
+ 4. Ange registreringsnummer m.m. under Inställningar i appen.
 EOF

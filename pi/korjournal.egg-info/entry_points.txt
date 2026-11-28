@@ -1,6 +1,0 @@
-[console_scripts]
-korjournal-admin = korjournal.admin:main
-korjournal-api = korjournal.api.server:main
-korjournal-backup = korjournal.backup:main
-korjournal-logger = korjournal.logger.service:main
-korjournal-power = korjournal.power:main

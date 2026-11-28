@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Körjournal</string>
+    <string name="title_activity_main">Körjournal</string>
+    <string name="package_name">se.korjournal.app</string>
+    <string name="custom_url_scheme">se.korjournal.app</string>
+</resources>

@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--password", help="(annars frågas interaktivt)")
     sub.add_parser("init-db", help="skapa/migrera databasen")
     sub.add_parser("revoke-tokens", help="logga ut alla enheter")
+    sub.add_parser("fingerprint", help="visa säkerhetskoden (CA-certifikatets fingeravtryck) för parkoppling av appen")
     dp = sub.add_parser("demo", help="fyll en (ny) databas med simulerade resor – endast för test")
     dp.add_argument("--days", type=int, default=30)
     dp.add_argument("--classify", action="store_true", help="klassificera en del av resorna")
@@ -62,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "demo":
         return _demo(cfg, args)
+    if args.cmd == "fingerprint":
+        return _fingerprint(cfg)
     conn = open_db(cfg.db_path)
     if args.cmd == "init-db":
         print(f"Databas klar: {cfg.db_path}")
@@ -73,6 +76,22 @@ def main(argv: list[str] | None = None) -> int:
                                      "default_driver": args.driver, "company": args.company}.items() if v}
         Journal(conn).update_vehicle(changes, reason="admin")
         print("Fordon uppdaterat")
+    return 0
+
+
+def _fingerprint(cfg) -> int:
+    import hashlib
+    import ssl
+
+    ca = Path(cfg.tls_cert).parent / "ca.crt"
+    if not ca.is_file():
+        print(f"Hittar inte {ca}", file=sys.stderr)
+        return 1
+    der = ssl.PEM_cert_to_DER_cert(ca.read_text())
+    fp = hashlib.sha256(der).hexdigest().upper()
+    short = " ".join(fp[i:i + 4] for i in range(0, 16, 4))
+    print(f"Säkerhetskod (jämför med appen): {short}")
+    print(f"Fullständigt SHA-256-fingeravtryck: {':'.join(fp[i:i + 2] for i in range(0, len(fp), 2))}")
     return 0
 
 

@@ -487,3 +487,13 @@ body:has(.login) { padding-bottom: 0; }
 .page-header .synced-line { margin-top: 6px; }
 .hist-pending { opacity: 0.75; }
 .hist-pending .h-top span { color: var(--warn); }
+
+/* ---------- Android-appen: parkoppling ---------- */
+.login-card.center { align-items: center; text-align: center; }
+.spinner.big { width: 34px; height: 34px; border-width: 3px; color: var(--primary); }
+.pair-head { display: flex; gap: 12px; align-items: center; }
+.fingerprint { font: 700 1.35rem/1.2 ui-monospace, 'SFMono-Regular', Menlo, monospace; letter-spacing: 0.06em; text-align: center; padding: 14px; border-radius: 14px; background: var(--accent-soft); color: var(--primary); }
+.login code { font-size: 0.85em; background: var(--surface-2); padding: 1px 5px; border-radius: 6px; }
+.manual summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
+.manual p { margin: 8px 0 0; }
+.login .notice { margin-bottom: 12px; text-align: left; }

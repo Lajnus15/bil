@@ -38,7 +38,20 @@ internetanslutning.
    ```
    Skriptet installerar gpsd, chrony (tid från GPS), avahi (`korjournal.local`), skapar TLS-certifikat,
    NetworkManager-profiler, systemd-tjänster och frågar efter ett lösenord till appen.
-3. Installera CA-certifikatet och appen på telefonen enligt [docs/android.md](docs/android.md).
+3. Installera Android-appen från [Releases](https://github.com/Lajnus15/bil/releases/latest) och parkoppla
+   den med bilenheten enligt [docs/android.md](docs/android.md).
+
+## Android-appen
+
+`app/` byggs både som webbapp och som Android-app (Capacitor, `app/android/`). GitHub Actions
+(`.github/workflows/android.yml`) bygger en signerad APK vid varje ändring i `app/` och publicerar den under
+Releases. Appen kommunicerar med Pi:n via ett eget plugin (`PiPlugin.java`) som hittar bilenheten med mDNS och
+bara litar på den parkopplade enhetens certifikat.
+
+APK:n signeras med `app/android/korjournal-sideload.keystore` (incheckad, så att uppdateringar kan installeras
+ovanpå varandra). Vill du använda en egen, hemlig nyckel: lägg in hemligheterna `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` och `ANDROID_KEY_PASSWORD` i repots inställningar. Observera att
+appen då måste avinstalleras en gång innan versionen med ny nyckel kan installeras.
 
 ## Utveckling
 

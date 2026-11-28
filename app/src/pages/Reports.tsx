@@ -33,7 +33,7 @@ export function Reports() {
         : (await import('../lib/report-xlsx')).renderXlsx(r);
       const name = `${r.file_base}.${fmt}`;
       if (action === 'share') await share(blob, name, `Körjournal ${label}`);
-      else { download(blob, name); showToast(`${fmt === 'pdf' ? 'PDF' : 'Excel'} sparad`, { tone: 'ok' }); }
+      else { const where = await download(blob, name); showToast(`${fmt === 'pdf' ? 'PDF' : 'Excel'}: ${where}`, { tone: 'ok' }); }
     } catch (err) {
       console.error(err);
       showToast('Kunde inte skapa rapporten', { tone: 'warn' });
