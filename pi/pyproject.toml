@@ -1,0 +1,35 @@
+[project]
+name = "korjournal"
+version = "1.0.0"
+description = "Digital körjournal för Raspberry Pi med USB-GPS"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "reportlab>=4.0",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+gpio = ["gpiozero>=2.0"]
+test = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+korjournal-logger = "korjournal.logger.service:main"
+korjournal-api = "korjournal.api.server:main"
+korjournal-backup = "korjournal.backup:main"
+korjournal-power = "korjournal.power:main"
+korjournal-admin = "korjournal.admin:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["korjournal*"]
+
+[tool.setuptools.package-data]
+korjournal = ["migrations/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

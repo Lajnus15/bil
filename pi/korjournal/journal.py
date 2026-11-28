@@ -1,0 +1,479 @@
+"""Körjournalens affärslogik: resor, kompletteringar, ändringslogg, mätarställning,
+sammanställningar. Används av både API och rapporter.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from typing import Any, Iterable
+from zoneinfo import ZoneInfo
+
+from .db import iso, parse_ts, transaction
+
+CLASSIFICATIONS = ("unclassified", "business", "private")
+TEXT_FIELDS = ("purpose", "customer", "visit_address", "contact", "notes", "driver", "start_address", "end_address")
+NUM_FIELDS = ("odometer_start", "odometer_end", "distance_km_override")
+EDITABLE_FIELDS = ("classification",) + TEXT_FIELDS + NUM_FIELDS
+VEHICLE_FIELDS = ("registration", "description", "default_driver", "company")
+PLACE_FIELDS = ("name", "kind", "address", "lat", "lon", "radius_m", "default_customer",
+                "default_purpose", "default_contact", "active")
+
+
+class ValidationError(ValueError):
+    pass
+
+
+class NotFound(LookupError):
+    pass
+
+
+@dataclass
+class Conflict(Exception):
+    fields: list[str]
+    current: dict
+
+
+def _norm(field: str, value: Any) -> Any:
+    if value is None:
+        return None
+    if field == "classification":
+        if value not in CLASSIFICATIONS:
+            raise ValidationError(f"ogiltig klassificering: {value}")
+        return value
+    if field in NUM_FIELDS:
+        if value == "":
+            return None
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            raise ValidationError(f"{field} måste vara ett tal") from None
+        if v < 0 or v > 10_000_000:
+            raise ValidationError(f"{field} utanför giltigt intervall")
+        return v
+    if not isinstance(value, str):
+        value = str(value)
+    value = value.strip()
+    if len(value) > 2000:
+        raise ValidationError(f"{field} är för lång")
+    return value or None
+
+
+def _audit(conn, entity, entity_id, field, old, new, revision, reason, client_id, op_id):
+    conn.execute(
+        """INSERT INTO audit_log (entity, entity_id, field, old_value, new_value, revision, reason, client_id, op_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (entity, entity_id, field, None if old is None else str(old), None if new is None else str(new),
+         revision, reason, client_id, op_id),
+    )
+
+
+class Journal:
+    def __init__(self, conn: sqlite3.Connection, tz: str = "Europe/Stockholm"):
+        self.conn = conn
+        self.tz = ZoneInfo(tz)
+
+    # ------------------------------------------------------------------ tid
+    def period_bounds(self, year: int, month: int | None = None) -> tuple[str, str]:
+        if month:
+            start = datetime.combine(date(year, month, 1), time(), self.tz)
+            end = datetime.combine(date(year + (month == 12), month % 12 + 1, 1), time(), self.tz)
+        else:
+            start = datetime.combine(date(year, 1, 1), time(), self.tz)
+            end = datetime.combine(date(year + 1, 1, 1), time(), self.tz)
+        return iso(start), iso(end)
+
+    def local(self, ts: str | None) -> datetime | None:
+        return parse_ts(ts).astimezone(self.tz) if ts else None
+
+    # ------------------------------------------------------------------ resor
+    _TRIP_SQL = """
+        SELECT t.*, d.classification, d.purpose, d.customer, d.visit_address, d.contact, d.notes, d.driver,
+               d.start_address AS start_address_manual, d.end_address AS end_address_manual,
+               d.odometer_start, d.odometer_end, d.distance_km_override, COALESCE(d.revision, 0) AS revision,
+               d.updated_at,
+               gs.address AS start_address_auto, gs.source AS start_address_source,
+               ge.address AS end_address_auto, ge.source AS end_address_source,
+               ps.name AS start_place_name, pe.name AS end_place_name
+        FROM trips t
+        LEFT JOIN trip_details d ON d.trip_id = t.id
+        LEFT JOIN trip_geocode gs ON gs.trip_id = t.id AND gs.which = 'start'
+        LEFT JOIN trip_geocode ge ON ge.trip_id = t.id AND ge.which = 'end'
+        LEFT JOIN places ps ON ps.id = t.start_place_id
+        LEFT JOIN places pe ON pe.id = t.end_place_id
+    """
+
+    @staticmethod
+    def _trip_dict(r: sqlite3.Row, include_route: bool = False) -> dict:
+        d = dict(r)
+        gps_km = (d["distance_m"] or 0) / 1000
+        out = {
+            "id": d["id"],
+            "status": d["status"],
+            "start_ts": d["start_ts"],
+            "end_ts": d["end_ts"] or d["last_ts"],
+            "start": {"lat": d["start_lat"], "lon": d["start_lon"]},
+            "end": {"lat": d["end_lat"] if d["end_lat"] is not None else d["last_lat"],
+                    "lon": d["end_lon"] if d["end_lon"] is not None else d["last_lon"]},
+            "start_address": d["start_address_manual"] or d["start_address_auto"],
+            "end_address": d["end_address_manual"] or d["end_address_auto"],
+            "start_address_auto": d["start_address_auto"],
+            "end_address_auto": d["end_address_auto"],
+            "start_address_source": "manual" if d["start_address_manual"] else d["start_address_source"],
+            "end_address_source": "manual" if d["end_address_manual"] else d["end_address_source"],
+            "start_place": d["start_place_name"],
+            "end_place": d["end_place_name"],
+            "gps_distance_km": round(gps_km, 3),
+            "gap_distance_km": round((d["gap_distance_m"] or 0) / 1000, 3),
+            "distance_km": round(d["distance_km_override"] if d["distance_km_override"] is not None else gps_km, 3),
+            "duration_s": d["duration_s"],
+            "moving_s": d["moving_s"],
+            "avg_speed_kmh": round(gps_km / (d["duration_s"] / 3600), 1) if d["duration_s"] else 0,
+            "max_speed_kmh": round((d["max_speed"] or 0) * 3.6, 1),
+            "classification": d["classification"] or "unclassified",
+            "revision": d["revision"],
+            "updated_at": d["updated_at"],
+        }
+        for f in ("purpose", "customer", "visit_address", "contact", "notes", "driver",
+                  "odometer_start", "odometer_end", "distance_km_override"):
+            out[f] = d[f]
+        out["start_address_manual"] = d["start_address_manual"]
+        out["end_address_manual"] = d["end_address_manual"]
+        if include_route:
+            out["route"] = json.loads(d["route_polyline"]) if d["route_polyline"] else None
+        return out
+
+    def list_trips(self, start: str | None = None, end: str | None = None, classification: str | None = None,
+                   status: str | None = None, limit: int = 500, offset: int = 0,
+                   updated_since: str | None = None) -> list[dict]:
+        where, args = [], []
+        if start:
+            where.append("t.start_ts >= ?"); args.append(start)
+        if end:
+            where.append("t.start_ts < ?"); args.append(end)
+        if classification:
+            where.append("COALESCE(d.classification, 'unclassified') = ?"); args.append(classification)
+        if status:
+            where.append("t.status = ?"); args.append(status)
+        sql = self._TRIP_SQL + (" WHERE " + " AND ".join(where) if where else "")
+        sql += " ORDER BY t.start_ts DESC LIMIT ? OFFSET ?"
+        rows = self.conn.execute(sql, args + [limit, offset]).fetchall()
+        return [self._trip_dict(r) for r in rows]
+
+    def get_trip(self, trip_id: int, include_route: bool = True) -> dict:
+        r = self.conn.execute(self._TRIP_SQL + " WHERE t.id = ?", (trip_id,)).fetchone()
+        if r is None:
+            raise NotFound(f"resa {trip_id} finns inte")
+        trip = self._trip_dict(r, include_route)
+        if include_route and trip["route"] is None:
+            # Öppen resa: rutt från rådata.
+            pts = self.trip_points(trip_id)
+            trip["route"] = [[p["lat"], p["lon"]] for p in pts[:: max(1, len(pts) // 500)]]
+        est = self.estimate_odometers(int(trip["start_ts"][:4]))
+        trip["odometer_estimate"] = est.get(trip_id)
+        return trip
+
+    def trip_points(self, trip_id: int) -> list[dict]:
+        t = self.conn.execute("SELECT start_ts, COALESCE(end_ts, last_ts) AS e FROM trips WHERE id = ?",
+                              (trip_id,)).fetchone()
+        if t is None:
+            raise NotFound(f"resa {trip_id} finns inte")
+        rows = self.conn.execute(
+            """SELECT ts, lat, lon, speed, heading, alt, hdop, fix_mode, after_gap, synthetic
+               FROM gps_points WHERE ts >= ? AND ts <= ? ORDER BY ts""",
+            (t["start_ts"], t["e"] or t["start_ts"]),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def trip_history(self, trip_id: int) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM audit_log WHERE entity = 'trip' AND entity_id = ? ORDER BY id", (trip_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------------ idempotens
+    def _op_done(self, op_id: str | None) -> dict | None:
+        if not op_id:
+            return None
+        r = self.conn.execute("SELECT response FROM client_ops WHERE op_id = ?", (op_id,)).fetchone()
+        return json.loads(r[0]) if r else None
+
+    def _op_store(self, op_id: str | None, response: dict) -> None:
+        if op_id:
+            self.conn.execute("INSERT OR REPLACE INTO client_ops (op_id, response) VALUES (?, ?)",
+                              (op_id, json.dumps(response)))
+
+    # ------------------------------------------------------------------ ändra resa
+    def update_trip(self, trip_id: int, changes: dict, base_revision: int | None = None, *, op_id: str | None = None,
+                    reason: str | None = None, client_id: str | None = None, force: bool = False) -> dict:
+        done = self._op_done(op_id)
+        if done is not None:
+            return done
+        unknown = set(changes) - set(EDITABLE_FIELDS)
+        if unknown:
+            raise ValidationError(f"okända fält: {', '.join(sorted(unknown))}")
+        norm = {k: _norm(k, v) for k, v in changes.items()}
+        if norm.get("classification") is None and "classification" in norm:
+            raise ValidationError("klassificering får inte vara tom")
+
+        with transaction(self.conn):
+            t = self.conn.execute("SELECT id, status FROM trips WHERE id = ?", (trip_id,)).fetchone()
+            if t is None:
+                raise NotFound(f"resa {trip_id} finns inte")
+            self.conn.execute("INSERT OR IGNORE INTO trip_details (trip_id) VALUES (?)", (trip_id,))
+            cur = dict(self.conn.execute("SELECT * FROM trip_details WHERE trip_id = ?", (trip_id,)).fetchone())
+            if base_revision is not None and base_revision != cur["revision"] and not force:
+                changed_since = {
+                    r[0] for r in self.conn.execute(
+                        "SELECT field FROM audit_log WHERE entity = 'trip' AND entity_id = ? AND revision > ?",
+                        (trip_id, base_revision))
+                }
+                clash = sorted(f for f in norm if f in changed_since and cur[f] != norm[f])
+                if clash:
+                    raise Conflict(clash, self.get_trip(trip_id, include_route=False))
+            diff = {k: v for k, v in norm.items() if cur[k] != v}
+            if diff:
+                rev = cur["revision"] + 1
+                sets = ", ".join(f"{k} = ?" for k in diff)
+                self.conn.execute(
+                    f"UPDATE trip_details SET {sets}, revision = ?, updated_at = ? WHERE trip_id = ?",
+                    list(diff.values()) + [rev, iso(datetime.now().astimezone()), trip_id],
+                )
+                for k, v in diff.items():
+                    _audit(self.conn, "trip", trip_id, k, cur[k], v, rev, reason, client_id, op_id)
+            result = {"status": "ok", "changed": sorted(diff), "trip": self.get_trip(trip_id, include_route=False)}
+            self._op_store(op_id, result)
+        return result
+
+    def set_geocode(self, trip_id: int, which: str, address: str, source: str = "nominatim") -> None:
+        if which not in ("start", "end"):
+            raise ValidationError("which måste vara start eller end")
+        address = (address or "").strip()[:500]
+        if not address:
+            raise ValidationError("adress saknas")
+        if self.conn.execute("SELECT 1 FROM trips WHERE id = ?", (trip_id,)).fetchone() is None:
+            raise NotFound(f"resa {trip_id} finns inte")
+        existing = self.conn.execute(
+            "SELECT source FROM trip_geocode WHERE trip_id = ? AND which = ?", (trip_id, which)).fetchone()
+        if existing and existing[0] == "place":
+            return  # sparad plats har företräde
+        self.conn.execute(
+            "INSERT OR REPLACE INTO trip_geocode (trip_id, which, address, source) VALUES (?, ?, ?, ?)",
+            (trip_id, which, address, source),
+        )
+
+    # ------------------------------------------------------------------ mätarställning
+    def list_odometer(self, year: int | None = None) -> list[dict]:
+        if year:
+            rows = self.conn.execute("SELECT * FROM odometer_readings WHERE year = ? ORDER BY reading_date, id", (year,))
+        else:
+            rows = self.conn.execute("SELECT * FROM odometer_readings ORDER BY year DESC, reading_date, id")
+        return [dict(r) for r in rows]
+
+    def set_odometer(self, year: int, kind: str, value_km: float, reading_date: str | None = None,
+                     note: str | None = None, *, op_id: str | None = None, reason: str | None = None,
+                     client_id: str | None = None, reading_id: int | None = None) -> dict:
+        done = self._op_done(op_id)
+        if done is not None:
+            return done
+        if kind not in ("year_start", "year_end", "other"):
+            raise ValidationError("ogiltig typ av mätarställning")
+        value = _norm("odometer_start", value_km)
+        if value is None:
+            raise ValidationError("mätarställning saknas")
+        if not (2000 <= int(year) <= 2100):
+            raise ValidationError("ogiltigt år")
+        if reading_date:
+            try:
+                date.fromisoformat(reading_date)
+            except ValueError:
+                raise ValidationError("ogiltigt datum") from None
+        with transaction(self.conn):
+            if reading_id is not None:
+                existing = self.conn.execute("SELECT * FROM odometer_readings WHERE id = ?", (reading_id,)).fetchone()
+                if existing is None:
+                    raise NotFound("mätarställning finns inte")
+            elif kind != "other":
+                existing = self.conn.execute(
+                    "SELECT * FROM odometer_readings WHERE year = ? AND kind = ?", (year, kind)).fetchone()
+            else:
+                existing = None
+            if existing is None:
+                cur = self.conn.execute(
+                    "INSERT INTO odometer_readings (year, kind, value_km, reading_date, note) VALUES (?, ?, ?, ?, ?)",
+                    (year, kind, value, reading_date, note),
+                )
+                rid = cur.lastrowid
+                _audit(self.conn, "odometer", rid, "value_km", None, value, 0, reason or f"ny ({kind})",
+                       client_id, op_id)
+            else:
+                rid = existing["id"]
+                rev = existing["revision"] + 1
+                new = {"value_km": value, "reading_date": reading_date, "note": note}
+                for f, v in new.items():
+                    if existing[f] != v:
+                        _audit(self.conn, "odometer", rid, f, existing[f], v, rev, reason, client_id, op_id)
+                self.conn.execute(
+                    "UPDATE odometer_readings SET value_km = ?, reading_date = ?, note = ?, revision = ? WHERE id = ?",
+                    (value, reading_date, note, rev, rid),
+                )
+            row = dict(self.conn.execute("SELECT * FROM odometer_readings WHERE id = ?", (rid,)).fetchone())
+            result = {"status": "ok", "reading": row}
+            self._op_store(op_id, result)
+        return result
+
+    def estimate_odometers(self, year: int) -> dict[int, dict]:
+        """Beräknad mätarställning per resa utifrån senaste kända värde + körsträcka.
+
+        Manuellt angivna värden används alltid i första hand och "nollställer" beräkningen.
+        """
+        start, end = self.period_bounds(year)
+        ys = self.conn.execute(
+            "SELECT value_km FROM odometer_readings WHERE year = ? AND kind = 'year_start'", (year,)).fetchone()
+        prev_end = ys[0] if ys else None
+        rows = self.conn.execute(
+            """SELECT t.id, t.distance_m, d.odometer_start, d.odometer_end, d.distance_km_override
+               FROM trips t LEFT JOIN trip_details d ON d.trip_id = t.id
+               WHERE t.start_ts >= ? AND t.start_ts < ? ORDER BY t.start_ts""", (start, end)).fetchall()
+        out: dict[int, dict] = {}
+        for r in rows:
+            km = r["distance_km_override"] if r["distance_km_override"] is not None else (r["distance_m"] or 0) / 1000
+            s = r["odometer_start"] if r["odometer_start"] is not None else prev_end
+            if r["odometer_end"] is not None:
+                e = r["odometer_end"]
+            elif s is not None:
+                e = s + km
+            else:
+                e = None
+            out[r["id"]] = {
+                "start": round(s, 1) if s is not None else None,
+                "end": round(e, 1) if e is not None else None,
+                "start_estimated": r["odometer_start"] is None,
+                "end_estimated": r["odometer_end"] is None,
+            }
+            prev_end = e
+        return out
+
+    # ------------------------------------------------------------------ fordon
+    def get_vehicle(self) -> dict:
+        return dict(self.conn.execute("SELECT * FROM vehicle WHERE id = 1").fetchone())
+
+    def update_vehicle(self, changes: dict, *, op_id=None, reason=None, client_id=None) -> dict:
+        done = self._op_done(op_id)
+        if done is not None:
+            return done
+        unknown = set(changes) - set(VEHICLE_FIELDS)
+        if unknown:
+            raise ValidationError(f"okända fält: {', '.join(sorted(unknown))}")
+        with transaction(self.conn):
+            cur = self.get_vehicle()
+            diff = {k: _norm(k, v) for k, v in changes.items() if cur[k] != _norm(k, v)}
+            if diff:
+                rev = cur["revision"] + 1
+                for k, v in diff.items():
+                    _audit(self.conn, "vehicle", 1, k, cur[k], v, rev, reason, client_id, op_id)
+                sets = ", ".join(f"{k} = ?" for k in diff)
+                self.conn.execute(f"UPDATE vehicle SET {sets}, revision = ? WHERE id = 1", list(diff.values()) + [rev])
+            result = {"status": "ok", "vehicle": self.get_vehicle()}
+            self._op_store(op_id, result)
+        return result
+
+    # ------------------------------------------------------------------ platser
+    def list_places(self, include_inactive: bool = False) -> list[dict]:
+        sql = "SELECT * FROM places" + ("" if include_inactive else " WHERE active = 1") + " ORDER BY name"
+        return [dict(r) for r in self.conn.execute(sql)]
+
+    def save_place(self, data: dict, place_id: int | None = None, *, op_id=None, client_id=None) -> dict:
+        done = self._op_done(op_id)
+        if done is not None:
+            return done
+        unknown = set(data) - set(PLACE_FIELDS)
+        if unknown:
+            raise ValidationError(f"okända fält: {', '.join(sorted(unknown))}")
+        clean: dict[str, Any] = {}
+        for k, v in data.items():
+            if k in ("lat", "lon", "radius_m"):
+                try:
+                    clean[k] = float(v)
+                except (TypeError, ValueError):
+                    raise ValidationError(f"{k} måste vara ett tal") from None
+            elif k == "active":
+                clean[k] = 1 if v else 0
+            else:
+                clean[k] = _norm(k, v)
+        if "lat" in clean and not -90 <= clean["lat"] <= 90 or "lon" in clean and not -180 <= clean["lon"] <= 180:
+            raise ValidationError("ogiltig position")
+        with transaction(self.conn):
+            if place_id is None:
+                for req in ("name", "lat", "lon"):
+                    if clean.get(req) in (None, ""):
+                        raise ValidationError(f"{req} krävs")
+                cols = ", ".join(clean)
+                cur = self.conn.execute(f"INSERT INTO places ({cols}) VALUES ({', '.join('?' * len(clean))})",
+                                        list(clean.values()))
+                place_id = cur.lastrowid
+                _audit(self.conn, "place", place_id, "created", None, clean.get("name"), None, None, client_id, op_id)
+            else:
+                cur_row = self.conn.execute("SELECT * FROM places WHERE id = ?", (place_id,)).fetchone()
+                if cur_row is None:
+                    raise NotFound("platsen finns inte")
+                diff = {k: v for k, v in clean.items() if cur_row[k] != v}
+                for k, v in diff.items():
+                    _audit(self.conn, "place", place_id, k, cur_row[k], v, None, None, client_id, op_id)
+                if diff:
+                    sets = ", ".join(f"{k} = ?" for k in diff)
+                    self.conn.execute(f"UPDATE places SET {sets} WHERE id = ?", list(diff.values()) + [place_id])
+            row = dict(self.conn.execute("SELECT * FROM places WHERE id = ?", (place_id,)).fetchone())
+            result = {"status": "ok", "place": row}
+            self._op_store(op_id, result)
+        return result
+
+    # ------------------------------------------------------------------ sammanställning
+    def _sum(self, trips: Iterable[dict]) -> dict:
+        s = {"total_km": 0.0, "business_km": 0.0, "private_km": 0.0, "unclassified_km": 0.0,
+             "trips": 0, "business_trips": 0, "private_trips": 0, "unclassified_trips": 0}
+        for t in trips:
+            c = t["classification"]
+            s["total_km"] += t["distance_km"]
+            s[f"{c}_km"] += t["distance_km"]
+            s["trips"] += 1
+            s[f"{c}_trips"] += 1
+        for k in list(s):
+            if k.endswith("_km"):
+                s[k] = round(s[k], 1)
+        return s
+
+    def summary(self, year: int, month: int | None = None) -> dict:
+        start, end = self.period_bounds(year, month)
+        trips = self.list_trips(start, end, limit=100_000)
+        result = {"year": year, "month": month, **self._sum(trips)}
+        if month is None:
+            months = []
+            for m in range(1, 13):
+                ms, me = self.period_bounds(year, m)
+                months.append({"month": m, **self._sum(t for t in trips if ms <= t["start_ts"] < me)})
+            result["months"] = months
+            odo = {r["kind"]: r for r in self.list_odometer(year) if r["kind"] != "other"}
+            ys, ye = odo.get("year_start"), odo.get("year_end")
+            result["odometer"] = {
+                "year_start": ys["value_km"] if ys else None,
+                "year_end": ye["value_km"] if ye else None,
+                "odometer_km": round(ye["value_km"] - ys["value_km"], 1) if ys and ye else None,
+                "gps_km": result["total_km"],
+                "difference_km": round(ye["value_km"] - ys["value_km"] - result["total_km"], 1) if ys and ye else None,
+            }
+        result["unclassified_total"] = self.conn.execute(
+            """SELECT COUNT(*) FROM trips t LEFT JOIN trip_details d ON d.trip_id = t.id
+               WHERE t.status = 'closed' AND COALESCE(d.classification, 'unclassified') = 'unclassified'"""
+        ).fetchone()[0]
+        return result
+
+    def audit_entries(self, start: str | None = None, end: str | None = None) -> list[dict]:
+        sql = "SELECT * FROM audit_log"
+        args: list = []
+        if start and end:
+            sql += " WHERE ts >= ? AND ts < ?"
+            args = [start, end]
+        return [dict(r) for r in self.conn.execute(sql + " ORDER BY id", args)]
