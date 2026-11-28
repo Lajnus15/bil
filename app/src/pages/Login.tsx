@@ -16,7 +16,7 @@ export function Login() {
       setToken(res.token);
       loggedIn.value = true;
     } catch (e) {
-      setErr(e instanceof ApiError ? 'Fel lösenord' : 'Ingen kontakt med bilen. Kontrollera att telefonens surfzon är på och att bilen är igång.');
+      setErr(e instanceof ApiError ? 'Fel lösenord – försök igen.' : 'Ingen kontakt med bilen. Kontrollera att surfzonen är på och att bilen är igång.');
     } finally {
       setBusy(false);
     }
@@ -24,17 +24,20 @@ export function Login() {
 
   return (
     <main class="login">
-      <img src="icon.svg" alt="" width={88} height={88} />
-      <h1>Körjournal</h1>
-      <p class="muted">Logga in med lösenordet som angavs vid installationen.</p>
-      <form onSubmit={submit} class="card">
-        <label class="field">
-          <span>Lösenord</span>
-          <input type="password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} autoFocus autoComplete="current-password" />
-        </label>
-        {err && <p class="error">{err}</p>}
-        <button class="primary" disabled={busy || !pw}>{busy ? 'Loggar in…' : 'Logga in'}</button>
-      </form>
+      <div class="login-art" aria-hidden="true" />
+      <div class="login-inner">
+        <img src="icon.svg" alt="" width={76} height={76} class="login-logo" />
+        <h1>Körjournal</h1>
+        <p class="muted">Automatisk körjournal för företagsbilen.</p>
+        <form onSubmit={submit} class="card login-card">
+          <label class="field">
+            <span class="field-label">Lösenord</span>
+            <input type="password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} autoFocus autoComplete="current-password" placeholder="Lösenord från installationen" />
+          </label>
+          {err && <p class="error">{err}</p>}
+          <button class="btn-primary block" disabled={busy || !pw}>{busy ? 'Loggar in…' : 'Logga in'}</button>
+        </form>
+      </div>
     </main>
   );
 }

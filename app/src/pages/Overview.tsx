@@ -1,21 +1,16 @@
-import { Card, Empty, Stat, TripRow } from '../components/ui';
-import { km, MONTHS, periodBounds, dateTime } from '../lib/format';
-import { status, trips, withPending, online, lastSync } from '../lib/store';
+import { Card, CountUp, PageHeader, Skeleton } from '../components/ui';
+import { MonthBars, SplitBar } from '../components/charts';
+import { TripCard } from '../components/TripCard';
+import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
+import { km, MONTHS, periodBounds } from '../lib/format';
+import { lastSync, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 
-function SummaryCard({ title, year, month }: { title: string; year: number; month: number | null }) {
-  const [s, e] = periodBounds(year, month);
-  const sum = summarize(trips.value, s, e);
-  return (
-    <Card title={title}>
-      <div class="stats">
-        <Stat label="Totalt" value={km(sum.total_km)} />
-        <Stat label="Tjänst" value={km(sum.business_km)} tone="business" />
-        <Stat label="Privat" value={km(sum.private_km)} tone="private" />
-      </div>
-      {sum.unclassified_km > 0 && <p class="muted small">Varav ej klassificerat: {km(sum.unclassified_km)}</p>}
-    </Card>
-  );
+const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? 'God natt' : h < 10 ? 'God morgon' : h < 18 ? 'Hej' : 'God kväll';
 }
 
 export function Overview() {
@@ -23,47 +18,70 @@ export function Overview() {
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
   const all = trips.value;
+  const loading = all.length === 0 && online.value === null;
   const unclassified = all.filter((t) => t.status === 'closed' && withPending(t).classification === 'unclassified');
   const current = all.find((t) => t.status === 'open');
   const lg = status.value?.logger;
 
+  const [ms, me] = periodBounds(year, month);
+  const mSum = summarize(all, ms, me);
+  const [ys, ye] = periodBounds(year);
+  const ySum = summarize(all, ys, ye);
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const [a, b] = periodBounds(year, i + 1);
+    const s = summarize(all, a, b);
+    return { month: i + 1, business: s.business_km, private: s.private_km, unclassified: s.unclassified_km };
+  });
+  const monthName = MONTHS[month - 1][0].toUpperCase() + MONTHS[month - 1].slice(1);
+
   return (
     <div class="page">
-      <h1>Översikt</h1>
-      {unclassified.length > 0 ? (
-        <a class="callout" href="#/trips?filter=unclassified">
-          <strong>{unclassified.length}</strong> {unclassified.length > 1 ? 'resor' : 'resa'} behöver klassificeras
-          <span class="arrow">›</span>
-        </a>
-      ) : all.length > 0 ? <p class="callout ok">Alla resor är klassificerade ✓</p> : null}
+      <PageHeader title="Översikt" subtitle={`${greeting()}! Här är din körning ${MONTHS[month - 1]} ${year}.`} />
 
-      {current && (
-        <Card title="Pågående resa">
-          <TripRow trip={current} />
-        </Card>
+      {loading ? <Skeleton rows={3} /> : (
+        <>
+          <section class="hero">
+            <div class="hero-label">{monthName}</div>
+            <div class="hero-value"><CountUp value={mSum.total_km} format={(v) => nf1.format(v)} /><span class="hero-unit">km</span></div>
+            <div class="hero-sub">{mSum.trips} resor · {km(mSum.business_km)} i tjänsten</div>
+            <SplitBar data={{ business: mSum.business_km, private: mSum.private_km, unclassified: mSum.unclassified_km }} />
+          </section>
+
+          {current && (
+            <Card title={<span class="live"><span class="live-dot" />Pågående resa</span>}>
+              <TripCard trip={current} quick={false} />
+            </Card>
+          )}
+
+          {unclassified.length > 0 ? (
+            <Card title={`Att klassificera`} actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
+              <p class="hint">Tryck <strong>Tjänst</strong> eller <strong>Privat</strong> – eller svep kortet åt höger (tjänst) eller vänster (privat).</p>
+              <div class="stack">
+                {unclassified.slice(0, 3).map((t) => <TripCard trip={t} key={t.id} />)}
+              </div>
+              {unclassified.length > 3 && <a class="more" href="#/trips?filter=unclassified">Visa alla {unclassified.length}</a>}
+            </Card>
+          ) : all.length > 0 && (
+            <div class="all-done"><span class="all-done-icon"><IconCheck size={18} /></span>Alla resor är klassificerade</div>
+          )}
+
+          <Card title={`År ${year}`} actions={<span class="card-total">{km(ySum.total_km)}</span>}>
+            <MonthBars months={months} highlight={month} />
+          </Card>
+
+          <Card title="Bilenheten">
+            {online.value && lg ? (
+              <div class="chips-row">
+                <span class={`stat-chip ${lg.running ? 'ok' : 'warn'}`}><IconCar size={16} />{lg.running ? 'Loggar' : 'Stoppad'}</span>
+                <span class={`stat-chip ${lg.has_fix ? 'ok' : 'warn'}`}><IconSatellite size={16} />{lg.has_fix ? `${lg.satellites ?? '?'} satelliter` : 'Söker GPS'}</span>
+                <span class="stat-chip"><IconShield size={16} />Backup {status.value?.last_backup?.slice(11, 19).replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2') ?? '–'}</span>
+              </div>
+            ) : (
+              <p class="muted small">Ingen kontakt med bilen just nu. Senast synkad {lastSync.value ? new Date(lastSync.value).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }) : 'aldrig'}.</p>
+            )}
+          </Card>
+        </>
       )}
-
-      <SummaryCard title={`${MONTHS[month - 1][0].toUpperCase()}${MONTHS[month - 1].slice(1)} ${year}`} year={year} month={month} />
-      <SummaryCard title={`År ${year}`} year={year} month={null} />
-
-      {unclassified.length > 0 && (
-        <Card title="Att klassificera">
-          {unclassified.slice(0, 5).map((t) => <TripRow trip={t} key={t.id} />)}
-          {unclassified.length > 5 && <a class="more" href="#/trips?filter=unclassified">Visa alla ({unclassified.length})</a>}
-        </Card>
-      )}
-
-      <Card title="Bilenheten">
-        {online.value && lg ? (
-          <ul class="kv">
-            <li><span>Loggning</span><strong>{lg.running ? 'aktiv' : 'stoppad'}</strong></li>
-            <li><span>GPS</span><strong>{lg.has_fix ? `fix (${lg.satellites ?? '?'} satelliter)` : 'söker…'}</strong></li>
-            <li><span>Senaste backup</span><strong>{status.value?.last_backup?.replace(/^korjournal-|\.db$/g, '') ?? '–'}</strong></li>
-          </ul>
-        ) : (
-          <Empty>Ingen kontakt. Senast synkad: {lastSync.value ? dateTime(lastSync.value) : 'aldrig'}</Empty>
-        )}
-      </Card>
     </div>
   );
 }

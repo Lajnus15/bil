@@ -56,6 +56,7 @@ def test_list_and_classify_with_audit(client):
     trips = client.get("/api/trips").json()
     assert len(trips) == 2
     assert all(t["classification"] == "unclassified" for t in trips)
+    assert all(2 <= len(t["route_preview"]) <= 24 for t in trips)
     t = trips[0]
     r = client.patch(f"/api/trips/{t['id']}", json={
         "changes": {"classification": "business", "purpose": "Servicebesök", "customer": "Acme AB",

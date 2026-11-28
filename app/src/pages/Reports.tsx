@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
-import { Card, Empty, Stat, YearMonthPicker } from '../components/ui';
+import { Card, PageHeader, PeriodStepper } from '../components/ui';
+import { SplitBar } from '../components/charts';
+import { IconAlert, IconDoc, IconDownload, IconFileSheet, IconWifiOff } from '../components/icons';
 import { downloadUrl } from '../lib/api';
 import { km, MONTHS, periodBounds } from '../lib/format';
 import { online, pendingCount, trips } from '../lib/store';
@@ -13,48 +15,45 @@ export function Reports() {
   const sum = summarize(trips.value, s, e);
   const path = month ? `reports/${year}/${month}` : `reports/${year}`;
   const label = month ? `${MONTHS[month - 1]} ${year}` : `${year}`;
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const [ms, me] = periodBounds(year, i + 1);
-    return { m: i + 1, ...summarize(trips.value, ms, me) };
-  }).filter((x) => x.trips > 0);
 
   return (
     <div class="page">
-      <h1>Rapporter</h1>
-      <YearMonthPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
+      <PageHeader title="Rapporter" subtitle="Körjournal enligt Skatteverkets rekommenderade uppgifter." />
+      <div class="toolbar"><PeriodStepper year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} /></div>
+
       <Card title={`Sammanställning ${label}`}>
-        <div class="stats">
-          <Stat label="Tjänst" value={km(sum.business_km)} tone="business" />
-          <Stat label="Privat" value={km(sum.private_km)} tone="private" />
-          <Stat label="Totalt" value={km(sum.total_km)} />
+        <div class="kpis">
+          <div><span class="eyebrow">Totalt</span><strong>{km(sum.total_km)}</strong><span class="muted small">{sum.trips} resor</span></div>
+          <div><span class="eyebrow">Tjänst</span><strong>{km(sum.business_km)}</strong><span class="muted small">{sum.business_trips} resor</span></div>
+          <div><span class="eyebrow">Privat</span><strong>{km(sum.private_km)}</strong><span class="muted small">{sum.private_trips} resor</span></div>
         </div>
-        <p class="muted small">{sum.trips} resor · {sum.business_trips} tjänst · {sum.private_trips} privat
-          {sum.unclassified_trips > 0 && <strong class="warn-text"> · {sum.unclassified_trips} ej klassificerade</strong>}</p>
+        <SplitBar data={{ business: sum.business_km, private: sum.private_km, unclassified: sum.unclassified_km }} compact />
+        {sum.unclassified_trips > 0 && (
+          <a class="notice" href="#/trips?filter=unclassified"><IconAlert size={18} />{sum.unclassified_trips} resor är inte klassificerade och markeras i rapporten.</a>
+        )}
       </Card>
 
-      {!month && months.length > 0 && (
-        <Card title="Per månad">
-          <table class="table">
-            <thead><tr><th>Månad</th><th>Tjänst</th><th>Privat</th><th>Totalt</th></tr></thead>
-            <tbody>{months.map((x) => (
-              <tr key={x.m}><td>{MONTHS[x.m - 1]}</td><td>{km(x.business_km)}</td><td>{km(x.private_km)}</td><td>{km(x.total_km)}</td></tr>
-            ))}</tbody>
-          </table>
-        </Card>
+      <h2 class="section-title">Ladda ner</h2>
+      {online.value ? (
+        <>
+          {pendingCount.value > 0 && <p class="notice"><IconAlert size={18} />{pendingCount.value} ändringar är inte synkade ännu och kommer inte med.</p>}
+          <div class="downloads">
+            <a class="download" href={downloadUrl(`${path}.pdf`)} download>
+              <span class="dl-icon pdf"><IconDoc size={24} /></span>
+              <span class="dl-text"><strong>PDF</strong><span>För utskrift och arkiv · {label}</span></span>
+              <IconDownload size={20} class="dl-arrow" />
+            </a>
+            <a class="download" href={downloadUrl(`${path}.xlsx`)} download>
+              <span class="dl-icon xlsx"><IconFileSheet size={24} /></span>
+              <span class="dl-text"><strong>Excel</strong><span>För bokföring och analys · {label}</span></span>
+              <IconDownload size={20} class="dl-arrow" />
+            </a>
+          </div>
+          <p class="muted small">Innehåller registreringsnummer, mätarställningar, varje resa med adresser, syfte och kund, sammanställning per månad och ändringslogg. Välj år i stället för månad för årsrapporten.</p>
+        </>
+      ) : (
+        <div class="offline-box"><IconWifiOff size={22} /><div><strong>Kräver anslutning till bilen</strong><p class="muted small">Rapporterna skapas av bilenheten. Slå på surfzonen och starta bilen.</p></div></div>
       )}
-
-      <Card title="Exportera körjournal">
-        {online.value ? (
-          <>
-            {pendingCount.value > 0 && <p class="warn-text small">{pendingCount.value} ändringar är inte synkade ännu och kommer inte med.</p>}
-            <div class="buttons">
-              <a class="button primary" href={downloadUrl(`${path}.pdf`)} download>PDF ({label})</a>
-              <a class="button" href={downloadUrl(`${path}.xlsx`)} download>Excel ({label})</a>
-            </div>
-            <p class="muted small">Fullständig körjournal enligt Skatteverkets rekommenderade uppgifter, med sammanställning och ändringslogg. Välj "Hela året" för årsrapport.</p>
-          </>
-        ) : <Empty>Rapporter skapas av bilenheten. Anslut telefonen till bilen för att ladda ner.</Empty>}
-      </Card>
     </div>
   );
 }

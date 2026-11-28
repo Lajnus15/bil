@@ -1,7 +1,8 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import '@fontsource-variable/inter/wght.css';
 import './style.css';
-import { loggedIn, online, pendingCount, problemOps, startSyncLoop, sync, syncing } from './lib/store';
+import { loggedIn, online, startSyncLoop } from './lib/store';
 import { fillMissingAddresses } from './lib/geocode';
 import { Login } from './pages/Login';
 import { Overview } from './pages/Overview';
@@ -10,58 +11,52 @@ import { TripDetail } from './pages/TripDetail';
 import { Odometer } from './pages/Odometer';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
+import { Toast } from './components/Toast';
+import { IconDoc, IconGauge, IconHome, IconRoute } from './components/icons';
 
+function routeOf(h: string) { return (h || '#/').slice(1).split('?')[0]; }
+
+/** Hash-router med mjuka sidbyten (View Transitions där webbläsaren stöder det). */
 function useHash() {
   const [hash, setHash] = useState(location.hash || '#/');
   useEffect(() => {
-    const on = () => { setHash(location.hash || '#/'); window.scrollTo(0, 0); };
+    let prev = location.hash || '#/';
+    const on = () => {
+      const next = location.hash || '#/';
+      const depth = (h: string) => (/^\/trips\/\d+/.test(routeOf(h)) ? 2 : routeOf(h) === '/settings' ? 1.5 : 1);
+      const dir = depth(next) > depth(prev) ? 'forward' : depth(next) < depth(prev) ? 'back' : 'tab';
+      document.documentElement.dataset.nav = dir;
+      prev = next;
+      const doc = document as any;
+      const apply = () => { setHash(next); window.scrollTo(0, 0); };
+      if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(apply);
+      else apply();
+    };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
   return hash;
 }
 
-function ConnectionBar() {
-  const o = online.value;
-  const p = pendingCount.value;
-  const bad = problemOps.value.length;
-  let text = 'Ansluter…';
-  let cls = 'conn';
-  if (o === true) { text = syncing.value ? 'Synkar…' : 'Ansluten till bilen'; cls += ' ok'; }
-  if (o === false) { text = 'Inte ansluten till bilen – visar sparad data'; cls += ' off'; }
-  return (
-    <div class={cls} onClick={() => void sync(true)} role="status">
-      <span class="dot" />{text}
-      {p > 0 && <span class="badge">{p} ej synkad{p > 1 ? 'e' : ''}</span>}
-      {bad > 0 && <a class="badge warn" href="#/settings">{bad} att åtgärda</a>}
-    </div>
-  );
-}
-
 const NAV = [
-  ['#/', 'Översikt', 'M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
-  ['#/trips', 'Resor', 'M4 6h16M4 12h16M4 18h10'],
-  ['#/odometer', 'Mätare', 'M12 21a9 9 0 1 1 9-9M12 12l5-4'],
-  ['#/reports', 'Rapporter', 'M6 3h9l4 4v14H6zM9 13h6M9 17h6M9 9h3'],
-  ['#/settings', 'Inställningar', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-2 1-2-4-2-1 2h-2L9 2 5 4l1 2-2 2-2-1-2 4 2 1v2'],
+  ['#/', 'Översikt', IconHome],
+  ['#/trips', 'Resor', IconRoute],
+  ['#/odometer', 'Mätare', IconGauge],
+  ['#/reports', 'Rapporter', IconDoc],
 ] as const;
 
 function App() {
   const hash = useHash();
-  useEffect(() => {
-    if (loggedIn.value) startSyncLoop();
-  }, [loggedIn.value]);
-  useEffect(() => {
-    if (online.value) void fillMissingAddresses();
-  }, [online.value]);
+  useEffect(() => { if (loggedIn.value) startSyncLoop(); }, [loggedIn.value]);
+  useEffect(() => { if (online.value) void fillMissingAddresses(); }, [online.value]);
 
-  if (!loggedIn.value) return <Login />;
+  if (!loggedIn.value) return <><Login /><Toast /></>;
 
-  const [path, query] = hash.slice(1).split('?');
-  const params = new URLSearchParams(query || '');
+  const path = routeOf(hash);
+  const params = new URLSearchParams(hash.split('?')[1] || '');
   let page;
   const m = path.match(/^\/trips\/(\d+)$/);
-  if (m) page = <TripDetail id={Number(m[1])} />;
+  if (m) page = <TripDetail id={Number(m[1])} focus={params.get('focus')} key={m[1]} />;
   else if (path === '/trips') page = <Trips filter={params.get('filter') || 'all'} />;
   else if (path === '/odometer') page = <Odometer />;
   else if (path === '/reports') page = <Reports />;
@@ -71,16 +66,16 @@ function App() {
   const active = '#' + (path.startsWith('/trips') ? '/trips' : path);
   return (
     <>
-      <ConnectionBar />
-      <main>{page}</main>
-      <nav class="tabs">
-        {NAV.map(([href, label, d]) => (
-          <a href={href} class={active === href ? 'active' : ''} key={href}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
-            <span>{label}</span>
+      <main class="view" key={path}>{page}</main>
+      <nav class="tabbar" aria-label="Huvudmeny">
+        {NAV.map(([href, label, Icon]) => (
+          <a href={href} class={active === href ? 'active' : ''} key={href} aria-current={active === href ? 'page' : undefined}>
+            <span class="tab-icon"><Icon size={22} /></span>
+            <span class="tab-label">{label}</span>
           </a>
         ))}
       </nav>
+      <Toast />
     </>
   );
 }

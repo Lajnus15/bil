@@ -8,7 +8,9 @@ function serviceWorker(): Plugin {
     name: 'korjournal-sw',
     apply: 'build',
     generateBundle(_opts, bundle) {
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      // Typsnitt: förcacha bara latinska teckenuppsättningar (övriga laddas vid behov).
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') &&
+        !(/\.woff2?$/.test(f) && !/-latin-(ext-)?wght/.test(f)));
       const assets = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon.svg', ...files];
       const version = Date.now().toString(36);
       const src = readFileSync('src/sw-template.js', 'utf8')

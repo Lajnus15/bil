@@ -22,6 +22,14 @@ PLACE_FIELDS = ("name", "kind", "address", "lat", "lon", "radius_m", "default_cu
                 "default_purpose", "default_contact", "active")
 
 
+def _preview(route: list, max_points: int = 24) -> list:
+    """Kraftigt förenklad rutt för miniatyrer i listan (avrundad, max ``max_points`` punkter)."""
+    if len(route) > max_points:
+        step = (len(route) - 1) / (max_points - 1)
+        route = [route[round(i * step)] for i in range(max_points)]
+    return [[round(p[0], 5), round(p[1], 5)] for p in route]
+
+
 class ValidationError(ValueError):
     pass
 
@@ -141,8 +149,10 @@ class Journal:
             out[f] = d[f]
         out["start_address_manual"] = d["start_address_manual"]
         out["end_address_manual"] = d["end_address_manual"]
+        route = json.loads(d["route_polyline"]) if d["route_polyline"] else None
+        out["route_preview"] = _preview(route) if route else None
         if include_route:
-            out["route"] = json.loads(d["route_polyline"]) if d["route_polyline"] else None
+            out["route"] = route
         return out
 
     def list_trips(self, start: str | None = None, end: str | None = None, classification: str | None = None,

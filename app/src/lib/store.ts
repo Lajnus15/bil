@@ -202,3 +202,35 @@ export function startSyncLoop() {
   window.addEventListener('online', () => void sync());
   window.addEventListener('offline', () => { online.value = false; });
 }
+
+// ---------------------------------------------------------------------------- toast och ångra
+export interface ToastMsg { id: number; text: string; tone?: 'ok' | 'info' | 'warn'; action?: { label: string; run: () => void } }
+export const toast = signal<ToastMsg | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function showToast(text: string, opts: Omit<ToastMsg, 'id' | 'text'> = {}) {
+  clearTimeout(toastTimer);
+  toast.value = { id: Date.now(), text, ...opts };
+  toastTimer = setTimeout(() => { toast.value = null; }, opts.action ? 5000 : 2600);
+}
+
+/** Snabbklassificering från listan, med möjlighet att ångra. */
+export async function quickClassify(t: Trip, c: 'business' | 'private') {
+  const op = await saveTrip(t, { classification: c });
+  const label = c === 'private' ? 'Privatresa' : 'Tjänsteresa';
+  showToast(online.value ? `Sparad som ${label.toLowerCase()}` : `${label} – synkas när bilen är ansluten`, {
+    tone: 'ok',
+    action: { label: 'Ångra', run: () => void undoOp(op, t) },
+  });
+  return op;
+}
+
+async function undoOp(op: Op, original: Trip) {
+  const still = (await outboxAll()).find((o) => o.op_id === op.op_id);
+  if (still) {
+    await discardOp(still);
+  } else {
+    const current = trips.value.find((x) => x.id === original.id) ?? original;
+    await saveTrip(current, { classification: original.classification }, 'ångrad i appen');
+  }
+  showToast('Ångrat', { tone: 'info' });
+}

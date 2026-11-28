@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Badge, Card, Empty, Field } from '../components/ui';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Badge, Card, Empty, Field, StatusPill } from '../components/ui';
 import { RouteMap } from '../components/RouteMap';
+import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconUser } from '../components/icons';
 import { api } from '../lib/api';
-import { CLASS_LABEL, date, dateTime, duration, km, num0, place, time } from '../lib/format';
+import { date, dateTime, duration, km, num0, place, time } from '../lib/format';
 import { kvGet, kvSet } from '../lib/db';
-import { fetchTripDetail, hasPending, online, outbox, savePlace, saveTrip, trips, withPending } from '../lib/store';
+import { fetchTripDetail, hasPending, online, outbox, savePlace, saveTrip, showToast, trips, withPending } from '../lib/store';
 import type { AuditEntry, Classification, Place, Trip, TripEditable } from '../lib/types';
 
 const FIELD_LABEL: Record<string, string> = {
@@ -13,6 +14,7 @@ const FIELD_LABEL: Record<string, string> = {
   end_address: 'Slutadress', odometer_start: 'Mätarställning start', odometer_end: 'Mätarställning slut',
   distance_km_override: 'Korrigerad sträcka',
 };
+const VALUE_LABEL: Record<string, string> = { unclassified: 'Ej klassificerad', business: 'Tjänsteresa', private: 'Privatresa' };
 
 type Form = Record<keyof TripEditable, string>;
 
@@ -44,13 +46,13 @@ function suggestions(list: Trip[], key: 'customer' | 'purpose' | 'contact' | 'vi
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([v]) => v);
 }
 
-export function TripDetail({ id }: { id: number }) {
+export function TripDetail({ id, focus }: { id: number; focus?: string | null }) {
   const cached = trips.value.find((t) => t.id === id);
   const [history, setHistory] = useState<AuditEntry[] | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [reason, setReason] = useState('');
-  const [saved, setSaved] = useState(false);
+  const purposeRef = useRef<HTMLInputElement>(null);
   const trip = cached ? withPending(cached, outbox.value) : undefined;
 
   useEffect(() => {
@@ -61,15 +63,25 @@ export function TripDetail({ id }: { id: number }) {
   }, [id, cached?.revision]);
 
   useEffect(() => { if (trip && !form) setForm(toForm(trip)); }, [trip?.id, !!trip]);
+  useEffect(() => {
+    if (form && focus === 'purpose') setTimeout(() => purposeRef.current?.focus(), 350);
+  }, [!!form]);
 
   const sugg = useMemo(() => ({
     customer: suggestions(trips.value, 'customer'), purpose: suggestions(trips.value, 'purpose'),
     contact: suggestions(trips.value, 'contact'), visit_address: suggestions(trips.value, 'visit_address'),
   }), [trips.value.length]);
 
-  if (!trip || !form) return <div class="page"><Empty>Resan finns inte lokalt. {online.value === false && 'Anslut till bilen för att hämta den.'}</Empty></div>;
+  if (!trip || !form) {
+    return (
+      <div class="page">
+        <div class="detail-top floating"><a class="icon-btn glass" href="#/trips"><IconChevronLeft /></a></div>
+        <Empty icon={<IconRoute size={28} />}>Resan finns inte lokalt. {online.value === false && 'Anslut till bilen för att hämta den.'}</Empty>
+      </div>
+    );
+  }
 
-  const set = (k: keyof Form) => (e: Event) => { setSaved(false); setForm({ ...form, [k]: (e.target as HTMLInputElement).value }); };
+  const set = (k: keyof Form) => (e: Event) => setForm({ ...form, [k]: (e.target as HTMLInputElement).value });
   const changes = diff(trip, form);
   const dirty = Object.keys(changes).length > 0;
   const wasClassified = cached!.classification !== 'unclassified';
@@ -78,7 +90,6 @@ export function TripDetail({ id }: { id: number }) {
 
   function classify(c: Classification) {
     const next = { ...form!, classification: c };
-    // Förifyll från sparad plats vid tjänsteresa.
     if (c === 'business' && endPlace) {
       if (!next.customer && endPlace.default_customer) next.customer = endPlace.default_customer;
       if (!next.purpose && endPlace.default_purpose) next.purpose = endPlace.default_purpose;
@@ -86,9 +97,8 @@ export function TripDetail({ id }: { id: number }) {
       if (!next.visit_address && endPlace.address) next.visit_address = endPlace.address;
     }
     setForm(next);
-    setSaved(false);
-    // Privatresa: ett tryck räcker.
     if (c === 'private' && !wasClassified) void save(next);
+    if (c === 'business') setTimeout(() => purposeRef.current?.focus(), 250);
   }
 
   async function save(f: Form = form!) {
@@ -96,7 +106,7 @@ export function TripDetail({ id }: { id: number }) {
     if (!Object.keys(ch).length) return;
     await saveTrip(cached!, ch, reason || undefined);
     setReason('');
-    setSaved(true);
+    showToast(online.value ? 'Sparat' : 'Sparat – synkas när bilen är ansluten', { tone: 'ok' });
   }
 
   async function saveAsPlace() {
@@ -107,107 +117,117 @@ export function TripDetail({ id }: { id: number }) {
       lat: trip!.end.lat, lon: trip!.end.lon, radius_m: 150,
       default_customer: form!.customer || null, default_purpose: form!.purpose || null, default_contact: form!.contact || null,
     });
-    alert('Platsen sparas. Framtida resor hit får adress och kund automatiskt.');
+    showToast('Platsen sparas – framtida resor hit fylls i automatiskt', { tone: 'ok' });
   }
 
-  const dl = (k: keyof typeof sugg) => (
-    <datalist id={`dl-${k}`}>{sugg[k].map((v) => <option value={v} key={v} />)}</datalist>
-  );
+  const dl = (k: keyof typeof sugg) => <datalist id={`dl-${k}`}>{sugg[k].map((v) => <option value={v} key={v} />)}</datalist>;
+  const c = form.classification as Classification;
 
   return (
-    <div class="page trip-detail">
-      <a href="#/trips" class="back">‹ Resor</a>
-      <h1>{date(trip.start_ts)}</h1>
-      <p class="muted">{time(trip.start_ts)}–{trip.status === 'open' ? 'pågår' : time(trip.end_ts)} · {km(trip.distance_km)} · <Badge c={trip.classification} />
-        {hasPending(trip.id) && <span class="muted"> · väntar på synk</span>}</p>
-
-      <RouteMap route={trip.route} start={trip.start} end={trip.end} />
-
-      <Card>
-        <div class="route-text">
-          <div><span class="pin start" />{place(trip.start_address, trip.start)}{trip.start_place && <small> ({trip.start_place})</small>}</div>
-          <div><span class="pin end" />{place(trip.end_address, trip.end)}{trip.end_place && <small> ({trip.end_place})</small>}</div>
+    <div class="page detail">
+      <div class="detail-map">
+        <RouteMap route={trip.route} start={trip.start} end={trip.end} />
+        <div class="detail-top">
+          <a class="icon-btn glass" href="#/trips" aria-label="Tillbaka"><IconChevronLeft /></a>
+          <StatusPill />
         </div>
-        <ul class="kv compact">
-          <li><span>Körtid</span><strong>{duration(trip.duration_s)}</strong></li>
-          <li><span>GPS-sträcka</span><strong>{km(trip.gps_distance_km)}</strong></li>
-          <li><span>Snitt / max</span><strong>{num0(trip.avg_speed_kmh)} / {num0(trip.max_speed_kmh)} km/h</strong></li>
-          {trip.gap_distance_km > 0.05 && <li><span>Utan GPS-täckning</span><strong>{km(trip.gap_distance_km)}</strong></li>}
-        </ul>
-      </Card>
-
-      <Card title="Klassificering">
-        <div class="seg">
-          {(['business', 'private'] as Classification[]).map((c) => (
-            <button key={c} class={`seg-btn ${form.classification === c ? `on ${c}` : ''}`} onClick={() => classify(c)}>
-              {CLASS_LABEL[c]}
-            </button>
-          ))}
-        </div>
-        {form.classification === 'business' && (
-          <div class="form">
-            <Field label="Syfte / ärende" hint={!form.purpose ? 'Skatteverket kräver att ärendet anges för tjänsteresor.' : undefined}>
-              <input list="dl-purpose" value={form.purpose} onInput={set('purpose')} placeholder="t.ex. Servicebesök" />{dl('purpose')}
-            </Field>
-            <Field label="Kund / företag"><input list="dl-customer" value={form.customer} onInput={set('customer')} />{dl('customer')}</Field>
-            <Field label="Besöksadress"><input list="dl-visit_address" value={form.visit_address} onInput={set('visit_address')} placeholder={trip.end_address ?? ''} />{dl('visit_address')}</Field>
-            <Field label="Kontaktperson"><input list="dl-contact" value={form.contact} onInput={set('contact')} />{dl('contact')}</Field>
-          </div>
-        )}
-        <div class="form">
-          <Field label={form.classification === 'private' ? 'Anteckningar (frivilligt)' : 'Anteckningar'}>
-            <textarea rows={2} value={form.notes} onInput={set('notes')} />
-          </Field>
-        </div>
-      </Card>
-
-      <details class="card">
-        <summary>Mätarställning och korrigeringar</summary>
-        <div class="form">
-          <div class="row2">
-            <Field label="Mätarställning start (km)">
-              <input inputMode="numeric" value={form.odometer_start} onInput={set('odometer_start')} placeholder={est?.start != null ? `≈ ${num0(est.start)}` : ''} />
-            </Field>
-            <Field label="Mätarställning slut (km)">
-              <input inputMode="numeric" value={form.odometer_end} onInput={set('odometer_end')} placeholder={est?.end != null ? `≈ ${num0(est.end)}` : ''} />
-            </Field>
-          </div>
-          {est?.start != null && !form.odometer_start && <small class="muted">≈ = beräknat från senaste mätarställning och körd sträcka.</small>}
-          <Field label="Startadress (korrigering)"><input value={form.start_address} onInput={set('start_address')} placeholder={trip.start_address_auto ?? ''} /></Field>
-          <Field label="Slutadress (korrigering)"><input value={form.end_address} onInput={set('end_address')} placeholder={trip.end_address_auto ?? ''} /></Field>
-          <Field label="Korrigerad körsträcka (km)" hint={`GPS: ${km(trip.gps_distance_km)}. Lämna tomt för att använda GPS-värdet.`}>
-            <input inputMode="decimal" value={form.distance_km_override} onInput={set('distance_km_override')} />
-          </Field>
-          <Field label="Förare"><input value={form.driver} onInput={set('driver')} /></Field>
-          {trip.end.lat != null && <button class="link" onClick={saveAsPlace}>Spara slutpunkten som plats…</button>}
-        </div>
-      </details>
-
-      {dirty && wasClassified && (
-        <Card>
-          <Field label="Orsak till ändring (loggas)"><input value={reason} onInput={(e) => setReason((e.target as HTMLInputElement).value)} /></Field>
-        </Card>
-      )}
-
-      <div class="savebar">
-        {saved && !dirty ? <span class="ok">Sparat{online.value ? '' : ' – synkas när bilen är ansluten'}</span> : null}
-        <button class="primary" disabled={!dirty} onClick={() => save()}>Spara</button>
       </div>
 
-      <details class="card">
-        <summary>Ändringshistorik</summary>
-        {history === null ? <Empty>Kräver anslutning till bilen.</Empty> : history.length === 0 ? <Empty>Inga ändringar.</Empty> : (
-          <ul class="history">
-            {history.map((h) => (
-              <li key={h.id}>
-                <div><strong>{FIELD_LABEL[h.field] ?? h.field}</strong> <span class="muted small">{dateTime(h.ts)}</span></div>
-                <div class="small">{h.old_value ?? '–'} → {h.new_value ?? '–'}</div>
-                {h.reason && <div class="small muted">Orsak: {h.reason}</div>}
-              </li>
-            ))}
-          </ul>
+      <div class="detail-sheet">
+        <div class="detail-head">
+          <div>
+            <div class="eyebrow">{date(trip.start_ts)}</div>
+            <h1>{time(trip.start_ts)}–{trip.status === 'open' ? 'pågår' : time(trip.end_ts)}</h1>
+          </div>
+          <Badge c={trip.classification} long />
+        </div>
+        {hasPending(trip.id) && <p class="pending-note">Ändringar väntar på synk</p>}
+
+        <div class="timeline">
+          <div class="tl-row"><span class="tl-dot start" /><div><div class="tl-place">{place(trip.start_address, trip.start)}</div>{trip.start_place && <div class="tl-sub">{trip.start_place}</div>}</div></div>
+          <div class="tl-row"><span class="tl-dot end" /><div><div class="tl-place">{place(trip.end_address, trip.end)}</div>{trip.end_place && <div class="tl-sub">{trip.end_place}</div>}</div></div>
+        </div>
+
+        <div class="tiles">
+          <div class="tile"><IconRoute size={18} /><strong>{km(trip.distance_km)}</strong><span>Sträcka</span></div>
+          <div class="tile"><IconClock size={18} /><strong>{duration(trip.duration_s)}</strong><span>Körtid</span></div>
+          <div class="tile"><IconSpeed size={18} /><strong>{num0(trip.avg_speed_kmh)}<small> km/h</small></strong><span>Snitt · max {num0(trip.max_speed_kmh)}</span></div>
+        </div>
+        {trip.gap_distance_km > 0.05 && <p class="muted small center">{km(trip.gap_distance_km)} kördes utan GPS-täckning (t.ex. tunnel).</p>}
+
+        <Card title="Typ av resa">
+          <div class="class-picker">
+            <button class={`class-opt business ${c === 'business' ? 'on' : ''}`} onClick={() => classify('business')}>
+              <IconBriefcase size={22} /><span>Tjänsteresa</span>{c === 'business' && <IconCheck size={18} class="opt-check" />}
+            </button>
+            <button class={`class-opt private ${c === 'private' ? 'on' : ''}`} onClick={() => classify('private')}>
+              <IconUser size={22} /><span>Privatresa</span>{c === 'private' && <IconCheck size={18} class="opt-check" />}
+            </button>
+          </div>
+          {c === 'business' && (
+            <div class="form reveal">
+              <Field label="Syfte / ärende" hint={!form.purpose ? 'Skatteverket kräver att ärendet anges för tjänsteresor.' : undefined} warn>
+                <input ref={purposeRef} list="dl-purpose" value={form.purpose} onInput={set('purpose')} placeholder="t.ex. Servicebesök" />{dl('purpose')}
+              </Field>
+              <Field label="Kund / företag"><input list="dl-customer" value={form.customer} onInput={set('customer')} placeholder="Företagsnamn" />{dl('customer')}</Field>
+              <Field label="Besöksadress"><input list="dl-visit_address" value={form.visit_address} onInput={set('visit_address')} placeholder={trip.end_address ?? 'Adress'} />{dl('visit_address')}</Field>
+              <Field label="Kontaktperson"><input list="dl-contact" value={form.contact} onInput={set('contact')} placeholder="Namn" />{dl('contact')}</Field>
+            </div>
+          )}
+          <div class="form">
+            <Field label={c === 'private' ? 'Anteckningar (frivilligt)' : 'Anteckningar'}>
+              <textarea rows={2} value={form.notes} onInput={set('notes')} placeholder="Valfritt" />
+            </Field>
+          </div>
+        </Card>
+
+        <details class="card disclosure">
+          <summary><span>Mätarställning och korrigeringar</span></summary>
+          <div class="form">
+            <div class="row2">
+              <Field label="Mätare start (km)">
+                <input inputMode="numeric" value={form.odometer_start} onInput={set('odometer_start')} placeholder={est?.start != null ? `≈ ${num0(est.start)}` : ''} />
+              </Field>
+              <Field label="Mätare slut (km)">
+                <input inputMode="numeric" value={form.odometer_end} onInput={set('odometer_end')} placeholder={est?.end != null ? `≈ ${num0(est.end)}` : ''} />
+              </Field>
+            </div>
+            {est?.start != null && !form.odometer_start && <small class="muted">≈ beräknat från senaste mätarställning och körd sträcka.</small>}
+            <Field label="Startadress (korrigering)"><input value={form.start_address} onInput={set('start_address')} placeholder={trip.start_address_auto ?? ''} /></Field>
+            <Field label="Slutadress (korrigering)"><input value={form.end_address} onInput={set('end_address')} placeholder={trip.end_address_auto ?? ''} /></Field>
+            <Field label="Korrigerad körsträcka (km)" hint={`GPS: ${km(trip.gps_distance_km)}. Lämna tomt för att använda GPS-värdet.`}>
+              <input inputMode="decimal" value={form.distance_km_override} onInput={set('distance_km_override')} />
+            </Field>
+            <Field label="Förare"><input value={form.driver} onInput={set('driver')} /></Field>
+            {trip.end.lat != null && <button class="btn-ghost" onClick={saveAsPlace}><IconPin size={18} />Spara slutpunkten som plats</button>}
+          </div>
+        </details>
+
+        {dirty && wasClassified && (
+          <Card>
+            <Field label="Orsak till ändring (loggas)"><input value={reason} onInput={(e) => setReason((e.target as HTMLInputElement).value)} placeholder="t.ex. fel klassad" /></Field>
+          </Card>
         )}
-      </details>
+
+        <details class="card disclosure">
+          <summary><span><IconHistory size={18} />Ändringshistorik</span></summary>
+          {history === null ? <p class="muted small">Kräver anslutning till bilen.</p> : history.length === 0 ? <p class="muted small">Inga ändringar ännu.</p> : (
+            <ol class="history">
+              {history.map((h) => (
+                <li key={h.id}>
+                  <div class="h-top"><strong>{FIELD_LABEL[h.field] ?? h.field}</strong><span>{dateTime(h.ts)}</span></div>
+                  <div class="h-change"><s>{VALUE_LABEL[h.old_value ?? ''] ?? h.old_value ?? '–'}</s> → {VALUE_LABEL[h.new_value ?? ''] ?? h.new_value ?? '–'}</div>
+                  {h.reason && <div class="h-reason">{h.reason}</div>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </details>
+      </div>
+
+      <div class={`savebar ${dirty ? 'show' : ''}`}>
+        <button class="btn-primary block" disabled={!dirty} onClick={() => save()}>Spara ändringar</button>
+      </div>
     </div>
   );
 }

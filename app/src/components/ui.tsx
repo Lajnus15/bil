@@ -1,87 +1,146 @@
 import type { ComponentChildren } from 'preact';
-import type { Classification, Trip } from '../lib/types';
-import { CLASS_LABEL, km, place, time } from '../lib/format';
-import { hasPending, withPending } from '../lib/store';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Classification } from '../lib/types';
+import { CLASS_LABEL, MONTHS } from '../lib/format';
+import { lastSync, online, pendingCount, problemOps, sync, syncing } from '../lib/store';
+import { IconAlert, IconChevronLeft, IconChevronRight, IconGear, IconSync, IconWifi, IconWifiOff } from './icons';
 
-export function Badge({ c }: { c: Classification }) {
-  return <span class={`cls cls-${c}`}>{CLASS_LABEL[c]}</span>;
+const SHORT: Record<Classification, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
+
+export function Badge({ c, long = false }: { c: Classification; long?: boolean }) {
+  return <span class={`cls cls-${c}`}><span class="cls-dot" />{long ? CLASS_LABEL[c] : SHORT[c]}</span>;
 }
 
-export function Card({ title, children, actions }: { title?: string; children: ComponentChildren; actions?: ComponentChildren }) {
+export function StatusPill() {
+  const o = online.value;
+  const p = pendingCount.value;
+  const bad = problemOps.value.length;
+  if (bad) return <a class="pill pill-warn" href="#/settings"><IconAlert size={15} />{bad} att åtgärda</a>;
+  if (syncing.value && o !== false) return <button class="pill" onClick={() => void sync(true)}><IconSync size={15} class="spin" />Synkar</button>;
+  if (o === false) return (
+    <button class="pill pill-off" onClick={() => void sync(true)} title={lastSync.value ? `Senast synkad ${new Date(lastSync.value).toLocaleString('sv-SE')}` : ''}>
+      <IconWifiOff size={15} />{p ? `${p} väntar` : 'Offline'}
+    </button>
+  );
+  return <button class="pill pill-ok" onClick={() => void sync(true)}><IconWifi size={15} />{p ? `${p} väntar` : 'Ansluten'}</button>;
+}
+
+export function PageHeader({ title, subtitle, back, settings = true }: { title: string; subtitle?: ComponentChildren; back?: string; settings?: boolean }) {
   return (
-    <section class="card">
-      {(title || actions) && <header>{title && <h2>{title}</h2>}{actions}</header>}
+    <header class="page-header">
+      <div class="ph-row">
+        {back ? <a class="icon-btn back-btn" href={back} aria-label="Tillbaka"><IconChevronLeft /></a> : <span />}
+        <div class="ph-actions">
+          <StatusPill />
+          {settings && <a class="icon-btn" href="#/settings" aria-label="Inställningar"><IconGear size={20} /></a>}
+        </div>
+      </div>
+      <h1>{title}</h1>
+      {subtitle && <p class="ph-sub">{subtitle}</p>}
+    </header>
+  );
+}
+
+export function Card({ title, children, actions, class: cls = '' }: { title?: ComponentChildren; children: ComponentChildren; actions?: ComponentChildren; class?: string }) {
+  return (
+    <section class={`card ${cls}`}>
+      {(title || actions) && <header class="card-h">{title && <h2>{title}</h2>}{actions}</header>}
       {children}
     </section>
   );
 }
 
-export function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
-  return (
-    <div class={`stat ${tone ?? ''}`}>
-      <div class="stat-value">{value}</div>
-      <div class="stat-label">{label}</div>
-    </div>
-  );
+export function Empty({ children, icon }: { children: ComponentChildren; icon?: ComponentChildren }) {
+  return <div class="empty">{icon && <div class="empty-icon">{icon}</div>}<p>{children}</p></div>;
 }
 
-export function TripRow({ trip }: { trip: Trip }) {
-  const t = withPending(trip);
-  return (
-    <a class="trip-row" href={`#/trips/${t.id}`}>
-      <div class="trip-time">
-        <strong>{time(t.start_ts)}</strong>
-        <span>{t.status === 'open' ? 'pågår' : time(t.end_ts)}</span>
-      </div>
-      <div class="trip-main">
-        <div class="trip-route">
-          <span>{place(t.start_address, t.start)}</span>
-          <span class="arrow">→</span>
-          <span>{place(t.end_address, t.end)}</span>
-        </div>
-        <div class="trip-meta">
-          <Badge c={t.classification} />
-          {t.customer && <span class="muted">{t.customer}</span>}
-          {hasPending(t.id) && <span class="muted" title="Väntar på synk">⟳</span>}
-        </div>
-      </div>
-      <div class="trip-km">{km(t.distance_km)}</div>
-    </a>
-  );
-}
-
-export function Empty({ children }: { children: ComponentChildren }) {
-  return <p class="empty">{children}</p>;
-}
-
-export function Field({ label, children, hint }: { label: string; children: ComponentChildren; hint?: string }) {
+export function Field({ label, children, hint, warn }: { label: string; children: ComponentChildren; hint?: string; warn?: boolean }) {
   return (
     <label class="field">
-      <span>{label}</span>
+      <span class="field-label">{label}</span>
       {children}
-      {hint && <small>{hint}</small>}
+      {hint && <small class={warn ? 'warn-text' : 'muted'}>{hint}</small>}
     </label>
   );
 }
 
-export function YearMonthPicker({ year, month, onChange, allowYear = true }: {
-  year: number; month: number | null; onChange: (y: number, m: number | null) => void; allowYear?: boolean;
+export function Segmented<T extends string>({ value, options, onChange, label }: {
+  value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string;
 }) {
-  const now = new Date().getFullYear();
-  const years = [now, now - 1, now - 2, now - 3];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
+  const idx = Math.max(0, options.findIndex(([v]) => v === value));
   return (
-    <div class="picker">
-      <select value={year} onChange={(e) => onChange(Number((e.target as HTMLSelectElement).value), month)} aria-label="År">
-        {years.map((y) => <option value={y} key={y}>{y}</option>)}
-      </select>
-      <select value={month ?? ''} onChange={(e) => {
-        const v = (e.target as HTMLSelectElement).value;
-        onChange(year, v ? Number(v) : null);
-      }} aria-label="Månad">
-        {allowYear && <option value="">Hela året</option>}
-        {months.map((m, i) => <option value={i + 1} key={m}>{m}</option>)}
-      </select>
+    <div class="segmented" role="tablist" aria-label={label} style={{ '--n': options.length, '--i': idx } as any}>
+      <span class="seg-thumb" aria-hidden="true" />
+      {options.map(([v, l]) => (
+        <button key={v} role="tab" aria-selected={v === value} class={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>
+      ))}
     </div>
   );
+}
+
+/** ‹ november 2026 ›  – med växling till helår. */
+export function PeriodStepper({ year, month, onChange, allowYear = true }: {
+  year: number; month: number | null; onChange: (y: number, m: number | null) => void; allowYear?: boolean;
+}) {
+  const now = new Date();
+  const atEnd = month ? year === now.getFullYear() && month === now.getMonth() + 1 : year === now.getFullYear();
+  const step = (d: number) => {
+    if (!month) return onChange(year + d, null);
+    let m = month + d, y = year;
+    if (m < 1) { m = 12; y--; } else if (m > 12) { m = 1; y++; }
+    onChange(y, m);
+  };
+  const label = month ? `${MONTHS[month - 1][0].toUpperCase()}${MONTHS[month - 1].slice(1)} ${year}` : `Hela ${year}`;
+  return (
+    <div class="stepper">
+      <button class="icon-btn" onClick={() => step(-1)} aria-label="Föregående"><IconChevronLeft /></button>
+      <span class="stepper-label">{label}</span>
+      <button class="icon-btn" onClick={() => step(1)} disabled={atEnd} aria-label="Nästa"><IconChevronRight /></button>
+      {allowYear && (
+        <button class="stepper-mode" onClick={() => onChange(year, month ? null : (year === now.getFullYear() ? now.getMonth() + 1 : 12))}>
+          {month ? 'År' : 'Månad'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Skeleton({ rows = 3 }: { rows?: number }) {
+  return <div class="skeleton-list" aria-busy="true">{Array.from({ length: rows }, (_, i) => <div class="skeleton-card" key={i} />)}</div>;
+}
+
+/** Siffra som räknar upp mjukt till sitt värde. */
+export function CountUp({ value, format }: { value: number; format: (v: number) => string }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(value); return; }
+    const start = performance.now(), a = from.current, b = value, dur = 600;
+    let raf = 0;
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      setShown(a + (b - a) * e);
+      if (p < 1) raf = requestAnimationFrame(tick); else from.current = b;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{format(shown)}</>;
+}
+
+export function ListRow({ icon, label, value, href, onClick, tone }: {
+  icon?: ComponentChildren; label: ComponentChildren; value?: ComponentChildren; href?: string; onClick?: () => void; tone?: string;
+}) {
+  const inner = (
+    <>
+      {icon && <span class={`lr-icon ${tone ?? ''}`}>{icon}</span>}
+      <span class="lr-label">{label}</span>
+      {value != null && <span class="lr-value">{value}</span>}
+      {(href || onClick) && <IconChevronRight size={18} class="lr-chev" />}
+    </>
+  );
+  if (href) return <a class="list-row" href={href}>{inner}</a>;
+  if (onClick) return <button class="list-row" onClick={onClick}>{inner}</button>;
+  return <div class="list-row">{inner}</div>;
 }

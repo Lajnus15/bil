@@ -14,7 +14,7 @@ export function RouteMap({ route, start, end }: {
 
   useEffect(() => {
     if (!el.current) return;
-    const m = L.map(el.current, { zoomControl: true, attributionControl: true });
+    const m = L.map(el.current, { zoomControl: false, attributionControl: true });
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare',
     }).addTo(m);

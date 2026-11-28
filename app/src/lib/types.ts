@@ -39,6 +39,7 @@ export interface Trip {
   revision: number;
   updated_at: string | null;
   route?: [number, number][] | null;
+  route_preview?: [number, number][] | null;
   odometer_estimate?: { start: number | null; end: number | null; start_estimated: boolean; end_estimated: boolean } | null;
 }
 

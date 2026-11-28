@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Card, Empty, Field } from '../components/ui';
+import { Card, Empty, Field, PageHeader, PeriodStepper } from '../components/ui';
+import { IconGauge } from '../components/icons';
 import { api } from '../lib/api';
-import { dateTime, km, num0, periodBounds } from '../lib/format';
+import { km, num0, periodBounds } from '../lib/format';
 import { kvGet, kvSet } from '../lib/db';
-import { outbox, saveOdometer, trips } from '../lib/store';
+import { outbox, saveOdometer, showToast, trips } from '../lib/store';
 import { summarize } from '../lib/summary';
 import type { OdometerReading } from '../lib/types';
 
@@ -12,7 +13,7 @@ export function Odometer() {
   const [year, setYear] = useState(thisYear);
   const [readings, setReadings] = useState<OdometerReading[]>([]);
   const [vals, setVals] = useState({ year_start: '', year_end: '', other: '', otherNote: '' });
-  const [msg, setMsg] = useState('');
+  const [editing, setEditing] = useState<null | 'year_start' | 'year_end'>(null);
 
   async function load() {
     try {
@@ -35,59 +36,76 @@ export function Odometer() {
   const ye = value('year_end');
   const [s, e] = periodBounds(year);
   const sum = summarize(trips.value, s, e);
+  const meterKm = ys != null && ye != null ? ye - ys : null;
+  const diffKm = meterKm != null ? meterKm - sum.total_km : null;
+  const pct = meterKm ? Math.min(100, (sum.total_km / meterKm) * 100) : null;
 
   async function submit(kind: 'year_start' | 'year_end' | 'other') {
     const raw = kind === 'other' ? vals.other : vals[kind];
     const v = Number(raw.replace(/\s/g, '').replace(',', '.'));
-    if (!raw || !isFinite(v) || v < 0) { setMsg('Ange en giltig mätarställning i km.'); return; }
+    if (!raw || !isFinite(v) || v < 0) { showToast('Ange en giltig mätarställning i km', { tone: 'warn' }); return; }
     const today = new Date().toISOString().slice(0, 10);
     const readingDate = kind === 'year_start' ? `${year}-01-01` : kind === 'year_end' ? `${year}-12-31` : today;
     await saveOdometer({ year, kind, value_km: v, reading_date: readingDate, note: kind === 'other' ? vals.otherNote || null : null });
     setVals({ ...vals, [kind]: '', ...(kind === 'other' ? { otherNote: '' } : {}) });
-    setMsg('Sparat.');
+    setEditing(null);
+    showToast('Mätarställning sparad', { tone: 'ok' });
   }
 
   const input = (k: 'year_start' | 'year_end' | 'other', placeholder: string) => (
     <div class="inline">
       <input inputMode="numeric" value={vals[k]} placeholder={placeholder}
         onInput={(e) => setVals({ ...vals, [k]: (e.target as HTMLInputElement).value })} />
-      <button onClick={() => submit(k)} disabled={!vals[k]}>Spara</button>
+      <button class="btn-primary" onClick={() => submit(k)} disabled={!vals[k]}>Spara</button>
+    </div>
+  );
+
+  const reading = (k: 'year_start' | 'year_end', title: string, sub: string, v: number | null) => (
+    <div class="odo">
+      <div class="odo-head"><span class="eyebrow">{title}</span><span class="muted small">{sub}</span></div>
+      {v != null && editing !== k ? (
+        <div class="odo-value-row">
+          <span class="odo-value">{num0(v)}<span class="unit">km</span></span>
+          <button class="btn-ghost small" onClick={() => setEditing(k)}>Ändra</button>
+        </div>
+      ) : (
+        <Field label={v != null ? 'Ny mätarställning (ändringen loggas)' : 'Ange mätarställning'}>{input(k, 'km')}</Field>
+      )}
     </div>
   );
 
   return (
     <div class="page">
-      <h1>Mätarställning</h1>
-      <div class="picker">
-        <select value={year} onChange={(e) => setYear(Number((e.target as HTMLSelectElement).value))} aria-label="År">
-          {[thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}
-        </select>
-      </div>
-      {msg && <p class="ok small">{msg}</p>}
-      <Card title={`Årets början ${year}`}>
-        <p class="big">{ys != null ? `${num0(ys)} km` : '–'}</p>
-        <Field label={ys != null ? 'Ändra (ändringen loggas)' : 'Ange mätarställning 1 januari'}>{input('year_start', 'km')}</Field>
-      </Card>
-      <Card title={`Årets slut ${year}`}>
-        <p class="big">{ye != null ? `${num0(ye)} km` : '–'}</p>
-        <Field label={ye != null ? 'Ändra (ändringen loggas)' : 'Ange mätarställning 31 december'}>{input('year_end', 'km')}</Field>
-      </Card>
+      <PageHeader title="Mätarställning" subtitle="Registreras manuellt – GPS-sträckan är bara en jämförelse." />
+      <div class="toolbar"><PeriodStepper year={year} month={null} allowYear={false} onChange={(y) => setYear(y)} /></div>
+
+      <section class="card odo-card">
+        {reading('year_start', 'Årets början', `1 jan ${year}`, ys)}
+        <div class="divider" />
+        {reading('year_end', 'Årets slut', `31 dec ${year}`, ye)}
+      </section>
+
       <Card title="Jämförelse">
-        <ul class="kv">
-          <li><span>Registrerad körsträcka (GPS/korrigerad)</span><strong>{km(sum.total_km)}</strong></li>
-          <li><span>Enligt mätarställning</span><strong>{ys != null && ye != null ? km(ye - ys) : '–'}</strong></li>
-          {ys != null && ye != null && <li><span>Differens</span><strong>{km(ye - ys - sum.total_km)}</strong></li>}
-          {ys != null && ye == null && year === thisYear && <li><span>Beräknad mätarställning nu</span><strong>≈ {num0(ys + sum.total_km)} km</strong></li>}
-        </ul>
-        <p class="muted small">GPS-sträckan används inte som officiell mätarställning. Differenser kan bero på GPS-avvikelser eller körning när enheten var avstängd.</p>
+        <div class="compare">
+          <div><span class="eyebrow">Registrerat</span><strong>{km(sum.total_km)}</strong><span class="muted small">GPS / korrigerat</span></div>
+          <div><span class="eyebrow">Enligt mätare</span><strong>{meterKm != null ? km(meterKm) : '–'}</strong><span class="muted small">{meterKm != null ? 'slut − början' : 'kräver båda värdena'}</span></div>
+        </div>
+        {pct != null && (
+          <div class="meter-bar" role="img" aria-label={`Registrerat ${Math.round(pct)} % av mätarens sträcka`}><span style={{ width: `${pct}%` }} /></div>
+        )}
+        {diffKm != null && <p class="small">Differens: <strong>{km(diffKm)}</strong> {Math.abs(diffKm) > Math.max(50, (meterKm ?? 0) * 0.03) ? '– kontrollera om enheten varit avstängd under körning.' : '– inom normal avvikelse.'}</p>}
+        {ys != null && ye == null && year === thisYear && <p class="small">Beräknad mätarställning nu: <strong>≈ {num0(ys + sum.total_km)} km</strong></p>}
       </Card>
+
       <Card title="Övriga avläsningar">
-        <Field label="Ny avläsning idag">{input('other', 'km')}</Field>
-        <Field label="Anteckning"><input value={vals.otherNote} onInput={(e) => setVals({ ...vals, otherNote: (e.target as HTMLInputElement).value })} placeholder="t.ex. service" /></Field>
-        {readings.filter((r) => r.kind === 'other').length === 0 ? <Empty>Inga övriga avläsningar.</Empty> : (
-          <ul class="kv">{readings.filter((r) => r.kind === 'other').map((r) => (
-            <li key={r.id}><span>{r.reading_date ?? dateTime(null)} {r.note && `· ${r.note}`}</span><strong>{num0(r.value_km)} km</strong></li>
-          ))}</ul>
+        <div class="form">
+          <Field label="Ny avläsning idag">{input('other', 'km')}</Field>
+          <Field label="Anteckning"><input value={vals.otherNote} onInput={(e) => setVals({ ...vals, otherNote: (e.target as HTMLInputElement).value })} placeholder="t.ex. service" /></Field>
+        </div>
+        {readings.filter((r) => r.kind === 'other').length === 0 ? <Empty icon={<IconGauge size={26} />}>Inga övriga avläsningar.</Empty> : (
+          <div class="list">{readings.filter((r) => r.kind === 'other').map((r) => (
+            <div class="list-row" key={r.id}><span class="lr-label">{r.reading_date}{r.note && <span class="muted"> · {r.note}</span>}</span><span class="lr-value">{num0(r.value_km)} km</span></div>
+          ))}</div>
         )}
       </Card>
     </div>
