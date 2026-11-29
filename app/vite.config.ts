@@ -24,6 +24,11 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   plugins: [preact(), serviceWorker()],
   base: './',
+  define: {
+    // Visas under Inställningar → Om appen (sätts av GitHub Actions vid release).
+    __APP_VERSION__: JSON.stringify(process.env.KJ_VERSION_NAME ?? 'dev'),
+    __APP_COMMIT__: JSON.stringify((process.env.GITHUB_SHA ?? '').slice(0, 7)),
+  },
   resolve: {
     // jsPDF:s valfria beroenden för HTML-/SVG-rendering används inte (vi ritar tabeller själva).
     alias: {

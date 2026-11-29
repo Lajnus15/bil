@@ -24,6 +24,17 @@ inget certifikat behöver installeras i telefonen.
 Framtida uppdateringar görs inifrån appen: *Inställningar → Uppdateringar → Uppdatera appen*. Första gången
 frågar Android om Körjournal får installera appar – välj **Tillåt**. Data i appen finns kvar.
 
+### Kontrollera versionen
+
+Öppna appen och titta längst ner på inloggningssidan, eller under **Mer → Om appen**. Där står t.ex.
+`1.1.3 (a1b2c3d) · Android-app`. Visas en äldre version eller ingen version alls kör telefonen fortfarande den
+gamla appen. Vanligaste orsaken är att Chrome sparade den nya filen som `korjournal (1).apk` och att den gamla
+filen öppnades. Gör så här:
+
+1. Öppna **Filer → Nedladdningar** och ta bort alla `korjournal*.apk`.
+2. Ladda ner `korjournal.apk` igen från Releases och öppna den.
+3. Kontrollera versionen igen.
+
 ## 3. Parkoppla med bilenheten (en gång)
 
 1. Se till att surfzonen är på och bilen igång, och öppna appen.

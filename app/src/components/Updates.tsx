@@ -148,7 +148,7 @@ export function UpdatesCard() {
         {pi?.update_available && !piBusy && <button class="btn-primary" onClick={updatePi}><IconCar size={18} />Uppdatera bilenheten</button>}
         {isNative && piFailedNoNet && !piBusy && <button class="btn-ghost" onClick={sendFromPhone}>Skicka uppdateringen från telefonen</button>}
         {piBusy && <span class="small muted"><span class="spinner" /> Bilenheten uppdateras – låt bilen vara igång.</span>}
-        {!piBusy && <button class="btn-ghost small" onClick={() => { void loadApp(); void loadPi(true); }}>Sök igen</button>}
+        {!piBusy && <button class="btn-ghost" onClick={() => { void loadApp(); void loadPi(true); void checkUpdates(true); }}>Sök efter uppdatering</button>}
       </div>
       {pi?.check_error && !pi.latest && <p class="small muted">Bilenheten når inte GitHub just nu (surfzonen ger den internet).</p>}
     </Card>

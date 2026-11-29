@@ -14,7 +14,7 @@ import { Odometer } from './pages/Odometer';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
 import { Toast } from './components/Toast';
-import { IconDoc, IconGauge, IconHome, IconRoute } from './components/icons';
+import { IconDoc, IconGauge, IconGear, IconHome, IconRoute } from './components/icons';
 
 function routeOf(h: string) { return (h || '#/').slice(1).split('?')[0]; }
 
@@ -31,7 +31,11 @@ function useHash() {
       prev = next;
       const doc = document as any;
       const apply = () => { setHash(next); window.scrollTo(0, 0); };
-      if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(apply);
+      if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // Snabba sidbyten avbryter föregående övergång – det är förväntat och ska inte ge fel.
+        const t = doc.startViewTransition(apply);
+        for (const pr of [t.ready, t.finished, t.updateCallbackDone]) pr?.catch?.(() => undefined);
+      }
       else apply();
     };
     addEventListener('hashchange', on);
@@ -45,6 +49,7 @@ const NAV = [
   ['#/trips', 'Resor', IconRoute],
   ['#/odometer', 'Mätare', IconGauge],
   ['#/reports', 'Rapporter', IconDoc],
+  ['#/settings', 'Mer', IconGear],
 ] as const;
 
 function App() {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, Empty, Field, ListRow, PageHeader } from '../components/ui';
 import { IconAlert, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconPlus, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
-import { apiBlob, setToken } from '../lib/api';
+import { api, apiBlob, setToken } from '../lib/api';
+import { appVersionLabel } from '../lib/version';
 import { clearPairing, getPairing, isNative, Pi, shortFingerprint } from '../lib/native';
 import { download, share } from '../lib/share';
 import { BluetoothCard } from '../components/Bluetooth';
@@ -239,20 +240,42 @@ function PairingCard() {
   );
 }
 
+function AboutCard() {
+  const [pi, setPi] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ version: string }>('health').then((h) => setPi(h.version)).catch(() => setPi(null));
+  }, []);
+  return (
+    <Card title="Om appen">
+      <div class="list">
+        <ListRow label="Körjournal" value={appVersionLabel()} />
+        <ListRow label="Bilenheten" value={pi ?? (online.value ? '…' : 'ingen kontakt')} />
+      </div>
+    </Card>
+  );
+}
+
 export function Settings() {
+  // #/settings?visa=bluetooth eller ?visa=uppdateringar → scrolla till kortet.
+  useEffect(() => {
+    const target = new URLSearchParams(location.hash.split('?')[1] ?? '').get('visa');
+    if (target) setTimeout(() => document.getElementById(`kort-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+  }, []);
   return (
     <div class="page">
       <PageHeader title="Inställningar" back="#/" settings={false} />
+      <div id="kort-uppdateringar" class="anchor"><UpdatesCard /></div>
+      <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
       <SyncCard />
       <VehicleCard />
       <PlacesCard />
-      <UpdatesCard />
-      {isNative && <BluetoothCard />}
       <DeviceCard />
       <PairingCard />
+      <AboutCard />
       <button class="btn-ghost danger block logout" onClick={() => { if (confirm('Logga ut från appen? Osynkade ändringar finns kvar i telefonen.')) { setToken(null); void shareToken(null); loggedIn.value = false; } }}>
         <IconLogout size={18} />Logga ut
       </button>
+      <p class="version-foot">Körjournal {appVersionLabel()}</p>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, certProblem, setToken } from '../lib/api';
 import { clearPairing, getPairing, isNative, Pi, savePairing, shareToken, shortFingerprint, type CaInfo } from '../lib/native';
 import { BluetoothSetup } from '../components/Bluetooth';
+import { appVersionLabel } from '../lib/version';
 import { loggedIn } from '../lib/store';
 import { IconShield, IconWifiOff } from '../components/icons';
 
@@ -152,6 +153,7 @@ export function Login() {
             {isNative && <button type="button" class="btn-ghost block" onClick={repair}>Parkoppla om bilenheten</button>}
           </form>
         )}
+        <p class="login-version">Körjournal {appVersionLabel()}</p>
       </div>
     </main>
   );

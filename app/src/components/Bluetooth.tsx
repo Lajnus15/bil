@@ -1,7 +1,7 @@
 /** Android-appen: aktivera och visa Bluetooth-synk med bilenheten. */
 import { useEffect, useState } from 'preact/hooks';
 import { api, getToken } from '../lib/api';
-import { Pi, type BleStatus } from '../lib/native';
+import { isNative, Pi, type BleStatus } from '../lib/native';
 import { showToast } from '../lib/store';
 import { Card, ListRow } from './ui';
 import { IconCheck, IconClock, IconSync, IconWifi } from './icons';
@@ -109,11 +109,31 @@ function ago(ms: number) {
 /** Inställningar → Bluetooth. */
 export function BluetoothCard() {
   const [st, setSt] = useState<BleStatus | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [steps, setSteps] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = () => Pi.bleStatus().then(setSt).catch(() => setSt(null));
+  const load = () => {
+    if (!isNative) return Promise.resolve();
+    return Pi.bleStatus().then((s) => { setSt(s); setErr(null); }).catch((e) => setErr(e?.message ?? String(e)));
+  };
   useEffect(() => { void load(); }, []);
-  if (!st) return null;
+  if (!isNative) {
+    return (
+      <Card title="Bluetooth">
+        <p class="muted small">Synk via Bluetooth – utan surfzon och automatiskt i bakgrunden – finns i Android-appen.
+          Ladda ner den från <a href="https://github.com/Lajnus15/bil/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</p>
+      </Card>
+    );
+  }
+  if (err) {
+    return (
+      <Card title="Bluetooth">
+        <p class="small warn-text">Kunde inte läsa Bluetooth-status: {err}</p>
+        <div class="buttons"><button class="btn-ghost" onClick={() => void load()}>Försök igen</button></div>
+      </Card>
+    );
+  }
+  if (!st) return <Card title="Bluetooth"><p class="muted small"><span class="spinner" /> Läser status…</p></Card>;
   if (!st.supported) return <Card title="Bluetooth"><p class="muted small">Telefonen saknar stöd för Bluetooth LE.</p></Card>;
 
   async function setup() {

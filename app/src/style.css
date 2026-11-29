@@ -422,7 +422,7 @@ a.list-row, button.list-row { cursor: pointer; }
 /* ---------- Flikrad ---------- */
 .tabbar {
   position: fixed; z-index: 1000; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
-  max-width: 520px; margin: 0 auto; height: var(--tabbar-h); display: grid; grid-template-columns: repeat(4, 1fr);
+  max-width: 560px; margin: 0 auto; height: var(--tabbar-h); display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 6px; border-radius: 24px; background: color-mix(in srgb, var(--surface) 80%, transparent);
   backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6);
   box-shadow: var(--shadow-lg), inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
@@ -509,3 +509,10 @@ body:has(.login) { padding-bottom: 0; }
 .step-fail .small { color: var(--danger); }
 .update-banner { display: flex; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 14px; border-radius: 16px; background: var(--accent-soft); color: var(--primary); font-weight: 600; font-size: 0.92rem; }
 .update-banner .arrow { margin-left: auto; font-size: 1.3rem; }
+
+/* ---------- Version, ankare ---------- */
+.version-foot { text-align: center; color: var(--muted); font-size: 0.78rem; margin: 18px 0 0; }
+.anchor { scroll-margin-top: 16px; }
+.anchor > .card { margin-bottom: 14px; }
+.login-version { margin-top: 14px; font-size: 0.75rem; color: var(--muted); }
+.device-rows { margin-top: 10px; }

@@ -24,11 +24,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      KJ_VERSION_CODE: ${{ github.run_number }}
-      KJ_VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Versionsnummer
+        # Alltid högre än tidigare byggen (det första hade versionCode 1).
+        run: |
+          echo "KJ_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "KJ_VERSION_NAME=1.1.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@v5
         with:
@@ -139,6 +142,7 @@ jobs:
           NOTES="Körjournal ${KJ_VERSION_NAME} (bygge ${GITHUB_RUN_NUMBER}, commit ${GITHUB_SHA::7}).
 
           Telefon: ladda ner korjournal.apk och öppna filen. Finns appen redan: Inställningar → Uppdateringar.
+          Kontrollera efter installationen att Inställningar → Om appen visar ${KJ_VERSION_NAME}.
           Bilenhet: uppdateras från appen, eller installeras med
           curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/deploy/bootstrap.sh | sudo bash -s -- --ssid \"…\" --psk \"…\"
           Instruktioner: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/android.md"

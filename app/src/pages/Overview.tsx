@@ -1,6 +1,10 @@
 import { useEffect } from 'preact/hooks';
 import { Card, CountUp, PageHeader, Skeleton, SyncedLine } from '../components/ui';
-import { checkUpdates, UpdateBanner } from '../components/Updates';
+import { checkUpdates, UpdateBanner, updatesAvailable } from '../components/Updates';
+import { ListRow } from '../components/ui';
+import { IconDownload, IconSync } from '../components/icons';
+import { isNative, lastTransport, Pi, type BleStatus } from '../lib/native';
+import { useState } from 'preact/hooks';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
@@ -13,6 +17,25 @@ const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFr
 function greeting() {
   const h = new Date().getHours();
   return h < 5 ? 'God natt' : h < 10 ? 'God morgon' : h < 18 ? 'Hej' : 'God kväll';
+}
+
+/** Genvägar till Bluetooth och uppdateringar (finns under Inställningar). */
+function DeviceRows() {
+  const [ble, setBle] = useState<BleStatus | null>(null);
+  useEffect(() => { if (isNative) Pi.bleStatus().then(setBle).catch(() => setBle(null)); }, []);
+  const u = updatesAvailable.value;
+  const bleText = !isNative ? 'I Android-appen'
+    : !ble ? '…'
+      : !ble.configured ? 'Inte aktiverad – aktivera'
+        : lastTransport.value === 'ble' ? 'Ansluten' : ble.associated ? 'Aktiv, synkar automatiskt' : 'Aktiv';
+  return (
+    <div class="list device-rows">
+      <ListRow icon={<IconSync size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
+        href="#/settings?visa=bluetooth" />
+      <ListRow icon={<IconDownload size={18} />} tone={u.app || u.pi ? 'warn' : 'ok'} label="Uppdateringar"
+        value={u.app || u.pi ? 'Ny version finns' : 'Sök'} href="#/settings?visa=uppdateringar" />
+    </div>
+  );
 }
 
 export function Overview() {
@@ -86,6 +109,7 @@ export function Overview() {
             ) : (
               <p class="muted small">Ingen kontakt med bilen just nu. Senast synkad {lastSync.value ? new Date(lastSync.value).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }) : 'aldrig'}.</p>
             )}
+            <DeviceRows />
           </Card>
         </>
       )}
