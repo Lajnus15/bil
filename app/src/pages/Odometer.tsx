@@ -103,7 +103,7 @@ export function Odometer() {
         </div>
         {readings.filter((r) => r.kind === 'other').length === 0 ? <Empty icon={<IconGauge size={26} />}>Inga övriga avläsningar.</Empty> : (
           <div class="list">{readings.filter((r) => r.kind === 'other').map((r, i) => (
-            <div class="list-row" key={`${r.id}-${i}`}><span class="lr-label">{r.reading_date}{r.note && <span class="muted"> · {r.note}</span>}</span><span class="lr-value">{num0(r.value_km)} km</span>{trash(r, `Ta bort avläsningen ${r.reading_date ?? ''}`)}</div>
+            <div class="list-row" key={`${r.id}-${i}`}><span class="lr-label"><span>{num0(r.value_km)} km</span><span class="lr-summary">{r.reading_date}{r.note ? ` · ${r.note}` : ''}</span></span>{trash(r, `Ta bort avläsningen ${r.reading_date ?? ''}`)}</div>
           ))}</div>
         )}
       </Card>

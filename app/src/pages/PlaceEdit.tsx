@@ -191,9 +191,8 @@ export function PlaceEdit({ id, params }: { id: number | null; params: URLSearch
             <div class="list">
               {inside.slice(0, 5).map((t) => (
                 <a class="list-row" href={`#/trips/${t.id}`} key={t.id}>
-                  <span class="lr-label"><strong>{date(t.start_ts)} {time(t.start_ts)}</strong>
-                    <span class="lr-sub">{placeLabel(t.start_address, t.start)} → {placeLabel(t.end_address, t.end)}</span></span>
-                  <span class="lr-value">{km(t.distance_km)}</span>
+                  <span class="lr-label"><span>{date(t.start_ts)} {time(t.start_ts)} · {km(t.distance_km)}</span>
+                    <span class="lr-summary">{placeLabel(t.start_address, t.start)} → {placeLabel(t.end_address, t.end)}</span></span>
                 </a>
               ))}
             </div>
