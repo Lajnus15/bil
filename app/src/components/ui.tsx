@@ -4,7 +4,7 @@ import type { Classification } from '../lib/types';
 import { CLASS_LABEL, MONTHS } from '../lib/format';
 import { lastSync, online, pendingCount, problemOps, sync, syncing } from '../lib/store';
 import { lastTransport } from '../lib/native';
-import { IconAlert, IconChevronLeft, IconChevronRight, IconGear, IconSync, IconWifi, IconWifiOff } from './icons';
+import { IconAlert, IconChevronLeft, IconChevronRight, IconSync, IconWifi, IconWifiOff } from './icons';
 
 const SHORT: Record<Classification, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
 
@@ -46,18 +46,51 @@ export function SyncedLine({ prefix = 'Data från bilen synkad' }: { prefix?: st
   return <p class="synced-line"><IconSync size={14} />{prefix} {syncedAgo(lastSync.value)}</p>;
 }
 
-export function PageHeader({ title, subtitle, back, settings = true }: { title: string; subtitle?: ComponentChildren; back?: string; settings?: boolean }) {
+/** Hur långt rubriken har krympt (0 = utfälld visningsyta, 1 = kompakt fält). Sätts som CSS-variabler. */
+function useCollapse(ref: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const range = Math.max(1, el.offsetHeight - el.querySelector<HTMLElement>('.ph-bar')!.offsetHeight);
+      let c = Math.min(1, Math.max(0, window.scrollY / range));
+      if (reduce) c = c > 0.5 ? 1 : 0;
+      el.style.setProperty('--c', c.toFixed(3));
+      el.style.setProperty('--ct', Math.max(0, (c - 0.55) / 0.45).toFixed(3));
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+}
+
+/** Sidhuvud i One UI-stil: stor rubrik i en visningsyta överst som krymper till ett kompakt fält vid scroll.
+ *  Innehållet börjar längre ner, där tummen når, och statusfältet skyddas av det kompakta fältet. */
+export function PageHeader({ title, subtitle, back }: { title: string; subtitle?: ComponentChildren; back?: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useCollapse(ref);
   return (
-    <header class="page-header">
-      <div class="ph-row">
-        {back ? <a class="icon-btn back-btn" href={back} aria-label="Tillbaka"><IconChevronLeft /></a> : <span />}
-        <div class="ph-actions">
-          <StatusPill />
-          {settings && <a class="icon-btn" href="#/settings" aria-label="Inställningar"><IconGear size={20} /></a>}
+    <header class="page-header" ref={ref}>
+      <div class="ph-bar">
+        <div class="ph-bar-inner">
+          {back && <a class="icon-btn back-btn" href={back} aria-label="Tillbaka"><IconChevronLeft /></a>}
+          <span class={`ph-bar-title ${back ? 'with-back' : ''}`} aria-hidden="true">{title}</span>
+          <div class="ph-actions"><StatusPill /></div>
         </div>
       </div>
-      <h1>{title}</h1>
-      {subtitle && <p class="ph-sub">{subtitle}</p>}
+      <div class="ph-view">
+        <h1>{title}</h1>
+        {subtitle && <p class="ph-sub">{subtitle}</p>}
+      </div>
     </header>
   );
 }

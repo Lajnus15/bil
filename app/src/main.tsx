@@ -18,6 +18,16 @@ import { PlaceEdit } from './pages/PlaceEdit';
 import { Toast } from './components/Toast';
 import { IconDoc, IconGauge, IconGear, IconHome, IconRoute } from './components/icons';
 
+// Statusfältets skydd blir täckande när sidan scrollats (innehåll under klockan/kamerahålet).
+let scrollFrame = 0;
+addEventListener('scroll', () => {
+  if (scrollFrame) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    document.documentElement.classList.toggle('scrolled', scrollY > 4);
+  });
+}, { passive: true });
+
 function routeOf(h: string) { return (h || '#/').slice(1).split('?')[0]; }
 
 /** Hash-router med mjuka sidbyten (View Transitions där webbläsaren stöder det). */
@@ -79,11 +89,12 @@ function App() {
   const active = '#' + (path.startsWith('/trips') ? '/trips' : path.startsWith('/places') ? '/settings' : path);
   return (
     <>
+      <div class="status-scrim" aria-hidden="true" />
       <main class="view" key={path}>{page}</main>
       <nav class="tabbar" aria-label="Huvudmeny">
         {NAV.map(([href, label, Icon]) => (
           <a href={href} class={active === href ? 'active' : ''} key={href} aria-current={active === href ? 'page' : undefined}>
-            <span class="tab-icon"><Icon size={22} /></span>
+            <span class="tab-icon"><Icon size={24} /></span>
             <span class="tab-label">{label}</span>
           </a>
         ))}
