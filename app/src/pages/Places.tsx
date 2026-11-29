@@ -3,14 +3,10 @@ import { Empty, PageHeader, Segmented } from '../components/ui';
 import { IconChevronRight, IconPin, IconPlus, IconSync } from '../components/icons';
 import { currentPlaces, KIND_LABEL, KIND_ORDER, newPlaceHref, suggestions, visitsByPlace, type PlaceKind } from '../lib/places';
 import { trips } from '../lib/store';
+import { shortDate } from '../lib/format';
 
 type Filter = 'all' | PlaceKind;
 const FILTERS: readonly (readonly [Filter, string])[] = [['all', 'Alla'], ['customer', 'Kunder'], ['office', 'Kontor'], ['home', 'Hem'], ['other', 'Övrigt']];
-
-function shortDate(iso: string | null) {
-  if (!iso) return null;
-  return new Date(iso).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
-}
 
 export function Places() {
   const [q, setQ] = useState('');

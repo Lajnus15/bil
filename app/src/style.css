@@ -614,3 +614,6 @@ input[type=range]:focus { box-shadow: none; }
 .bt-steps { margin-top: 14px; }
 .bt-steps .buttons { margin-top: 10px; }
 .bt-phones { margin-top: 12px; }
+/* Nedladdningar inuti ett kort (Rapporter): samma yta som andra element i kort. */
+.card .download { background: var(--surface-2); box-shadow: none; }
+.card .downloads + .synced-line, .card .downloads + .notice { margin-top: 12px; }

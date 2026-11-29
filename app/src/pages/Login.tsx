@@ -73,7 +73,7 @@ function Pairing({ onPaired }: { onPaired: () => void }) {
         </div></div>
         <p class="small">Appen kommer bara att lita på den här bilenheten. Dess säkerhetskod är:</p>
         <div class="fingerprint">{shortFingerprint(ca.fingerprint)}</div>
-        <p class="muted small">Vill du kontrollera: kör <code>sudo korjournal-admin fingerprint</code> på Pi:n – de första tecknen ska vara samma.</p>
+        <p class="muted small">Vill du kontrollera: kör <code>sudo korjournal-admin fingerprint</code> på bilenheten – de första tecknen ska vara samma.</p>
         <button class="btn-primary block" onClick={trust}>Lita på den här bilenheten</button>
         <button class="btn-ghost block" onClick={search}>Sök igen</button>
       </div>
@@ -94,7 +94,7 @@ function Pairing({ onPaired }: { onPaired: () => void }) {
           <input value={manual} onInput={(e) => setManual((e.target as HTMLInputElement).value)} placeholder="t.ex. 192.168.43.20" inputMode="url" autoCapitalize="none" />
           <button class="btn-ghost" disabled={!manual.trim()}>Anslut</button>
         </form>
-        <p class="muted small">Pi:ns egen Wi-Fi (Korjournal): 10.42.0.1</p>
+        <p class="muted small">Bilenhetens eget Wi-Fi (Korjournal): 10.42.0.1</p>
       </details>
     </div>
   );
@@ -120,7 +120,7 @@ export function Login() {
       loggedIn.value = true;
     } catch (e) {
       if (certProblem.value) { setStep('search'); setErr(''); return; }
-      setErr(e instanceof ApiError ? 'Fel lösenord – försök igen.' : 'Ingen kontakt med bilen. Kontrollera att surfzonen är på och att bilen är igång.');
+      setErr(e instanceof ApiError ? 'Fel lösenord – försök igen.' : 'Ingen kontakt med bilenheten. Kontrollera att surfzonen är på och att bilen är igång.');
     } finally {
       setBusy(false);
     }

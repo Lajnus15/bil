@@ -14,7 +14,7 @@ const FIELD_LABEL: Record<string, string> = {
   end_address: 'Slutadress', odometer_start: 'Mätarställning start', odometer_end: 'Mätarställning slut',
   distance_km_override: 'Korrigerad sträcka',
 };
-const VALUE_LABEL: Record<string, string> = { unclassified: 'Ej klassificerad', business: 'Tjänsteresa', private: 'Privatresa' };
+const VALUE_LABEL: Record<string, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
 
 type Form = Record<keyof TripEditable, string>;
 
@@ -82,7 +82,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     return (
       <div class="page">
         <div class="detail-top floating"><a class="icon-btn glass" href="#/trips"><IconChevronLeft /></a></div>
-        <Empty icon={<IconRoute size={28} />}>Resan finns inte lokalt. {online.value === false && 'Anslut till bilen för att hämta den.'}</Empty>
+        <Empty icon={<IconRoute size={28} />}>Resan finns inte lokalt. {online.value === false && 'Anslut till bilenheten för att hämta den.'}</Empty>
       </div>
     );
   }
@@ -111,7 +111,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     if (!Object.keys(ch).length) return;
     await saveTrip(cached!, ch, reason || undefined);
     setReason('');
-    showToast(online.value ? 'Sparat' : 'Sparat – synkas när bilen är ansluten', { tone: 'ok' });
+    showToast(online.value ? 'Sparat' : 'Sparat – synkas vid kontakt med bilenheten', { tone: 'ok' });
   }
 
   function saveAsPlace() {
@@ -162,10 +162,10 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
         <Card title="Typ av resa">
           <div class="class-picker">
             <button class={`class-opt business ${c === 'business' ? 'on' : ''}`} onClick={() => classify('business')}>
-              <IconBriefcase size={22} /><span>Tjänsteresa</span>{c === 'business' && <IconCheck size={18} class="opt-check" />}
+              <IconBriefcase size={22} /><span>Tjänst</span>{c === 'business' && <IconCheck size={18} class="opt-check" />}
             </button>
             <button class={`class-opt private ${c === 'private' ? 'on' : ''}`} onClick={() => classify('private')}>
-              <IconUser size={22} /><span>Privatresa</span>{c === 'private' && <IconCheck size={18} class="opt-check" />}
+              <IconUser size={22} /><span>Privat</span>{c === 'private' && <IconCheck size={18} class="opt-check" />}
             </button>
           </div>
           {c === 'business' && (

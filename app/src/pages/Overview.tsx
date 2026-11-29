@@ -3,13 +3,13 @@ import { viaLabel } from '../components/BtInternet';
 import { Card, CountUp, PageHeader, Skeleton, SyncedLine } from '../components/ui';
 import { checkUpdates, UpdateBanner, updatesAvailable } from '../components/Updates';
 import { ListRow } from '../components/ui';
-import { IconDownload, IconSync, IconGlobe } from '../components/icons';
+import { IconBluetooth, IconDownload, IconGlobe } from '../components/icons';
 import { isNative, lastTransport, Pi, type BleStatus } from '../lib/native';
 import { useState } from 'preact/hooks';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
-import { gpsState, km, MONTHS, periodBounds } from '../lib/format';
+import { ago, backupTime, dateTime, gpsState, km, MONTHS, periodBounds } from '../lib/format';
 import { lastSync, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 
@@ -32,7 +32,7 @@ function DeviceRows() {
         : lastTransport.value === 'ble' || lastTransport.value === 'btnet' ? 'Ansluten' : ble.associated ? 'Aktiv, synkar automatiskt' : 'Aktiv';
   return (
     <div class="list device-rows">
-      <ListRow icon={<IconSync size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
+      <ListRow icon={<IconBluetooth size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
         href="#/settings?visa=bluetooth" />
       {net && <ListRow icon={<IconGlobe size={18} />} tone={net.via === 'bluetooth' || net.via === 'wifi' ? 'ok' : undefined}
         label="Bilenhetens internet" value={viaLabel(net)} href="#/settings?visa=internet" />}
@@ -109,10 +109,10 @@ export function Overview() {
                 <span class={`stat-chip ${lg.running ? 'ok' : 'warn'}`}><IconCar size={16} />{lg.running ? 'Loggar' : 'Stoppad'}</span>
                 <span class={`stat-chip ${gpsState(lg).tone}`}><IconSatellite size={16} />{gpsState(lg).text}</span>
                 {gpsState(lg).problem && <p class="gps-problem">GPS:en registrerar inga resor just nu. Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
-                <span class="stat-chip"><IconShield size={16} />Backup {status.value?.last_backup?.slice(11, 19).replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2') ?? '–'}</span>
+                <span class="stat-chip"><IconShield size={16} />Säkerhetskopia {dateTime(backupTime(status.value?.last_backup ?? null)) || '–'}</span>
               </div>
             ) : (
-              <p class="muted small">Ingen kontakt med bilen just nu. Senast synkad {lastSync.value ? new Date(lastSync.value).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }) : 'aldrig'}.</p>
+              <p class="muted small">Ingen kontakt med bilenheten just nu. Senast synkad {ago(lastSync.value)}.</p>
             )}
             <DeviceRows />
           </Card>

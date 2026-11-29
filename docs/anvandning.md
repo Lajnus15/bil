@@ -149,7 +149,7 @@ papperskorgen vid telefonen för att sluta använda internetdelningen.
   startar om. Låt bilen vara igång någon minut. Misslyckas det återställs den gamla versionen automatiskt.
 
 En banderoll på översikten visar när en ny version finns. Saknar bilenheten internet, till exempel när telefonen
-är ansluten till Pi:ns egen Wi-Fi, visas **Skicka uppdateringen från telefonen**.
+är ansluten till bilenhetens eget Wi-Fi, visas **Skicka uppdateringen från telefonen**.
 
 ## Säkerhetskopia
 

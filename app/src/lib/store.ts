@@ -310,7 +310,7 @@ export function showToast(text: string, opts: Omit<ToastMsg, 'id' | 'text'> = {}
 export async function quickClassify(t: Trip, c: 'business' | 'private') {
   const op = await saveTrip(t, { classification: c });
   const label = c === 'private' ? 'Privatresa' : 'Tjänsteresa';
-  showToast(online.value ? `Sparad som ${label.toLowerCase()}` : `${label} – synkas när bilen är ansluten`, {
+  showToast(online.value ? `Sparad som ${label.toLowerCase()}` : `${label} – synkas vid kontakt med bilenheten`, {
     tone: 'ok',
     action: { label: 'Ångra', run: () => void undoOp(op, t) },
   });

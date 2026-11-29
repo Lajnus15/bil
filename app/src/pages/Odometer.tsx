@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Card, Empty, Field, PageHeader, PeriodStepper } from '../components/ui';
 import { IconGauge, IconTrash } from '../components/icons';
-import { km, num0, periodBounds } from '../lib/format';
+import { km, num0, periodBounds, shortDate } from '../lib/format';
 import { readingFor, readingsWithPending } from '../lib/odometer';
 import { deleteOdometer, saveOdometer, showToast, trips } from '../lib/store';
 import type { OdometerReading } from '../lib/types';
@@ -26,7 +26,7 @@ export function Odometer() {
 
   function remove(r: OdometerReading | undefined) {
     if (!r) return;
-    const when = r.kind === 'year_start' ? `årets början ${r.year}` : r.kind === 'year_end' ? `årets slut ${r.year}` : r.reading_date ?? '';
+    const when = r.kind === 'year_start' ? `årets början ${r.year}` : r.kind === 'year_end' ? `årets slut ${r.year}` : shortDate(r.reading_date);
     if (!confirm(`Ta bort avläsningen ${num0(r.value_km)} km (${when})? Borttagningen sparas i ändringsloggen.`)) return;
     setEditing(null);
     void deleteOdometer(r);
@@ -75,7 +75,7 @@ export function Odometer() {
 
   return (
     <div class="page">
-      <PageHeader title="Mätarställning" subtitle="Registreras manuellt – GPS-sträckan är bara en jämförelse." />
+      <PageHeader title="Mätare" subtitle="Mätarställningen anges för hand – GPS-sträckan är bara en jämförelse." />
       <div class="toolbar"><PeriodStepper year={year} month={null} allowYear={false} onChange={(y) => setYear(y)} /></div>
 
       <section class="card odo-card">
@@ -103,7 +103,7 @@ export function Odometer() {
         </div>
         {readings.filter((r) => r.kind === 'other').length === 0 ? <Empty icon={<IconGauge size={26} />}>Inga övriga avläsningar.</Empty> : (
           <div class="list">{readings.filter((r) => r.kind === 'other').map((r, i) => (
-            <div class="list-row" key={`${r.id}-${i}`}><span class="lr-label"><span>{num0(r.value_km)} km</span><span class="lr-summary">{r.reading_date}{r.note ? ` · ${r.note}` : ''}</span></span>{trash(r, `Ta bort avläsningen ${r.reading_date ?? ''}`)}</div>
+            <div class="list-row" key={`${r.id}-${i}`}><span class="lr-label"><span>{num0(r.value_km)} km</span><span class="lr-summary">{shortDate(r.reading_date)}{r.note ? ` · ${r.note}` : ''}</span></span>{trash(r, `Ta bort avläsningen ${r.reading_date ?? ''}`)}</div>
           ))}</div>
         )}
       </Card>

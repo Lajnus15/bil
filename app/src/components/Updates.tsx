@@ -134,7 +134,7 @@ export function UpdatesCard() {
         )}
         <ListRow icon={<IconCar size={18} />} tone={pi?.update_available ? 'warn' : 'ok'}
           label={<><strong>Bilenheten</strong><span class="lr-sub">{
-            !pi ? (online.value ? 'Kontrollerar…' : 'Kräver anslutning till bilen')
+            !pi ? (online.value ? 'Kontrollerar…' : 'Kräver kontakt med bilenheten')
               : piBusy || pi.pending ? STATE_LABEL[piState ?? 'requested'] ?? piState
                 : `Version ${pi.installed}${pi.update_available ? ` → ${pi.latest}` : pi.latest ? ' – senaste' : ''}`}</span></>} />
       </div>

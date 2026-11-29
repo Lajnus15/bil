@@ -4,7 +4,8 @@ import { api, getToken } from '../lib/api';
 import { isNative, Pi, type BleStatus } from '../lib/native';
 import { showToast } from '../lib/store';
 import { Card, ListRow } from './ui';
-import { IconBell, IconCheck, IconClock, IconSync, IconWifi } from './icons';
+import { ago } from '../lib/format';
+import { IconBell, IconBluetooth, IconCheck, IconClock, IconSync } from './icons';
 
 type StepState = 'todo' | 'busy' | 'ok' | 'fail';
 interface Step { label: string; state: StepState; note?: string }
@@ -97,15 +98,6 @@ export function BluetoothSetup({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ago(ms: number) {
-  if (!ms) return 'aldrig';
-  const min = Math.round((Date.now() - ms) / 60000);
-  if (min < 2) return 'nyss';
-  if (min < 60) return `för ${min} min sedan`;
-  const h = Math.round(min / 60);
-  return h < 48 ? `för ${h} h sedan` : new Date(ms).toLocaleDateString('sv-SE');
-}
-
 /** Inställningar → Bluetooth. */
 export function BluetoothCard() {
   const [st, setSt] = useState<BleStatus | null>(null);
@@ -173,21 +165,21 @@ export function BluetoothCard() {
     <Card title="Bluetooth">
       {!ready ? (
         <>
-          <p class="hint">Synka med bilen via Bluetooth i stället för surfzonen. Kräver en gång att telefonen är ansluten via surfzonen.</p>
+          <p class="hint">Synka med bilenheten via Bluetooth i stället för surfzonen. Kräver en gång att telefonen är ansluten via surfzonen.</p>
           {steps && <StepList steps={steps} />}
           <button class="btn-primary" disabled={busy} onClick={setup}>Aktivera Bluetooth-synk</button>
         </>
       ) : (
         <>
           <div class="list">
-            <ListRow icon={<IconWifi size={18} />} tone={st.enabled ? 'ok' : 'warn'} label="Bluetooth i telefonen" value={st.enabled ? 'På' : 'Av'} />
+            <ListRow icon={<IconBluetooth size={18} />} tone={st.enabled ? 'ok' : 'warn'} label="Bluetooth i telefonen" value={st.enabled ? 'På' : 'Av'} />
             <ListRow icon={<IconSync size={18} />} tone={st.associated ? 'ok' : 'warn'} label="Automatisk synk i bakgrunden"
               value={!st.backgroundSupported ? 'Kräver Android 12' : !st.associated ? 'Inte kopplad' : st.backgroundEnabled ? 'På' : 'Av'}
               onClick={st.associated ? toggleBg : undefined} />
             <ListRow icon={<IconBell size={18} />} tone={st.notifyNewTrips ? 'ok' : undefined} label="Notis om nya resor"
               value={st.notifyNewTrips ? 'På' : 'Av'} onClick={toggleNotify} />
             <ListRow icon={<IconClock size={18} />} label="Senaste bakgrundssynk"
-              value={`${ago(st.lastBackgroundSync)}${st.lastBackgroundResult?.startsWith('fel') ? ' (misslyckades)' : ''}`} />
+              value={`${ago(st.lastBackgroundSync || null)}${st.lastBackgroundResult?.startsWith('fel') ? ' (misslyckades)' : ''}`} />
           </div>
           {steps && <StepList steps={steps} />}
           <div class="buttons">

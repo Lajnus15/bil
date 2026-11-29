@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
-import { CLASS_LABEL, MONTHS } from '../lib/format';
+import { ago, CLASS_LABEL, dateTime, MONTHS } from '../lib/format';
 import { lastSync, online, pendingCount, problemOps, sync, syncing } from '../lib/store';
 import { lastTransport } from '../lib/native';
-import { IconAlert, IconChevronLeft, IconChevronRight, IconSync, IconWifi, IconWifiOff } from './icons';
+import { IconAlert, IconBluetooth, IconChevronLeft, IconChevronRight, IconSync, IconWifi, IconWifiOff } from './icons';
 
 const SHORT: Record<Classification, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
 
@@ -19,30 +19,18 @@ export function StatusPill() {
   if (bad) return <a class="pill pill-warn" href="#/settings"><IconAlert size={15} />{bad} att åtgärda</a>;
   if (syncing.value && o !== false) return <button class="pill" onClick={() => void sync(true)}><IconSync size={15} class="spin" />Synkar</button>;
   if (o === false) return (
-    <button class="pill pill-off" onClick={() => void sync(true)} title={lastSync.value ? `Senast synkad ${new Date(lastSync.value).toLocaleString('sv-SE')}` : ''}>
+    <button class="pill pill-off" onClick={() => void sync(true)} title={lastSync.value ? `Senast synkad ${dateTime(lastSync.value)}` : ''}>
       <IconWifiOff size={15} />{p ? `${p} väntar` : 'Offline'}
     </button>
   );
-  return <button class="pill pill-ok" onClick={() => void sync(true)}><IconWifi size={15} />{p ? `${p} väntar` : lastTransport.value === 'ble' || lastTransport.value === 'btnet' ? 'Bluetooth' : 'Ansluten'}</button>;
+  const bt = lastTransport.value === 'ble' || lastTransport.value === 'btnet';
+  return <button class="pill pill-ok" onClick={() => void sync(true)}>{bt ? <IconBluetooth size={15} /> : <IconWifi size={15} />}{p ? `${p} väntar` : bt ? 'Bluetooth' : 'Ansluten'}</button>;
 }
 
-/** "för 3 dagar sedan", "idag 08:12" – hur färsk den lokala kopian är. */
-export function syncedAgo(iso: string | null): string {
-  if (!iso) return 'aldrig';
-  const d = new Date(iso);
-  const now = new Date();
-  const t = d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
-  const days = Math.round((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
-  if (days <= 0) {
-    const min = Math.round((now.getTime() - d.getTime()) / 60000);
-    return min < 2 ? 'nyss' : min < 60 ? `för ${min} min sedan` : `idag ${t}`;
-  }
-  if (days === 1) return `igår ${t}`;
-  if (days < 7) return `för ${days} dagar sedan`;
-  return d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
-}
+/** Hur färsk den lokala kopian är ("nyss", "idag 08:12"). Samma form som överallt i appen. */
+export const syncedAgo = (iso: string | null) => ago(iso);
 
-export function SyncedLine({ prefix = 'Data från bilen synkad' }: { prefix?: string }) {
+export function SyncedLine({ prefix = 'Data från bilenheten synkad' }: { prefix?: string }) {
   return <p class="synced-line"><IconSync size={14} />{prefix} {syncedAgo(lastSync.value)}</p>;
 }
 
