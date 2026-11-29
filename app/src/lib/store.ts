@@ -129,7 +129,8 @@ export function saveTrip(t: Trip, changes: Partial<TripEditable>, reason?: strin
 }
 export const saveOdometer = (p: Record<string, any>) => enqueue('odometer', p);
 export const saveVehicle = (changes: Record<string, any>) => enqueue('vehicle', { changes });
-export const savePlace = (data: Record<string, any>, id?: number) => enqueue('place', { data, id });
+export const savePlace = (data: Record<string, any>, id?: number, applyToPast = false) =>
+  enqueue('place', { data, id, apply_to_past: applyToPast });
 export const saveGeocode = (tripId: number, which: 'start' | 'end', address: string) =>
   enqueue('geocode', { which, address, source: 'nominatim' }, { trip_id: tripId });
 
@@ -163,8 +164,8 @@ async function send(op: Op): Promise<any> {
       return api('vehicle', { method: 'PUT', json: { changes: op.payload.changes, op_id: op.op_id, client_id: cid } });
     case 'place':
       return op.payload.id
-        ? api(`places/${op.payload.id}`, { method: 'PUT', json: { data: op.payload.data, op_id: op.op_id, client_id: cid } })
-        : api('places', { method: 'POST', json: { data: op.payload.data, op_id: op.op_id, client_id: cid } });
+        ? api(`places/${op.payload.id}`, { method: 'PUT', json: { data: op.payload.data, op_id: op.op_id, client_id: cid, apply_to_past: !!op.payload.apply_to_past } })
+        : api('places', { method: 'POST', json: { data: op.payload.data, op_id: op.op_id, client_id: cid, apply_to_past: !!op.payload.apply_to_past } });
     case 'geocode':
       return api(`trips/${op.trip_id}/geocode`, { method: 'PUT', json: op.payload });
   }

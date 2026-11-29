@@ -55,11 +55,25 @@ ange mätarställning för resan, rätta adresser, korrigera körsträckan och b
 
 ## Sparade platser
 
-Under **Mer → Sparade platser** lägger du in hem, kontor och kunder, med radie och gärna standardkund och
-standardsyfte. Resor som börjar eller slutar där får adressen automatiskt, även utan internet. När du väljer
-*Tjänst* fylls kund, syfte och adress i åt dig.
+<img src="images/platser.png" width="260" align="right" alt="Platser">
 
-Snabbast är att öppna en resa och trycka **Spara slutpunkten som plats**.
+Hem, kontor och kunder sparas som platser. Resor som börjar eller slutar inom en plats radie får platsens adress
+automatiskt, även utan internet. Väljer du *Tjänst* för en resa dit fylls kund, syfte och kontaktperson i åt dig.
+
+Öppna **Mer → Sparade platser**:
+
+- **Sök** på namn, adress eller kund och **filtrera** på Kunder, Kontor, Hem eller Övrigt.
+- Varje plats visar **hur många resor** som gått dit och när du senast var där.
+- **Föreslagna platser** är ställen du kör till ofta men inte har sparat. Tryck **Spara** så fylls läget i.
+- **Ny plats** öppnar en karta. Placera nålen genom att **söka en adress**, använda **Min position**, välja
+  **Från en resa** eller trycka på kartan. Dra nålen för att finjustera och ställ in **radien** (50–500 m).
+- När du sparar kan **tidigare resor** inom radien få platsens adress. Resorna och rådata ändras inte, bara
+  adressen som visas.
+- Tryck på en plats för att ändra den, se resorna dit eller ta bort den.
+
+Du kan också öppna en resa och trycka **Spara slutpunkten som plats**.
+
+<br clear="right">
 
 ## Mätarställning
 

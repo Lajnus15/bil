@@ -226,3 +226,55 @@ def test_backup_rotation(tmp_path):
     left = sorted(p.name for p in list_backups(d))
     assert len(left) == 5 + 5  # 5 senaste (alla i december) + 6 månader varav december redan inkluderad
     assert "korjournal-20260701-120000.db" in left
+
+
+def test_place_applies_to_past_trips(client):
+    trips = sorted(client.get("/api/trips").json(), key=lambda t: t["start_ts"])
+    t1, t2 = trips
+    end = t1["end"]          # t1 slutar där t2 börjar
+    cur = client.get("/api/sync").json()["cursor"]
+
+    # Utan "tidigare resor": inga adresser ändras
+    r = client.post("/api/places", json={"data": {"name": "Kund X", "address": "Gatan 1", "lat": end["lat"],
+                                                  "lon": end["lon"], "radius_m": 150}})
+    assert r.json()["applied"] == 0
+    pid = r.json()["place"]["id"]
+    assert client.get(f"/api/trips/{t1['id']}").json()["end_address_auto"] is None
+
+    # Egen adress på t2:s start ska ligga kvar
+    client.patch(f"/api/trips/{t2['id']}", json={"changes": {"start_address": "Min egen adress"}})
+
+    r = client.put(f"/api/places/{pid}", json={"data": {"name": "Kund X"}, "apply_to_past": True})
+    assert r.json()["applied"] == 2
+    a = client.get(f"/api/trips/{t1['id']}").json()
+    b = client.get(f"/api/trips/{t2['id']}").json()
+    assert a["end_address"] == "Kund X, Gatan 1" and a["start_address_auto"] is None
+    assert b["start_address_auto"] == "Kund X, Gatan 1" and b["start_address"] == "Min egen adress"
+
+    # Deltasynken ser ändringen
+    import time as _t
+    from korjournal.journal import Journal
+    delta = client.get("/api/sync", params={"since": cur}).json()
+    assert {t1["id"], t2["id"]} <= {t["id"] for t in delta["trips"]}
+
+    # Byt namn → adresserna följer med
+    client.put(f"/api/places/{pid}", json={"data": {"name": "Kund Y"}})
+    assert client.get(f"/api/trips/{t1['id']}").json()["end_address"] == "Kund Y, Gatan 1"
+
+    # Flytta långt bort → platsadresserna tas bort (appen slår upp nya)
+    r = client.put(f"/api/places/{pid}", json={"data": {"lat": end["lat"] + 1, "lon": end["lon"]}})
+    assert r.json()["applied"] == 2
+    a = client.get(f"/api/trips/{t1['id']}").json()
+    assert not a["end_address_auto"] and not a["end_address"].startswith("Kund")
+
+    # Tillbaka och sedan borttagen
+    client.put(f"/api/places/{pid}", json={"data": {"lat": end["lat"], "lon": end["lon"]}, "apply_to_past": True})
+    assert client.get(f"/api/trips/{t1['id']}").json()["end_address"].startswith("Kund Y")
+    client.delete(f"/api/places/{pid}")
+    assert not client.get(f"/api/trips/{t1['id']}").json()["end_address_auto"]
+    # Nominatim får skriva över en borttagen platsadress
+    client.put(f"/api/trips/{t1['id']}/geocode", json={"which": "end", "address": "Storgatan 9"})
+    assert client.get(f"/api/trips/{t1['id']}").json()["end_address"] == "Storgatan 9"
+    hist = [h for h in client.get("/api/sync", params={"audit_after": 0}).json()["audit"]
+            if h["entity"] == "place" and h["field"] == "applied"]
+    assert hist

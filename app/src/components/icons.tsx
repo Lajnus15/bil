@@ -39,3 +39,5 @@ export const IconShare = mk(<><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" 
 /** GPS-mottagare: sikte med mittpunkt (som "min position" i kartappar). */
 export const IconGpsReceiver = mk(<><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" /></>);
 export const IconBell = mk(<><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>);
+export const IconSearch = mk(<><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>);
+export const IconTarget = mk(<><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>);

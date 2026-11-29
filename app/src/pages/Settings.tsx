@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Card, Empty, Field, ListRow, PageHeader } from '../components/ui';
-import { IconAlert, IconGpsReceiver, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconPlus, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
+import { Card, Field, ListRow, PageHeader } from '../components/ui';
+import { IconAlert, IconGpsReceiver, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
 import { api, apiBlob, setToken } from '../lib/api';
 import { appVersionLabel } from '../lib/version';
 import { clearPairing, getPairing, isNative, Pi, shortFingerprint } from '../lib/native';
 import { download, share } from '../lib/share';
+import { currentPlaces } from '../lib/places';
 import { BluetoothCard } from '../components/Bluetooth';
 import { UpdatesCard } from '../components/Updates';
 import { shareToken } from '../lib/native';
 import { dateTime, gpsState } from '../lib/format';
-import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, places, problemOps, savePlace, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
-import type { Place, Vehicle } from '../lib/types';
+import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, problemOps, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
+import type { Vehicle } from '../lib/types';
 
-const KIND: Record<string, string> = { home: 'Hem', office: 'Kontor', customer: 'Kund', other: 'Övrigt' };
 const OP_LABEL: Record<string, string> = { trip_patch: 'Ändring av resa', odometer: 'Mätarställning', vehicle: 'Fordon', place: 'Plats', geocode: 'Adress' };
 
 /** Fordonet från den lokala kopian, med ändringar som väntar på synk. */
@@ -20,18 +20,6 @@ function currentVehicle(): Vehicle | null {
   let v = vehicle.value;
   for (const op of outbox.value) if (op.kind === 'vehicle' && op.state !== 'failed') v = { ...(v ?? {} as Vehicle), ...op.payload.changes };
   return v;
-}
-
-/** Sparade platser från den lokala kopian, med ändringar som väntar på synk. */
-function currentPlaces(): (Place & { pending?: boolean })[] {
-  let list: (Place & { pending?: boolean })[] = [...places.value];
-  let tmp = -1;
-  for (const op of outbox.value) {
-    if (op.kind !== 'place' || op.state === 'failed') continue;
-    if (op.payload.id) list = list.map((p) => (p.id === op.payload.id ? { ...p, ...op.payload.data, pending: true } : p));
-    else list.push({ id: tmp--, active: 1, radius_m: 150, kind: 'other', address: null, default_customer: null, default_purpose: null, default_contact: null, ...op.payload.data, pending: true });
-  }
-  return list.filter((p) => p.active !== 0 && (p.active as unknown) !== false).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
 }
 
 function VehicleCard() {
@@ -66,70 +54,14 @@ function VehicleCard() {
   );
 }
 
-const emptyPlace = { name: '', kind: 'customer', address: '', lat: '', lon: '', radius_m: '150', default_customer: '', default_purpose: '', default_contact: '' };
-
-function PlacesCard() {
-  const list = currentPlaces();
-  const [edit, setEdit] = useState<null | { id?: number; f: typeof emptyPlace }>(null);
-
-  function here() {
-    if (!navigator.geolocation) return showToast('Telefonens position är inte tillgänglig', { tone: 'warn' });
-    navigator.geolocation.getCurrentPosition(
-      (p) => setEdit((e) => e && { ...e, f: { ...e.f, lat: p.coords.latitude.toFixed(6), lon: p.coords.longitude.toFixed(6) } }),
-      () => showToast('Kunde inte hämta position', { tone: 'warn' }), { enableHighAccuracy: true, timeout: 15000 });
-  }
-  async function save() {
-    if (!edit) return;
-    const f = edit.f;
-    const lat = Number(f.lat.replace(',', '.')), lon = Number(f.lon.replace(',', '.'));
-    if (!f.name || !isFinite(lat) || !isFinite(lon) || !f.lat || !f.lon) return showToast('Namn och position krävs', { tone: 'warn' });
-    await savePlace({ ...f, lat, lon, radius_m: Number(f.radius_m) || 150 }, edit.id);
-    setEdit(null);
-    showToast('Platsen sparad', { tone: 'ok' });
-  }
-  async function remove(p: Place) {
-    if (!confirm(`Ta bort ${p.name}?`)) return;
-    await savePlace({ active: false }, p.id);
-    setEdit(null);
-  }
-  const set = (k: keyof typeof emptyPlace) => (e: Event) => setEdit((x) => x && { ...x, f: { ...x.f, [k]: (e.target as HTMLInputElement).value } });
-
+function PlacesRow() {
+  const n = currentPlaces().length;
   return (
-    <Card title="Sparade platser" actions={!edit && <button class="btn-ghost small" onClick={() => setEdit({ f: { ...emptyPlace } })}><IconPlus size={16} />Ny</button>}>
-      <p class="hint">Resor till och från en sparad plats får adress automatiskt – även offline. Kundplatser fyller i kund och syfte.</p>
-      {edit ? (
-        <div class="form reveal">
-          <Field label="Namn"><input value={edit.f.name} onInput={set('name')} /></Field>
-          <Field label="Typ">
-            <select value={edit.f.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          </Field>
-          <Field label="Adress"><input value={edit.f.address} onInput={set('address')} /></Field>
-          <div class="row2">
-            <Field label="Latitud"><input inputMode="decimal" value={edit.f.lat} onInput={set('lat')} /></Field>
-            <Field label="Longitud"><input inputMode="decimal" value={edit.f.lon} onInput={set('lon')} /></Field>
-          </div>
-          <button class="btn-ghost" onClick={here}><IconPin size={18} />Använd telefonens position</button>
-          <Field label="Radie (meter)"><input inputMode="numeric" value={edit.f.radius_m} onInput={set('radius_m')} /></Field>
-          <Field label="Standardkund"><input value={edit.f.default_customer} onInput={set('default_customer')} /></Field>
-          <Field label="Standardsyfte"><input value={edit.f.default_purpose} onInput={set('default_purpose')} /></Field>
-          <Field label="Kontaktperson"><input value={edit.f.default_contact} onInput={set('default_contact')} /></Field>
-          <div class="buttons">
-            <button class="btn-primary" onClick={save}>Spara plats</button>
-            <button class="btn-ghost" onClick={() => setEdit(null)}>Avbryt</button>
-            {edit.id && <button class="btn-ghost danger" onClick={() => remove(list.find((p) => p.id === edit.id)!)}>Ta bort</button>}
-          </div>
-        </div>
-      ) : list.length === 0 ? <Empty icon={<IconPin size={26} />}>Inga sparade platser ännu.</Empty> : (
-        <div class="list">
-          {list.map((p) => (
-            <ListRow key={p.id} icon={<IconPin size={18} />} tone={`kind-${p.kind}`}
-              label={<><strong>{p.name}</strong><span class="lr-sub">{p.pending ? 'Väntar på synk · ' : ''}{KIND[p.kind] ?? p.kind} · {p.address || `${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`}</span></>}
-              onClick={p.id < 0 ? undefined : () => setEdit({ id: p.id, f: {
-                name: p.name, kind: p.kind, address: p.address ?? '', lat: String(p.lat), lon: String(p.lon), radius_m: String(p.radius_m),
-                default_customer: p.default_customer ?? '', default_purpose: p.default_purpose ?? '', default_contact: p.default_contact ?? '' } })} />
-          ))}
-        </div>
-      )}
+    <Card title="Sparade platser">
+      <p class="hint">Resor till och från hem, kontor och kunder får adress, kund och syfte automatiskt.</p>
+      <div class="list">
+        <ListRow icon={<IconPin size={18} />} tone="ok" label="Hantera platser" value={n ? `${n} st` : 'Inga ännu'} href="#/places" />
+      </div>
     </Card>
   );
 }
@@ -270,7 +202,7 @@ export function Settings() {
       <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
       <SyncCard />
       <VehicleCard />
-      <PlacesCard />
+      <PlacesRow />
       <DeviceCard />
       <PairingCard />
       <AboutCard />

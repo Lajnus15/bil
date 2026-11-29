@@ -522,3 +522,51 @@ body:has(.login) { padding-bottom: 0; }
 .gps-problem { flex-basis: 100%; margin: 6px 0 2px; padding: 10px 12px; border-radius: 12px; font-size: 0.85rem;
   background: color-mix(in srgb, var(--danger) 9%, transparent); color: var(--danger); }
 .gps-problem code { font-size: 0.85em; }
+
+/* ---------- Platser ---------- */
+.search { width: 100%; }
+.place-list { display: flex; flex-direction: column; gap: 10px; }
+.place-card { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); color: var(--text); transition: transform 0.12s; }
+.place-card:active { transform: scale(0.985); }
+.place-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; flex: none; }
+.kind-customer { --kind: var(--c-business); --kind-soft: var(--business-soft); }
+.kind-office { --kind: var(--c-private); --kind-soft: var(--private-soft); }
+.kind-home { --kind: var(--c-unclassified); --kind-soft: var(--unclassified-soft); }
+.kind-other { --kind: var(--muted); --kind-soft: var(--bg-2); }
+.place-icon { background: var(--kind-soft); color: var(--kind); }
+.pl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pl-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pl-top strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kind-badge { flex: none; font-size: 0.7rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--kind-soft); color: var(--kind); }
+.pl-addr, .pl-meta { font-size: 0.84rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-meta strong { color: var(--text-2); }
+.pending-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); }
+.suggest { margin-bottom: 14px; }
+.suggest .btn-ghost { flex: none; }
+.fab { position: fixed; z-index: 800; right: 18px; bottom: calc(var(--tabbar-h) + 22px + env(safe-area-inset-bottom)); display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px; border-radius: 18px; background: var(--primary); color: var(--on-primary); font-weight: 650; box-shadow: var(--shadow-lg); }
+.fab:active { transform: scale(0.96); }
+.page:has(.fab) { padding-bottom: 80px; }
+
+.place-map { height: 320px; border-radius: 0 0 28px 28px; }
+.map-hint { position: absolute; z-index: 450; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: var(--shadow); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
+.detail-head.stacked { flex-direction: column; align-items: stretch; gap: 4px; padding-bottom: 6px; }
+.title-input { font-size: 1.45rem; font-weight: 720; border: 0; background: none; padding: 4px 0; min-height: 0; letter-spacing: -0.02em; }
+.title-input:focus { box-shadow: none; background: none; border-color: transparent; }
+.place-pos { padding-top: 6px; }
+.pos-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.chip-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--accent-soft); color: var(--primary); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.chip-btn.on { background: var(--primary); color: var(--on-primary); }
+.hits { margin: 6px 0 0; max-height: 300px; overflow-y: auto; }
+.hits .lr-sub { white-space: normal; }
+.pos-note { margin: 6px 0 0; }
+.check-card { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; margin-bottom: 14px; }
+.check-card input { width: 22px; height: 22px; min-height: 0; flex: none; margin-top: 2px; accent-color: var(--primary); }
+input[type=range] { padding: 0; min-height: 32px; background: none; border: 0; accent-color: var(--primary); }
+input[type=range]:focus { box-shadow: none; }
+.place-edit .detail-sheet { padding-bottom: 90px; }
+
+/* Nål och radie på kartan */
+.pin-marker { position: relative; width: 36px; height: 40px; }
+.pin-marker::before { content: ''; position: absolute; left: 3px; top: 0; width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--kind); box-shadow: 0 3px 8px rgba(0,0,0,0.3); border: 2px solid #fff; }
+.pin-marker span { position: absolute; left: 13px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.radius-circle { stroke: var(--kind); fill: var(--kind); fill-opacity: 0.12; stroke-width: 2; }

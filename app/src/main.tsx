@@ -13,6 +13,8 @@ import { TripDetail } from './pages/TripDetail';
 import { Odometer } from './pages/Odometer';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
+import { Places } from './pages/Places';
+import { PlaceEdit } from './pages/PlaceEdit';
 import { Toast } from './components/Toast';
 import { IconDoc, IconGauge, IconGear, IconHome, IconRoute } from './components/icons';
 
@@ -25,7 +27,7 @@ function useHash() {
     let prev = location.hash || '#/';
     const on = () => {
       const next = location.hash || '#/';
-      const depth = (h: string) => (/^\/trips\/\d+/.test(routeOf(h)) ? 2 : routeOf(h) === '/settings' ? 1.5 : 1);
+      const depth = (h: string) => { const r = routeOf(h); return /^\/(trips|places)\/(\d+|new)/.test(r) ? 3 : r === '/places' ? 2 : r === '/settings' ? 1.5 : 1; };
       const dir = depth(next) > depth(prev) ? 'forward' : depth(next) < depth(prev) ? 'back' : 'tab';
       document.documentElement.dataset.nav = dir;
       prev = next;
@@ -69,9 +71,12 @@ function App() {
   else if (path === '/odometer') page = <Odometer />;
   else if (path === '/reports') page = <Reports />;
   else if (path === '/settings') page = <Settings />;
+  else if (path === '/places') page = <Places />;
+  else if (path === '/places/new') page = <PlaceEdit id={null} params={params} key={hash} />;
+  else if (/^\/places\/\d+$/.test(path)) page = <PlaceEdit id={Number(path.split('/')[2])} params={params} key={path} />;
   else page = <Overview />;
 
-  const active = '#' + (path.startsWith('/trips') ? '/trips' : path);
+  const active = '#' + (path.startsWith('/trips') ? '/trips' : path.startsWith('/places') ? '/settings' : path);
   return (
     <>
       <main class="view" key={path}>{page}</main>

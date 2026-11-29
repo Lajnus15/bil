@@ -73,3 +73,33 @@ export async function fillMissingAddresses(limit = 30) {
     running = false;
   }
 }
+
+export interface AddressHit { label: string; short: string; lat: number; lon: number }
+
+let lastSearch = 0;
+
+/** Adressökning via Nominatim (mobildata). Max 1 anrop per sekund enligt användarvillkoren. */
+export async function searchAddress(q: string, near?: { lat: number; lon: number } | null): Promise<AddressHit[]> {
+  const query = q.trim();
+  if (query.length < 3 || !navigator.onLine) return [];
+  const wait = lastSearch + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastSearch = Date.now();
+  const params = new URLSearchParams({ format: 'jsonv2', addressdetails: '1', limit: '6', q: query, 'accept-language': 'sv', countrycodes: 'se,no,dk,fi' });
+  if (near) {
+    const d = 1.5;
+    params.set('viewbox', `${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}`);
+  }
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, { referrerPolicy: 'strict-origin-when-cross-origin' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data as any[]).map((d) => ({
+      label: d.display_name as string,
+      short: formatAddress(d.address) || (d.display_name as string).split(',').slice(0, 2).join(','),
+      lat: Number(d.lat), lon: Number(d.lon),
+    }));
+  } catch {
+    return [];
+  }
+}

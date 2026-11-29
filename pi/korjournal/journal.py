@@ -395,7 +395,62 @@ class Journal:
         sql = "SELECT * FROM places" + ("" if include_inactive else " WHERE active = 1") + " ORDER BY name"
         return [dict(r) for r in self.conn.execute(sql)]
 
-    def save_place(self, data: dict, place_id: int | None = None, *, op_id=None, client_id=None) -> dict:
+    def _refresh_place_geocodes(self, area: list[tuple[float, float, float]], apply_new: int | None) -> int:
+        """Räknar om platsadresser (trip_geocode med källan 'place') för resor i berörda områden.
+
+        ``area``: (lat, lon, radie) för platsens gamla och nya läge. Resor inom området matchas mot alla aktiva
+        platser. ``apply_new``: plats-id vars tidigare resor ska få platsens adress (annars rörs bara resor som
+        redan hade en platsadress). Användarens egna adresser ligger i trip_details och påverkas aldrig.
+        Returnerar antal ändrade adresser.
+        """
+        from .geo import haversine_m, match_place
+
+        if not area:
+            return 0
+        places = self.conn.execute("SELECT * FROM places WHERE active = 1").fetchall()
+        existing = {(r["trip_id"], r["which"]): r for r in self.conn.execute("SELECT * FROM trip_geocode")}
+        changed = 0
+        rows = self.conn.execute(
+            "SELECT id, start_lat, start_lon, end_lat, end_lon FROM trips WHERE status = 'closed'").fetchall()
+        for t in rows:
+            for which in ("start", "end"):
+                lat, lon = t[f"{which}_lat"], t[f"{which}_lon"]
+                if lat is None or not any(haversine_m(lat, lon, a, b) <= r for a, b, r in area):
+                    continue
+                cur = existing.get((t["id"], which))
+                match = match_place(lat, lon, places)
+                if match:
+                    addr = f"{match['name']}, {match['address']}" if match.get("address") else match["name"]
+                    if cur is not None and cur["source"] == "place":
+                        if cur["address"] != addr:
+                            self.conn.execute("UPDATE trip_geocode SET address = ?, created_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                                              "WHERE trip_id = ? AND which = ?", (addr, t["id"], which))
+                            changed += 1
+                    elif apply_new is not None and match["id"] == apply_new:
+                        self.conn.execute("INSERT OR REPLACE INTO trip_geocode (trip_id, which, address, source) "
+                                          "VALUES (?, ?, ?, 'place')", (t["id"], which, addr))
+                        changed += 1
+                elif cur is not None and cur["source"] == "place":
+                    # Ingen plats täcker längre punkten. Raden markeras som borttagen (i stället för DELETE) så att
+                    # deltasynken ser ändringen; appen slår då upp adressen på nytt.
+                    self.conn.execute("UPDATE trip_geocode SET address = '', source = 'removed', "
+                                      "created_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE trip_id = ? AND which = ?",
+                                      (t["id"], which))
+                    changed += 1
+        return changed
+
+    def count_place_trips(self, lat: float, lon: float, radius_m: float) -> int:
+        """Antal avslutade resor som börjar eller slutar inom radien (för "tidigare resor")."""
+        from .geo import haversine_m
+        n = 0
+        for t in self.conn.execute("SELECT start_lat, start_lon, end_lat, end_lon FROM trips WHERE status = 'closed'"):
+            if (t[0] is not None and haversine_m(t[0], t[1], lat, lon) <= radius_m) or \
+               (t[2] is not None and haversine_m(t[2], t[3], lat, lon) <= radius_m):
+                n += 1
+        return n
+
+    def save_place(self, data: dict, place_id: int | None = None, *, op_id=None, client_id=None,
+                   apply_to_past: bool = False) -> dict:
         done = self._op_done(op_id)
         if done is not None:
             return done
@@ -416,6 +471,7 @@ class Journal:
         if "lat" in clean and not -90 <= clean["lat"] <= 90 or "lon" in clean and not -180 <= clean["lon"] <= 180:
             raise ValidationError("ogiltig position")
         with transaction(self.conn):
+            area: list[tuple[float, float, float]] = []
             if place_id is None:
                 for req in ("name", "lat", "lon"):
                     if clean.get(req) in (None, ""):
@@ -435,8 +491,17 @@ class Journal:
                 if diff:
                     sets = ", ".join(f"{k} = ?" for k in diff)
                     self.conn.execute(f"UPDATE places SET {sets} WHERE id = ?", list(diff.values()) + [place_id])
+                # Platsadresser i det gamla området kan behöva räknas om (flytt, ny radie, namn, borttagning).
+                if set(diff) & {"lat", "lon", "radius_m", "name", "address", "active"}:
+                    area.append((cur_row["lat"], cur_row["lon"], cur_row["radius_m"]))
             row = dict(self.conn.execute("SELECT * FROM places WHERE id = ?", (place_id,)).fetchone())
-            result = {"status": "ok", "place": row}
+            if row["active"] and (apply_to_past or area):
+                area.append((row["lat"], row["lon"], row["radius_m"]))
+            applied = self._refresh_place_geocodes(area, place_id if apply_to_past and row["active"] else None)
+            if applied:
+                _audit(self.conn, "place", place_id, "applied", None, str(applied), None,
+                       "adresser för tidigare resor", client_id, op_id)
+            result = {"status": "ok", "place": row, "applied": applied}
             self._op_store(op_id, result)
         return result
 

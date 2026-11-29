@@ -74,6 +74,7 @@ class PlaceIn(BaseModel):
     data: dict[str, Any]
     op_id: str | None = None
     client_id: str | None = None
+    apply_to_past: bool = False
 
 
 def create_app(cfg: Config | None = None) -> FastAPI:
@@ -306,11 +307,12 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
     @app.post("/api/places", dependencies=auth)
     def post_place(body: PlaceIn, j: Journal = Depends(journal)):
-        return j.save_place(body.data, op_id=body.op_id, client_id=body.client_id)
+        return j.save_place(body.data, op_id=body.op_id, client_id=body.client_id, apply_to_past=body.apply_to_past)
 
     @app.put("/api/places/{place_id}", dependencies=auth)
     def put_place(place_id: int, body: PlaceIn, j: Journal = Depends(journal)):
-        return j.save_place(body.data, place_id, op_id=body.op_id, client_id=body.client_id)
+        return j.save_place(body.data, place_id, op_id=body.op_id, client_id=body.client_id,
+                            apply_to_past=body.apply_to_past)
 
     @app.delete("/api/places/{place_id}", dependencies=auth)
     def delete_place(place_id: int, j: Journal = Depends(journal)):

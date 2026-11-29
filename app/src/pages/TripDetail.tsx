@@ -4,7 +4,8 @@ import { RouteMap } from '../components/RouteMap';
 import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconUser } from '../components/icons';
 import { date, dateTime, duration, km, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
-import { audit, fetchTripDetail, hasPending, odometerReadings, online, outbox, places, savePlace, saveTrip, showToast, trips, withPending } from '../lib/store';
+import { newPlaceHref } from '../lib/places';
+import { audit, fetchTripDetail, hasPending, odometerReadings, online, outbox, places, saveTrip, showToast, trips, withPending } from '../lib/store';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
 const FIELD_LABEL: Record<string, string> = {
@@ -113,15 +114,14 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     showToast(online.value ? 'Sparat' : 'Sparat – synkas när bilen är ansluten', { tone: 'ok' });
   }
 
-  async function saveAsPlace() {
-    const name = prompt('Namn på platsen (t.ex. kundens namn):', form!.customer || '');
-    if (!name || trip!.end.lat == null) return;
-    await savePlace({
-      name, kind: form!.classification === 'business' ? 'customer' : 'other', address: trip!.end_address,
-      lat: trip!.end.lat, lon: trip!.end.lon, radius_m: 150,
-      default_customer: form!.customer || null, default_purpose: form!.purpose || null, default_contact: form!.contact || null,
+  function saveAsPlace() {
+    if (trip!.end.lat == null || trip!.end.lon == null) return;
+    // Öppnar platsens sida ifylld; där kan läget, radien och uppgifterna justeras innan den sparas.
+    location.hash = newPlaceHref({
+      lat: trip!.end.lat, lon: trip!.end.lon, address: trip!.end_address_auto,
+      name: form!.customer || null, customer: form!.customer || null, purpose: form!.purpose || null,
+      contact: form!.contact || null, kind: form!.classification === 'business' ? 'customer' : 'other',
     });
-    showToast('Platsen sparas – framtida resor hit fylls i automatiskt', { tone: 'ok' });
   }
 
   const dl = (k: keyof typeof sugg) => <datalist id={`dl-${k}`}>{sugg[k].map((v) => <option value={v} key={v} />)}</datalist>;
