@@ -91,15 +91,15 @@ strong { font-weight: 650; }
 .hint { color: var(--muted); font-size: 0.86rem; margin: 0 0 12px; }
 .view { max-width: 640px; margin: 0 auto; }
 .page { padding: 0 16px 24px; }
-.page > .card, .page > section { margin-bottom: 14px; }
+.page > .card, .page > section, .page > .all-done, .page > .update-banner { margin-bottom: 14px; }
 .section-title { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 22px 4px 10px; }
 .num, .hero-value, .tc-km, .tc-time, .odo-value, .kpis strong, .tiles strong, .compare strong, .lr-value { font-variant-numeric: tabular-nums; }
 
 /* ---------- Sidhuvud (One UI: stor visningsyta som krymper till ett kompakt fält vid scroll) ---------- */
 .page-header {
   --c: 0; --ct: 0;   /* sätts av useCollapse(): 0 = utfällt, 1 = kompakt */
-  position: relative; min-height: calc(clamp(168px, 26vh, 250px) + var(--sat));
-  display: flex; flex-direction: column; justify-content: flex-end; padding: calc(var(--bar-h) + var(--sat)) 4px 18px;
+  position: relative; display: flex; flex-direction: column; justify-content: flex-end;
+  padding: calc(var(--bar-h) + var(--sat) + 8px) 4px 18px;
 }
 .ph-view { transform: translateY(calc(var(--c) * -18px)) scale(calc(1 - var(--c) * 0.06)); transform-origin: left bottom; opacity: calc(1 - var(--c) * 1.5); will-change: transform, opacity; }
 .page-header h1 { font-size: 2.4rem; font-weight: 750; line-height: 1.1; }
