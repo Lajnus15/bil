@@ -59,7 +59,9 @@ function useCollapse(ref: { current: HTMLElement | null }) {
       let c = Math.min(1, Math.max(0, window.scrollY / range));
       if (reduce) c = c > 0.5 ? 1 : 0;
       el.style.setProperty('--c', c.toFixed(3));
-      el.style.setProperty('--ct', Math.max(0, (c - 0.55) / 0.45).toFixed(3));
+      const ct = Math.max(0, (c - 0.55) / 0.45);
+      el.style.setProperty('--ct', ct.toFixed(3));
+      el.toggleAttribute('data-compact', ct > 0.5);
     };
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
     update();
@@ -80,15 +82,21 @@ export function PageHeader({ title, subtitle, back }: { title: string; subtitle?
   useCollapse(ref);
   return (
     <header class="page-header" ref={ref}>
+      {/* Kompakt fält som tonas in vid scroll (titel, tillbakapil och anslutning). */}
       <div class="ph-bar">
         <div class="ph-bar-inner">
-          {back && <a class="icon-btn back-btn" href={back} aria-label="Tillbaka"><IconChevronLeft /></a>}
+          {back && <a class="icon-btn back-btn" href={back} aria-label="Tillbaka" tabIndex={-1}><IconChevronLeft /></a>}
           <span class={`ph-bar-title ${back ? 'with-back' : ''}`} aria-hidden="true">{title}</span>
           <div class="ph-actions"><StatusPill /></div>
         </div>
       </div>
+      {/* Utfällt läge: rubrik och anslutning på samma rad, direkt under statusfältet. */}
       <div class="ph-view">
-        <h1>{title}</h1>
+        <div class="ph-row">
+          {back && <a class="icon-btn back-btn" href={back} aria-label="Tillbaka"><IconChevronLeft /></a>}
+          <h1>{title}</h1>
+          <div class="ph-actions"><StatusPill /></div>
+        </div>
         {subtitle && <p class="ph-sub">{subtitle}</p>}
       </div>
     </header>

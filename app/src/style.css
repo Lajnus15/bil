@@ -99,10 +99,14 @@ strong { font-weight: 650; }
 .page-header {
   --c: 0; --ct: 0;   /* sätts av useCollapse(): 0 = utfällt, 1 = kompakt */
   position: relative; display: flex; flex-direction: column; justify-content: flex-end;
-  padding: calc(var(--bar-h) + var(--sat) + 8px) 4px 18px;
+  padding: calc(var(--sat) + 8px) 4px 18px;
 }
 .ph-view { transform: translateY(calc(var(--c) * -18px)) scale(calc(1 - var(--c) * 0.06)); transform-origin: left bottom; opacity: calc(1 - var(--c) * 1.5); will-change: transform, opacity; }
-.page-header h1 { font-size: 2.4rem; font-weight: 750; line-height: 1.1; }
+.ph-row { display: flex; align-items: center; gap: 10px; min-height: var(--bar-h); }
+.ph-row .back-btn { flex: none; margin-left: -4px; }
+.ph-row .ph-actions { flex: none; margin-left: auto; }
+/* Flytande storlek så att den längsta rubriken ryms bredvid anslutningen även på smala skärmar. */
+.page-header h1 { flex: 1; min-width: 0; font-size: clamp(1.5rem, calc(14vw - 25px), 2.4rem); font-weight: 750; line-height: 1.1; overflow-wrap: anywhere; }
 .ph-sub { margin: 8px 0 0; color: var(--muted); font-size: 0.95rem; }
 .ph-bar { position: fixed; z-index: 950; top: 0; left: 0; right: 0; padding-top: var(--sat); pointer-events: none; }
 .ph-bar::before {
@@ -112,8 +116,9 @@ strong { font-weight: 650; }
   box-shadow: 0 1px 0 var(--line);
 }
 .ph-bar-inner { position: relative; max-width: 640px; margin: 0 auto; height: var(--bar-h); display: flex; align-items: center; gap: 10px; padding: 0 12px; }
-.ph-bar-inner > * { pointer-events: auto; }
-.ph-bar-title { flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: var(--ct); transform: translateY(calc((1 - var(--ct)) * 6px)); pointer-events: none; }
+.ph-bar-inner > * { opacity: var(--ct); }
+.page-header[data-compact] .ph-bar-inner > * { pointer-events: auto; }
+.ph-bar-title { flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateY(calc((1 - var(--ct)) * 6px)); pointer-events: none; }
 .ph-bar-title.with-back { margin-left: -2px; }
 .ph-actions { display: flex; gap: 8px; align-items: center; }
 

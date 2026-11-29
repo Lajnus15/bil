@@ -198,7 +198,7 @@ export function Settings() {
   }, []);
   return (
     <div class="page">
-      <PageHeader title="Inställningar" back="#/" />
+      <PageHeader title="Inställningar" />
       <div id="kort-uppdateringar" class="anchor"><UpdatesCard /></div>
       <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
       <div id="kort-internet" class="anchor"><BtInternetCard /></div>
