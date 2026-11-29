@@ -17,7 +17,7 @@ export interface NativeResponse {
 }
 export interface BleStatus {
   supported: boolean; enabled: boolean; configured: boolean; address: string | null;
-  backgroundSupported: boolean; associated: boolean; backgroundEnabled: boolean;
+  backgroundSupported: boolean; associated: boolean; backgroundEnabled: boolean; notifyNewTrips: boolean;
   lastBackgroundSync: number; lastBackgroundResult: string | null; permissions: boolean; notifications: boolean;
 }
 
@@ -33,6 +33,7 @@ interface PiPluginApi {
   setToken(o: { token: string | null }): Promise<void>;
   clearBle(): Promise<void>;
   setBackgroundSync(o: { enabled: boolean }): Promise<void>;
+  setNotifyNewTrips(o: { enabled: boolean }): Promise<void>;
   bleStatus(): Promise<BleStatus>;
   bleTest(): Promise<{ status: number; ms: number }>;
   requestBlePermissions(): Promise<{ bluetooth: boolean; notifications: boolean }>;

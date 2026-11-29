@@ -64,7 +64,8 @@ public final class BackgroundSync {
             JSONArray trips = data.optJSONArray("trips");
             int fresh = countNewUnclassified(c, trips);
             BleStore.setBgResult(c, now, "ok: " + (trips == null ? 0 : trips.length()) + " ändrade resor");
-            if (fresh > 0) notifyNewTrips(c, fresh);
+            // Räknaren uppdateras ändå (countNewUnclassified), så att gamla resor inte aviseras senare.
+            if (fresh > 0 && BleStore.notifyNewTrips(c)) notifyNewTrips(c, fresh);
         } catch (Exception e) {
             Log.w(TAG, "Bakgrundssynk misslyckades: " + e);
             BleStore.setBgResult(c, now, "fel: " + e.getMessage());

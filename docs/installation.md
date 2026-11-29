@@ -91,7 +91,8 @@ Från och med nu känner telefonen av bilenheten när du sätter dig i bilen, ä
 nya resor och skickar en notis. Kräver Android 12 eller senare. Med äldre Android synkar appen via Bluetooth när
 du öppnar den.
 
-Du kan hoppa över steget och göra det senare under **Mer → Bluetooth**.
+Du kan hoppa över steget och göra det senare under **Mer → Bluetooth**. Där kan du också stänga av
+**Notis om nya resor** om du inte vill ha notisen. Synken fortsätter ändå.
 
 ## 6. Kontroll
 

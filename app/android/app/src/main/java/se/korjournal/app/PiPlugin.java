@@ -341,6 +341,12 @@ public class PiPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setNotifyNewTrips(PluginCall call) {
+        BleStore.setNotifyNewTrips(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", true)));
+        call.resolve();
+    }
+
+    @PluginMethod
     public void bleStatus(PluginCall call) {
         Context c = getContext();
         JSObject ret = new JSObject();
@@ -351,6 +357,7 @@ public class PiPlugin extends Plugin {
         ret.put("backgroundSupported", Build.VERSION.SDK_INT >= 31);
         ret.put("associated", isAssociated());
         ret.put("backgroundEnabled", BleStore.bgEnabled(c));
+        ret.put("notifyNewTrips", BleStore.notifyNewTrips(c));
         ret.put("lastBackgroundSync", BleStore.lastBgSync(c));
         ret.put("lastBackgroundResult", BleStore.lastBgResult(c));
         ret.put("permissions", hasBlePermissions());

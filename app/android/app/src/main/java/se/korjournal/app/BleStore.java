@@ -31,6 +31,7 @@ public final class BleStore {
     public static String cursor(Context c) { return prefs(c).getString("cursor", null); }
     public static long auditCursor(Context c) { return prefs(c).getLong("auditCursor", 0); }
     public static boolean bgEnabled(Context c) { return prefs(c).getBoolean("bgEnabled", true); }
+    public static boolean notifyNewTrips(Context c) { return prefs(c).getBoolean("notifyNewTrips", true); }
     public static long lastBgSync(Context c) { return prefs(c).getLong("lastBgSync", 0); }
     public static String lastBgResult(Context c) { return prefs(c).getString("lastBgResult", null); }
     public static long lastNotifiedTripId(Context c) { return prefs(c).getLong("lastNotifiedTripId", 0); }
@@ -47,6 +48,7 @@ public final class BleStore {
 
     public static void setAddress(Context c, String address) { prefs(c).edit().putString("address", address).apply(); }
     public static void setBgEnabled(Context c, boolean on) { prefs(c).edit().putBoolean("bgEnabled", on).apply(); }
+    public static void setNotifyNewTrips(Context c, boolean on) { prefs(c).edit().putBoolean("notifyNewTrips", on).apply(); }
     public static void setLastNotifiedTripId(Context c, long id) { prefs(c).edit().putLong("lastNotifiedTripId", id).apply(); }
 
     public static void setBgResult(Context c, long when, String result) {

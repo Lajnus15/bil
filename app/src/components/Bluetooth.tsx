@@ -4,7 +4,7 @@ import { api, getToken } from '../lib/api';
 import { isNative, Pi, type BleStatus } from '../lib/native';
 import { showToast } from '../lib/store';
 import { Card, ListRow } from './ui';
-import { IconCheck, IconClock, IconSync, IconWifi } from './icons';
+import { IconBell, IconCheck, IconClock, IconSync, IconWifi } from './icons';
 
 type StepState = 'todo' | 'busy' | 'ok' | 'fail';
 interface Step { label: string; state: StepState; note?: string }
@@ -157,6 +157,10 @@ export function BluetoothCard() {
     await Pi.setBackgroundSync({ enabled: !st!.backgroundEnabled });
     void load();
   }
+  async function toggleNotify() {
+    await Pi.setNotifyNewTrips({ enabled: !st!.notifyNewTrips });
+    void load();
+  }
   async function remove() {
     if (!confirm('Stänga av Bluetooth-synk? Du kan aktivera den igen när telefonen är ansluten via surfzonen.')) return;
     await Pi.clearBle();
@@ -180,6 +184,8 @@ export function BluetoothCard() {
             <ListRow icon={<IconSync size={18} />} tone={st.associated ? 'ok' : 'warn'} label="Automatisk synk i bakgrunden"
               value={!st.backgroundSupported ? 'Kräver Android 12' : !st.associated ? 'Inte kopplad' : st.backgroundEnabled ? 'På' : 'Av'}
               onClick={st.associated ? toggleBg : undefined} />
+            <ListRow icon={<IconBell size={18} />} tone={st.notifyNewTrips ? 'ok' : undefined} label="Notis om nya resor"
+              value={st.notifyNewTrips ? 'På' : 'Av'} onClick={toggleNotify} />
             <ListRow icon={<IconClock size={18} />} label="Senaste bakgrundssynk"
               value={`${ago(st.lastBackgroundSync)}${st.lastBackgroundResult?.startsWith('fel') ? ' (misslyckades)' : ''}`} />
           </div>
@@ -189,7 +195,7 @@ export function BluetoothCard() {
             {st.backgroundSupported && !st.associated && <button class="btn-primary" disabled={busy} onClick={setup}>Koppla för bakgrundssynk</button>}
             <button class="btn-ghost danger" onClick={remove}>Stäng av</button>
           </div>
-          {!st.notifications && <p class="small warn-text">Notiser är avstängda för Körjournal – slå på dem i telefonens inställningar för att få besked om nya resor.</p>}
+          {st.notifyNewTrips && !st.notifications && <p class="small warn-text">Notiser är avstängda för Körjournal – slå på dem i telefonens inställningar för att få besked om nya resor.</p>}
         </>
       )}
     </Card>
