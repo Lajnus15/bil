@@ -201,10 +201,11 @@ public class PiPlugin extends Plugin {
 
     /** Efter ett misslyckat Wi-Fi-försök går anrop direkt via Bluetooth en stund (snabbare). */
     private volatile long wifiDownUntil = 0;
+    /** Adressen som svarade senast (surfzonen eller Bluetooth-internetdelningens nät). */
+    private volatile String lastGoodHost = null;
 
     @PluginMethod
     public void request(PluginCall call) {
-        final String base = baseUrl(call);
         final String path = call.getString("path", "/");
         final String method = call.getString("method", "GET");
         final String caPem = call.getString("caPem");
@@ -216,30 +217,52 @@ public class PiPlugin extends Plugin {
         final JSObject headers = call.getObject("headers", new JSObject());
         final boolean bleReady = BleStore.isConfigured(getContext()) && BleClient.isEnabled(getContext())
                 && bodyBase64 == null;
-        if ((base == null || caPem == null) && !bleReady) {
+        final int port = call.getInt("port", 443);
+        final java.util.List<String> extra = new java.util.ArrayList<>();
+        JSArray hostsArr = call.getArray("hosts");
+        if (hostsArr != null) {
+            for (int i = 0; i < hostsArr.length(); i++) {
+                String h = hostsArr.optString(i, null);
+                if (h != null) extra.add(h);
+            }
+        }
+        final java.util.List<String> hosts = HostList.order(call.getString("host"), extra, lastGoodHost);
+        if ((hosts.isEmpty() || caPem == null) && !bleReady) {
             call.reject("Bilenheten är inte parkopplad", "NOT_PAIRED");
             return;
         }
 
         executor.execute(() -> {
-            boolean tryWifi = !"ble".equals(transport) && base != null && caPem != null
+            boolean tryWifi = !"ble".equals(transport) && !hosts.isEmpty() && caPem != null
                     && (!bleReady || "wifi".equals(transport) || System.currentTimeMillis() > wifiDownUntil);
             String wifiError = null;
             if (tryWifi) {
-                try {
-                    JSObject ret = https(base + path, method, caPem, headers, body, bodyBase64, binary, timeoutMs,
-                            bleReady && !"wifi".equals(transport) ? 2500 : 6000);
-                    ret.put("transport", "wifi");
-                    wifiDownUntil = 0;
-                    call.resolve(ret);
-                    return;
-                } catch (SSLHandshakeException e) {
+                // Surfzonen och Bluetooth-internetdelningens nät: prova varje känd adress kort.
+                int connectMs = bleReady && !"wifi".equals(transport) ? (hosts.size() > 1 ? 1500 : 2500) : 6000;
+                boolean certProblem = false;
+                for (String host : hosts) {
+                    try {
+                        JSObject ret = https(urlFor(host, port) + path, method, caPem, headers, body, bodyBase64, binary,
+                                timeoutMs, connectMs);
+                        ret.put("transport", "wifi");
+                        ret.put("host", host);
+                        wifiDownUntil = 0;
+                        lastGoodHost = host;
+                        call.resolve(ret);
+                        return;
+                    } catch (SSLHandshakeException e) {
+                        // En gammal adress kan i dag tillhöra en annan enhet – prova nästa.
+                        certProblem = true;
+                        wifiError = "certifikat";
+                    } catch (Exception e) {
+                        wifiError = e.getMessage();
+                    }
+                }
+                if (certProblem && !bleReady) {
                     call.reject("Bilenhetens certifikat stämmer inte med den parkopplade enheten", "CERT_MISMATCH");
                     return;
-                } catch (Exception e) {
-                    wifiError = e.getMessage();
-                    wifiDownUntil = System.currentTimeMillis() + 60_000;
                 }
+                wifiDownUntil = System.currentTimeMillis() + 60_000;
             }
             if (bleReady && !"wifi".equals(transport)) {
                 try {
@@ -264,7 +287,7 @@ public class PiPlugin extends Plugin {
         });
     }
 
-    private JSObject https(String url, String method, String caPem, JSObject headers, String body, String bodyBase64,
+    static JSObject https(String url, String method, String caPem, JSObject headers, String body, String bodyBase64,
                            boolean binary, int timeoutMs, int connectTimeoutMs) throws Exception {
         HttpsURLConnection conn = null;
         try {
@@ -558,6 +581,48 @@ public class PiPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Adresser och certifikat för bakgrundssynken (HTTPS före Bluetooth LE). */
+    @PluginMethod
+    public void setNetHosts(PluginCall call) {
+        JSArray arr = call.getArray("hosts");
+        StringBuilder csv = new StringBuilder();
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                String h = arr.optString(i, "");
+                if (!h.isEmpty() && !h.contains(",")) csv.append(csv.length() > 0 ? "," : "").append(h);
+            }
+        }
+        BleStore.setNet(getContext(), csv.toString(), call.getInt("port", 443), call.getString("caPem"));
+        call.resolve();
+    }
+
+    /** Öppnar en sida i telefonens inställningar: "bluetooth" eller "tether" (internetdelning). */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        String page = call.getString("page", "bluetooth");
+        java.util.List<Intent> tries = new java.util.ArrayList<>();
+        if ("tether".equals(page)) {
+            tries.add(new Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"));
+            tries.add(new Intent().setClassName("com.android.settings", "com.android.settings.Settings$TetherSettingsActivity"));
+            tries.add(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));
+        }
+        tries.add(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+        tries.add(new Intent(android.provider.Settings.ACTION_SETTINGS));
+        for (Intent i : tries) {
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                JSObject ret = new JSObject();
+                ret.put("opened", i.getComponent() != null ? i.getComponent().getClassName() : i.getAction());
+                call.resolve(ret);
+                return;
+            } catch (Exception ignored) {
+                // nästa alternativ
+            }
+        }
+        call.reject("Kunde inte öppna inställningarna");
+    }
+
     @PluginMethod
     public void takeLaunchRoute(PluginCall call) {
         JSObject ret = new JSObject();
@@ -571,7 +636,10 @@ public class PiPlugin extends Plugin {
     private static String baseUrl(PluginCall call) {
         String host = call.getString("host");
         if (host == null || host.isEmpty()) return null;
-        int port = call.getInt("port", 443);
+        return urlFor(host, call.getInt("port", 443));
+    }
+
+    static String urlFor(String host, int port) {
         String h = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;   // IPv6
         return "https://" + h + (port == 443 ? "" : ":" + port);
     }

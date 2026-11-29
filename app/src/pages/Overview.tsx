@@ -1,8 +1,9 @@
 import { useEffect } from 'preact/hooks';
+import { viaLabel } from '../components/BtInternet';
 import { Card, CountUp, PageHeader, Skeleton, SyncedLine } from '../components/ui';
 import { checkUpdates, UpdateBanner, updatesAvailable } from '../components/Updates';
 import { ListRow } from '../components/ui';
-import { IconDownload, IconSync } from '../components/icons';
+import { IconDownload, IconSync, IconGlobe } from '../components/icons';
 import { isNative, lastTransport, Pi, type BleStatus } from '../lib/native';
 import { useState } from 'preact/hooks';
 import { MonthBars, SplitBar } from '../components/charts';
@@ -24,14 +25,17 @@ function DeviceRows() {
   const [ble, setBle] = useState<BleStatus | null>(null);
   useEffect(() => { if (isNative) Pi.bleStatus().then(setBle).catch(() => setBle(null)); }, []);
   const u = updatesAvailable.value;
+  const net = status.value?.network;
   const bleText = !isNative ? 'I Android-appen'
     : !ble ? '…'
       : !ble.configured ? 'Inte aktiverad – aktivera'
-        : lastTransport.value === 'ble' ? 'Ansluten' : ble.associated ? 'Aktiv, synkar automatiskt' : 'Aktiv';
+        : lastTransport.value === 'ble' || lastTransport.value === 'btnet' ? 'Ansluten' : ble.associated ? 'Aktiv, synkar automatiskt' : 'Aktiv';
   return (
     <div class="list device-rows">
       <ListRow icon={<IconSync size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
         href="#/settings?visa=bluetooth" />
+      {net && <ListRow icon={<IconGlobe size={18} />} tone={net.via === 'bluetooth' || net.via === 'wifi' ? 'ok' : undefined}
+        label="Bilenhetens internet" value={viaLabel(net)} href="#/settings?visa=internet" />}
       <ListRow icon={<IconDownload size={18} />} tone={u.app || u.pi ? 'warn' : 'ok'} label="Uppdateringar"
         value={u.app || u.pi ? 'Ny version finns' : 'Sök'} href="#/settings?visa=uppdateringar" />
     </div>

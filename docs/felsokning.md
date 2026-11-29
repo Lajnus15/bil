@@ -89,6 +89,27 @@ Loggar på bilenheten:
 journalctl -u korjournal-ble -f
 ```
 
+## Internet via Bluetooth
+
+Kontrollera på bilenheten:
+
+```bash
+sudo korjournal-admin bt-status
+```
+
+| Problem | Gör så här |
+|---|---|
+| "Korjournal" syns inte bland Bluetooth-enheter | Tryck *Koppla ihop* i appen igen, bilenheten är bara synlig i två minuter. Uppdatera listan i telefonen |
+| Ihopkopplad men bilenheten får inget internet | Slå på *Bluetooth-internetdelning* i telefonen, den stängs ofta av vid omstart. Bilenheten försöker ansluta var 30:e sekund |
+| Fungerade förut men inte nu | Glöm telefonen i appen (papperskorgen), ta bort "Korjournal" under Bluetooth i telefonen och koppla ihop igen |
+| `bt-status` visar ingen nätstatus | `systemctl status korjournal-netwatch` – tjänsten måste vara igång (installeras utan `--no-net`) |
+
+Loggar:
+
+```bash
+journalctl -u korjournal-netwatch -u korjournal-ble -f
+```
+
 ## Fel version av appen
 
 Längst ner på inloggningssidan och under **Mer → Om appen** står appens version, till exempel `1.1.4 (7640b76) ·

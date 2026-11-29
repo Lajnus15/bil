@@ -6,7 +6,7 @@
  */
 import { signal, computed } from '@preact/signals';
 import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
-import { isNative, Pi } from './native';
+import { isNative, learnNetwork, Pi } from './native';
 import { allAudit, allTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
 import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, TripEditable, Vehicle } from './types';
 
@@ -255,6 +255,7 @@ export function sync(full = false): Promise<void> {
       void full;
       await pullChanges();
       status.value = await api<Status>('status');
+      learnNetwork(status.value.network);
       online.value = true;
       lastSync.value = new Date().toISOString();
       await kvSet('lastSync', lastSync.value);

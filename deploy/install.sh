@@ -185,6 +185,8 @@ echo "$VERSION" > "$PREFIX/VERSION"
 systemctl reload avahi-daemon 2>/dev/null || systemctl restart avahi-daemon || true
 systemctl restart gpsd || true
 systemctl restart korjournal-check korjournal-logger korjournal-api korjournal-ble
+# Ny nätlogik (t.ex. Bluetooth-internetdelning) – bara om tjänsten används.
+systemctl try-restart korjournal-netwatch || true
 systemctl start korjournal-backup.timer korjournal-update.path korjournal-gpswatch.timer
 
 if [ $UPDATE = 1 ]; then

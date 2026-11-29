@@ -88,6 +88,22 @@ export interface Status {
   };
   last_backup: string | null; backup_count: number; disk_free_mb: number; disk_total_mb: number;
   db_size_mb: number; trip_count: number; point_count: number; last_power_loss: string | null;
+  network?: NetworkInfo | null;
+}
+
+/** Bilenhetens nätväg (från netwatch på bilenheten). */
+export interface NetworkInfo {
+  via: 'bluetooth' | 'wifi' | 'ap' | 'none';
+  internet: boolean | null;
+  bt_connected: boolean;
+  addresses: { iface: string; ip: string }[];
+  stale: boolean;
+}
+
+export interface BtPanStatus {
+  paired: { address: string; name: string; paired_at: string | null }[];
+  window_open: boolean; window_left_s: number; error: string | null;
+  network: NetworkInfo | null;
 }
 
 export type OpKind = 'trip_patch' | 'odometer' | 'vehicle' | 'place' | 'geocode';

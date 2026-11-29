@@ -23,7 +23,7 @@ export function StatusPill() {
       <IconWifiOff size={15} />{p ? `${p} väntar` : 'Offline'}
     </button>
   );
-  return <button class="pill pill-ok" onClick={() => void sync(true)}><IconWifi size={15} />{p ? `${p} väntar` : lastTransport.value === 'ble' ? 'Bluetooth' : 'Ansluten'}</button>;
+  return <button class="pill pill-ok" onClick={() => void sync(true)}><IconWifi size={15} />{p ? `${p} väntar` : lastTransport.value === 'ble' || lastTransport.value === 'btnet' ? 'Bluetooth' : 'Ansluten'}</button>;
 }
 
 /** "för 3 dagar sedan", "idag 08:12" – hur färsk den lokala kopian är. */

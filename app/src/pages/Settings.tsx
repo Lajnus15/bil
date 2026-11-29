@@ -7,6 +7,7 @@ import { clearPairing, getPairing, isNative, Pi, shortFingerprint } from '../lib
 import { download, share } from '../lib/share';
 import { currentPlaces } from '../lib/places';
 import { BluetoothCard } from '../components/Bluetooth';
+import { BtInternetCard } from '../components/BtInternet';
 import { UpdatesCard } from '../components/Updates';
 import { shareToken } from '../lib/native';
 import { dateTime, gpsState } from '../lib/format';
@@ -200,6 +201,7 @@ export function Settings() {
       <PageHeader title="Inställningar" back="#/" settings={false} />
       <div id="kort-uppdateringar" class="anchor"><UpdatesCard /></div>
       <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
+      <div id="kort-internet" class="anchor"><BtInternetCard /></div>
       <SyncCard />
       <VehicleCard />
       <PlacesRow />

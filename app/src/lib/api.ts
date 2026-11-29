@@ -1,6 +1,6 @@
 /** Kommunikation med Raspberry Pi:n: samma ursprung i webbläsaren, PiPlugin i Android-appen. */
 import { signal } from '@preact/signals';
-import { getPairing, isNative, lastTransport, Pi, rediscover, type NativeResponse } from './native';
+import { getPairing, isNative, lastTransport, pairingHosts, Pi, rediscover, type NativeResponse } from './native';
 
 const TOKEN_KEY = 'korjournal.token';
 
@@ -44,11 +44,11 @@ async function nativeRequest(path: string, init: ApiInit, binary = false, retry 
   }
   try {
     const res = await Pi.request({
-      host: p.host, port: p.port, caPem: p.caPem, path: '/api/' + path.replace(/^\//, ''),
+      host: p.host, hosts: pairingHosts(p), port: p.port, caPem: p.caPem, path: '/api/' + path.replace(/^\//, ''),
       method: (init.method ?? 'GET').toUpperCase(), headers, body, bodyBase64: init.bodyBase64, binary,
       timeoutMs: init.timeout ?? 10000, transport: init.transport ?? 'auto',
     });
-    if (res.transport) lastTransport.value = res.transport;
+    if (res.transport) lastTransport.value = res.host && p.btHosts?.includes(res.host) ? 'btnet' : res.transport;
     return res;
   } catch (e: any) {
     if (e?.code === 'CERT_MISMATCH') { flagCertProblem(); throw new CertMismatchError(e.message); }

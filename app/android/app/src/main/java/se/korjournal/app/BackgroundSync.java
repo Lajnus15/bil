@@ -52,7 +52,8 @@ public final class BackgroundSync {
             StringBuilder path = new StringBuilder("/api/sync?audit_after=").append(BleStore.auditCursor(c));
             String cursor = BleStore.cursor(c);
             if (cursor != null) path.append("&since=").append(URLEncoder.encode(cursor, "UTF-8"));
-            BleTransport.Result r = BleTransport.request(c, "GET", path.toString(), null, null, false, 90_000);
+            BleTransport.Result r = viaNetwork(c, path.toString());
+            if (r == null) r = BleTransport.request(c, "GET", path.toString(), null, null, false, 90_000);
             if (r.status == 401) {
                 BleStore.setBgResult(c, now, "Inloggningen har gått ut – öppna appen");
                 return;
@@ -70,6 +71,31 @@ public final class BackgroundSync {
             Log.w(TAG, "Bakgrundssynk misslyckades: " + e);
             BleStore.setBgResult(c, now, "fel: " + e.getMessage());
         }
+    }
+
+    /**
+     * Synk med vanlig HTTPS om bilenheten nås via surfzonen eller Bluetooth-internetdelningen
+     * (mycket snabbare än Bluetooth LE). Null om ingen adress svarar.
+     */
+    private static BleTransport.Result viaNetwork(Context c, String path) {
+        String caPem = BleStore.caPem(c);
+        String token = BleStore.token(c);
+        if (caPem == null || token == null) return null;
+        for (String host : BleStore.netHosts(c)) {
+            try {
+                com.getcapacitor.JSObject headers = new com.getcapacitor.JSObject();
+                headers.put("Authorization", "Bearer " + token);
+                com.getcapacitor.JSObject res = PiPlugin.https(PiPlugin.urlFor(host, BleStore.netPort(c)) + path, "GET",
+                        caPem, headers, null, null, false, 60_000, 2_000);
+                BleTransport.Result r = new BleTransport.Result();
+                r.status = res.getInteger("status", 0);
+                r.text = res.getString("text");
+                return r;
+            } catch (Exception e) {
+                Log.i(TAG, "Ingen HTTPS-kontakt via " + host + ": " + e.getMessage());
+            }
+        }
+        return null;
     }
 
     private static int countNewUnclassified(Context c, JSONArray trips) {

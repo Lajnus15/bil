@@ -33,7 +33,7 @@ flowchart TB
         UI <--> NAT
         BG --> NAT
     end
-    NAT <-- "HTTPS (surfzon)" --> API
+    NAT <-- "HTTPS (surfzon eller<br/>Bluetooth-internetdelning)" --> API
     NAT <-- "Bluetooth LE<br/>AES-256-GCM" --> BLE
 ```
 
@@ -53,7 +53,7 @@ flowchart TB
 | `korjournal-api` | HTTPS-API och webbapp på port 443 |
 | `korjournal-ble` | Bluetooth LE-tjänst för krypterad synk utan surfzon |
 | `korjournal-backup.timer` | Säkerhetskopia 5 minuter efter start och därefter varannan körtimme |
-| `korjournal-netwatch` | Ansluter till surfzonen, annars eget Wi-Fi (`Korjournal`, 10.42.0.1) |
+| `korjournal-netwatch` | Ansluter till telefonens Bluetooth-internetdelning (PAN) och surfzonen, annars eget Wi-Fi (`Korjournal`, 10.42.0.1). Skriver `/run/korjournal/network.json` |
 | `korjournal-gpswatch.timer` | Kontrollerar varje minut att gpsd läser från GPS:en |
 | `korjournal-gps-attach@` | Kopplar GPS:en till gpsd vid inkoppling (startas av udev) |
 | `korjournal-update.path` | Startar `korjournal-update` när appen begär en uppdatering |
@@ -123,7 +123,13 @@ GPS-sträckan används aldrig som officiell mätarställning.
 - **Bluetooth**: krypterat med AES-256-GCM. Nyckeln skapas av bilenheten och hämtas en gång över den pinnade
   HTTPS-förbindelsen. Ingen Bluetooth-parkoppling i Android behövs.
 - **Inloggning**: lösenord (PBKDF2) ger en token. Samma token används via Bluetooth.
-- **Transportval**: appen försöker först via surfzonen med kort timeout och annars via Bluetooth.
+- **Bluetooth-internetdelning (PAN)**: telefonen kopplas ihop med bilenheten med klassisk Bluetooth under ett
+  fönster på två minuter som appen öppnar. Fönstret öppnas med `POST /api/system/bt-pan/pair`, och BlueZ-agenten i
+  `korjournal-ble` godkänner bara under fönstret. NetworkManager ansluter som PANU (`korjournal-btpan-<mac>`) med
+  ruttmetrik 50, alltså före Wi-Fi. Appen lär sig bilenhetens adress i nätet (`bnep0`) från `/api/status` och
+  använder samma pinnade HTTPS.
+- **Transportval**: appen provar först de kända adresserna (surfzonen och Bluetooth-nätet, senast fungerande
+  först) med kort timeout och annars Bluetooth LE. Bakgrundssynken gör likadant.
 
 ## Bluetooth-protokollet
 

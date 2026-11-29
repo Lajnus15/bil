@@ -33,7 +33,17 @@ async def run(cfg) -> None:
         server = GattServer(dispatcher.handle, info)
         try:
             await server.start()
+            pairing_task = None
+            try:
+                from .pairing import PanPairing
+                pairing = PanPairing(cfg)
+                await pairing.start(server.bus)
+                pairing_task = asyncio.create_task(pairing.run(stop))
+            except Exception as exc:  # noqa: BLE001 – internetdelning är ett tillval
+                log.warning("Ihopkoppling för internetdelning är inte tillgänglig: %s", exc)
             await stop.wait()
+            if pairing_task:
+                await pairing_task
         except Exception as exc:  # noqa: BLE001
             log.error("Bluetooth kunde inte startas (%s) – försöker igen om 30 s", exc)
             await server.stop()

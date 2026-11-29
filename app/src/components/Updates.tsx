@@ -117,7 +117,7 @@ export function UpdatesCard() {
       watchPi();
     } catch (e: any) {
       setPiBusy(false);
-      showToast(e?.message?.includes('Wi-Fi') ? e.message : 'Kunde inte skicka uppdateringen. Telefonen behöver vara ansluten via surfzonen.', { tone: 'warn' });
+      showToast(e?.message?.includes('Wi-Fi') ? e.message : 'Kunde inte skicka uppdateringen. Telefonen behöver nå bilenheten via surfzonen eller Bluetooth-internetdelningen.', { tone: 'warn' });
     }
   }
 
@@ -150,7 +150,7 @@ export function UpdatesCard() {
         {piBusy && <span class="small muted"><span class="spinner" /> Bilenheten uppdateras – låt bilen vara igång.</span>}
         {!piBusy && <button class="btn-ghost" onClick={() => { void loadApp(); void loadPi(true); void checkUpdates(true); }}>Sök efter uppdatering</button>}
       </div>
-      {pi?.check_error && !pi.latest && <p class="small muted">Bilenheten når inte GitHub just nu (surfzonen ger den internet).</p>}
+      {pi?.check_error && !pi.latest && <p class="small muted">Bilenheten når inte GitHub just nu. Den får internet via surfzonen eller telefonens Bluetooth-internetdelning (Mer → Internet via Bluetooth).</p>}
     </Card>
   );
 }

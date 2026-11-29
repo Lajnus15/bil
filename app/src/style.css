@@ -574,3 +574,6 @@ input[type=range]:focus { box-shadow: none; }
 .icon-btn.small-icon { width: 36px; height: 36px; box-shadow: none; background: transparent; color: var(--muted); flex: none; }
 .icon-btn.small-icon.danger:hover, .icon-btn.small-icon.danger:active { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .list-row .icon-btn.small-icon { margin-right: -6px; }
+.bt-steps { margin-top: 14px; }
+.bt-steps .buttons { margin-top: 10px; }
+.bt-phones { margin-top: 12px; }

@@ -52,6 +52,10 @@ class GeocodeIn(BaseModel):
     source: str = "nominatim"
 
 
+class BtAddressIn(BaseModel):
+    address: str
+
+
 class OpIn(BaseModel):
     op_id: str | None = None
     reason: str | None = None
@@ -209,6 +213,27 @@ def create_app(cfg: Config | None = None) -> FastAPI:
                 "req_uuid": REQ_UUID, "resp_uuid": RESP_UUID, "info_uuid": INFO_UUID, "name": "Körjournal"}
 
     # ------------------------------------------------------------------ status
+    # ------------------------------------------------------------------ internet via Bluetooth
+    @app.get("/api/system/bt-pan", dependencies=auth)
+    def bt_pan_status():
+        from .. import btpan
+        return btpan.status(cfg)
+
+    @app.post("/api/system/bt-pan/pair", dependencies=auth)
+    def bt_pan_pair():
+        from .. import btpan
+        btpan.request_pair(cfg)
+        return {"status": "ok", "window_s": btpan.PAIR_WINDOW_S}
+
+    @app.post("/api/system/bt-pan/forget", dependencies=auth)
+    def bt_pan_forget(body: BtAddressIn):
+        from .. import btpan
+        try:
+            btpan.request_forget(cfg, body.address)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return btpan.status(cfg)
+
     @app.get("/api/status", dependencies=auth)
     def status(j: Journal = Depends(journal)):
         logger = None
@@ -237,7 +262,12 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             "trip_count": counts[0],
             "point_count": counts[1],
             "last_power_loss": last_power_loss[0] if last_power_loss else None,
+            "network": _network(),
         }
+
+    def _network():
+        from .. import btpan
+        return btpan.read_network(cfg)
 
     @app.get("/api/events", dependencies=auth)
     def events(limit: int = 50, j: Journal = Depends(journal)):

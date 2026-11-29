@@ -9,6 +9,7 @@ I vardagen behöver du inte göra något när du kör. Bilenheten registrerar va
 - [Mätarställning](#mätarställning)
 - [Rapporter](#rapporter)
 - [Utan anslutning till bilen](#utan-anslutning-till-bilen)
+- [Internet via Bluetooth](#internet-via-bluetooth)
 - [Uppdateringar](#uppdateringar)
 - [Säkerhetskopia](#säkerhetskopia)
 
@@ -119,13 +120,32 @@ Telefonen har en komplett kopia av körjournalen, alla år. Utan kontakt med bil
 Översikten visar när datan senast synkades. Nya resor kräver förstås kontakt med bilen, och kartbakgrunden
 hämtas via mobildata.
 
+## Internet via Bluetooth
+
+Telefonen kan dela sin mobildata till bilenheten via Bluetooth, i stället för via surfzonen. Då kan bilenheten
+uppdatera sig, och appen synkar snabbare än med vanlig Bluetooth-synk. Det drar mindre batteri än surfzonen.
+
+Ställ in det en gång under **Mer → Internet via Bluetooth**:
+
+1. Tryck **Koppla ihop**. Bilenheten blir synlig i två minuter och telefonens Bluetooth-inställningar öppnas.
+   Tryck på **Korjournal** under *Tillgängliga enheter* och bekräfta koden.
+2. Slå på **Bluetooth-internetdelning** i telefonen. Appen öppnar rätt inställning. På Samsung finns den under
+   *Anslutningar → Mobil hotspot och Internetdelning*. Bilenheten ansluter inom en halv minut.
+
+Översikten visar sedan **Bilenhetens internet: Bluetooth**. Surfzonen används fortfarande om den är på,
+men Bluetooth går före.
+
+Många telefoner stänger av Bluetooth-internetdelningen när de startas om. Slå då på den igen. Tryck på
+papperskorgen vid telefonen för att sluta använda internetdelningen.
+
 ## Uppdateringar
 
 **Mer → Uppdateringar** visar om det finns nya versioner:
 
 - **Uppdatera appen** laddar ner och installerar den nya appen. Första gången frågar Android om Körjournal får
   installera appar: välj **Tillåt**.
-- **Uppdatera bilenheten** gör att bilenheten hämtar den nya versionen via telefonens surfzon, installerar och
+- **Uppdatera bilenheten** gör att bilenheten hämtar den nya versionen via telefonens surfzon eller
+  Bluetooth-internetdelning, installerar och
   startar om. Låt bilen vara igång någon minut. Misslyckas det återställs den gamla versionen automatiskt.
 
 En banderoll på översikten visar när en ny version finns. Saknar bilenheten internet, till exempel när telefonen

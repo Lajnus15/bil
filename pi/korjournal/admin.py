@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("init-db", help="skapa/migrera databasen")
     sub.add_parser("revoke-tokens", help="logga ut alla enheter")
     sub.add_parser("ble-status", help="visa Bluetooth-status och parkopplade appar")
+    sub.add_parser("bt-status", help="felsök internet via Bluetooth (internetdelning från telefonen)")
     sub.add_parser("gps-status", help="felsök GPS-mottagaren (USB, gpsd, fix)")
     sub.add_parser("fingerprint", help="visa säkerhetskoden (CA-certifikatets fingeravtryck) för parkoppling av appen")
     dp = sub.add_parser("demo", help="fyll en (ny) databas med simulerade resor – endast för test")
@@ -69,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         return _fingerprint(cfg)
     if args.cmd == "ble-status":
         return _ble_status(cfg)
+    if args.cmd == "bt-status":
+        return _bt_status(cfg)
     if args.cmd == "gps-status":
         return _gps_status(cfg)
     conn = open_db(cfg.db_path)
@@ -219,6 +222,40 @@ def _ble_status(cfg) -> int:
     print(f"Parkopplade appar: {len(rows)}")
     for r in rows:
         print(f"  {r['client_id']}  {r['label'] or ''}  skapad {r['created_at'][:16]}  senast {(r['last_seen_at'] or '–')[:16]}")
+    return 0
+
+
+def _bt_status(cfg) -> int:
+    import shutil
+    import subprocess
+
+    from . import btpan
+
+    st = btpan.status(cfg)
+    print(f"Kopplade telefoner ({btpan.pan_file(cfg)}): {len(st['paired'])}")
+    for d in st["paired"]:
+        print(f"  {d['address']}  {d['name']}  kopplad {(d.get('paired_at') or '–')[:16]}")
+    print(f"Ihopkoppling öppen: {'ja, ' + str(st['window_left_s']) + ' s kvar' if st['window_open'] else 'nej'}")
+    if st.get("error"):
+        print(f"Fel vid ihopkoppling: {st['error']}")
+    net = st["network"]
+    if net is None:
+        print("Nätstatus saknas – körs korjournal-netwatch? (systemctl status korjournal-netwatch)")
+    else:
+        names = {"bluetooth": "Bluetooth-internetdelning", "wifi": "surfzon", "ap": "egen åtkomstpunkt", "none": "ingen"}
+        print(f"Internet via: {names[net['via']]}{' (inaktuell status)' if net['stale'] else ''}")
+        print(f"Internet nås: {'ja' if net['internet'] else 'nej' if net['internet'] is False else 'okänt'}")
+        for a in net["addresses"]:
+            print(f"  {a['iface']}: {a['ip']}")
+    if shutil.which("nmcli"):
+        r = subprocess.run(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE,STATE", "connection", "show"],
+                           capture_output=True, text=True, timeout=10)
+        rows = [line for line in r.stdout.splitlines() if line.startswith("korjournal-btpan")]
+        print("NetworkManager:" if rows else "NetworkManager: ingen anslutning för internetdelning ännu")
+        for line in rows:
+            print(f"  {line}")
+    if st["paired"] and net and not net["bt_connected"]:
+        print("Tips: slå på Bluetooth-internetdelning i telefonen (stängs ofta av när telefonen startas om).")
     return 0
 
 

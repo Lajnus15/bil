@@ -65,5 +65,13 @@ public final class BleStore {
         e.apply();
     }
 
+    public static java.util.List<String> netHosts(Context c) { return HostList.split(prefs(c).getString("netHosts", null)); }
+    public static int netPort(Context c) { return prefs(c).getInt("netPort", 443); }
+    public static String caPem(Context c) { return prefs(c).getString("caPem", null); }
+
+    public static void setNet(Context c, String hostsCsv, int port, String caPem) {
+        prefs(c).edit().putString("netHosts", hostsCsv).putInt("netPort", port).putString("caPem", caPem).apply();
+    }
+
     public static void clear(Context c) { prefs(c).edit().clear().apply(); }
 }

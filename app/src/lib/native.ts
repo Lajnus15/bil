@@ -14,6 +14,8 @@ export interface CaInfo { pem: string; fingerprint: string; subject: string }
 export interface NativeResponse {
   status: number; contentType?: string; contentDisposition?: string; text?: string; base64?: string;
   transport?: 'wifi' | 'ble';
+  /** Adressen som svarade (surfzonen eller Bluetooth-internetdelningens nät). */
+  host?: string;
 }
 export interface BleStatus {
   supported: boolean; enabled: boolean; configured: boolean; address: string | null;
@@ -25,7 +27,7 @@ interface PiPluginApi {
   discover(o?: { timeoutMs?: number }): Promise<Discovered>;
   fetchCa(o: { host: string; port: number }): Promise<CaInfo>;
   request(o: {
-    host?: string; port?: number; caPem?: string; path: string; method: string;
+    host?: string; hosts?: string[]; port?: number; caPem?: string; path: string; method: string;
     headers: Record<string, string>; body?: string; bodyBase64?: string; binary?: boolean; timeoutMs?: number;
     transport?: 'auto' | 'wifi' | 'ble';
   }): Promise<NativeResponse>;
@@ -41,6 +43,8 @@ interface PiPluginApi {
   takeInbox(): Promise<{ items: string[] }>;
   setCursors(o: { since?: string | null; auditAfter?: number }): Promise<void>;
   takeLaunchRoute(): Promise<{ route: string | null }>;
+  setNetHosts(o: { hosts: string[]; port: number; caPem: string }): Promise<void>;
+  openSettings(o: { page: 'bluetooth' | 'tether' }): Promise<{ opened: string }>;
 }
 
 export interface UpdateCheck {
@@ -59,10 +63,14 @@ interface UpdaterPluginApi {
 export const Pi = registerPlugin<PiPluginApi>('Pi');
 export const Updater = registerPlugin<UpdaterPluginApi>('Updater');
 
-/** Hur senaste anropet till bilenheten gick: via surfzonen eller Bluetooth. */
-export const lastTransport = signal<'wifi' | 'ble' | null>(null);
+/** Hur senaste anropet till bilenheten gick: surfzonen, Bluetooth-internetdelningens nät eller Bluetooth LE. */
+export const lastTransport = signal<'wifi' | 'btnet' | 'ble' | null>(null);
 
-export interface Pairing { host: string; port: number; caPem: string; fingerprint: string; pairedAt: string }
+export interface Pairing {
+  host: string; port: number; caPem: string; fingerprint: string; pairedAt: string;
+  /** Bilenhetens adresser i Bluetooth-internetdelningens nät (bnep0) – provas efter surfzonens adress. */
+  btHosts?: string[];
+}
 
 const KEY = 'korjournal.pairing';
 
@@ -77,6 +85,29 @@ export function getPairing(): Pairing | null {
 
 export function savePairing(p: Pairing) {
   localStorage.setItem(KEY, JSON.stringify(p));
+}
+
+/** Alla adresser att prova, i ordning (PiPlugin provar senast fungerande först). */
+export function pairingHosts(p: Pairing): string[] {
+  return [...new Set([p.host, ...(p.btHosts ?? [])].filter(Boolean))];
+}
+
+/** Lär in bilenhetens adresser i Bluetooth-internetdelningens nät från statusen. */
+export function learnNetwork(net: { addresses: { iface: string; ip: string }[] } | null | undefined) {
+  const p = getPairing();
+  if (!p || !isNative) return;
+  const bt = (net?.addresses ?? []).filter((a) => a.iface.startsWith('bnep')).map((a) => a.ip);
+  // Nyaste först; behåll några gamla (telefonen kan dela ut en annan adress nästa gång).
+  const btHosts = [...new Set([...bt, ...(p.btHosts ?? [])])].slice(0, 3);
+  if (btHosts.join() !== (p.btHosts ?? []).join()) savePairing({ ...p, btHosts });
+  void pushNetHosts();
+}
+
+/** Ger bakgrundssynken (Android) samma adresser och certifikat som appen. */
+export function pushNetHosts() {
+  const p = getPairing();
+  if (!p || !isNative) return Promise.resolve();
+  return Pi.setNetHosts({ hosts: pairingHosts(p), port: p.port, caPem: p.caPem }).catch(() => undefined);
 }
 
 export function clearPairing() {
@@ -96,6 +127,7 @@ export async function rediscover(): Promise<boolean> {
   if (!d.found || !d.host) return false;
   if (d.host === p.host && (d.port ?? 443) === p.port) return false;
   savePairing({ ...p, host: d.host, port: d.port ?? 443 });
+  void pushNetHosts();
   return true;
 }
 
