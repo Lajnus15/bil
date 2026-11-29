@@ -8,7 +8,7 @@ import { useState } from 'preact/hooks';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
-import { km, MONTHS, periodBounds } from '../lib/format';
+import { gpsState, km, MONTHS, periodBounds } from '../lib/format';
 import { lastSync, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 
@@ -103,7 +103,8 @@ export function Overview() {
             {online.value && lg ? (
               <div class="chips-row">
                 <span class={`stat-chip ${lg.running ? 'ok' : 'warn'}`}><IconCar size={16} />{lg.running ? 'Loggar' : 'Stoppad'}</span>
-                <span class={`stat-chip ${lg.has_fix ? 'ok' : 'warn'}`}><IconSatellite size={16} />{lg.has_fix ? `${lg.satellites ?? '?'} satelliter` : 'Söker GPS'}</span>
+                <span class={`stat-chip ${gpsState(lg).tone}`}><IconSatellite size={16} />{gpsState(lg).text}</span>
+                {gpsState(lg).problem && <p class="gps-problem">GPS:en registrerar inga resor just nu. Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
                 <span class="stat-chip"><IconShield size={16} />Backup {status.value?.last_backup?.slice(11, 19).replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2') ?? '–'}</span>
               </div>
             ) : (

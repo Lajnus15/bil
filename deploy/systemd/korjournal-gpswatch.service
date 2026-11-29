@@ -1,0 +1,7 @@
+[Unit]
+Description=Körjournal – kontrollera att gpsd har GPS-mottagaren
+After=gpsd.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/korjournal/gpswatch.sh

@@ -53,6 +53,44 @@ class GpsdSource:
         self.last_message_at: float = 0.0
         self.has_fix = False
         self.gps_time: datetime | None = None
+        # För att skilja "ingen GPS-mottagare" från "mottagare utan fix":
+        self.connected = False
+        self.connected_at = 0.0
+        self.devices: dict[str, dict] = {}     # path → {"path", "driver"}
+        self.last_tpv_at = 0.0
+
+    NO_DATA_S = 20.0
+
+    @property
+    def receiver(self) -> str:
+        """'ok', 'no_receiver' (gpsd har ingen enhet eller får inga data) eller 'gpsd_down'."""
+        if not self.connected:
+            return "gpsd_down"
+        now = time.monotonic()
+        if now - self.connected_at < 8:
+            return "ok" if self.devices or self.last_tpv_at else "starting"
+        if not self.devices and now - self.last_tpv_at > self.NO_DATA_S:
+            return "no_receiver"
+        if now - self.last_tpv_at > self.NO_DATA_S:
+            return "no_receiver"
+        return "ok"
+
+    @property
+    def device(self) -> dict | None:
+        return next(iter(self.devices.values()), None)
+
+    def _on_devices(self, msg: dict) -> None:
+        cls = msg.get("class")
+        if cls == "DEVICES":
+            self.devices = {d["path"]: {"path": d["path"], "driver": d.get("driver")}
+                            for d in msg.get("devices", []) if d.get("path")}
+        elif cls == "DEVICE" and msg.get("path"):
+            if msg.get("activated") in (0, "0", None) and "driver" not in msg:
+                self.devices.pop(msg["path"], None)
+                log.warning("GPS-mottagaren %s kopplades bort", msg["path"])
+            else:
+                self.devices[msg["path"]] = {"path": msg["path"], "driver": msg.get("driver")}
+                log.info("GPS-mottagare: %s (%s)", msg["path"], msg.get("driver", "?"))
 
     def messages(self) -> Iterator[dict]:
         backoff = 1.0
@@ -62,6 +100,9 @@ class GpsdSource:
                     sock.sendall(b'?WATCH={"enable":true,"json":true};\n')
                     sock.settimeout(5)
                     backoff = 1.0
+                    self.connected = True
+                    self.connected_at = time.monotonic()
+                    self.devices = {}
                     buf = b""
                     while True:
                         try:
@@ -83,6 +124,7 @@ class GpsdSource:
             except OSError as exc:
                 log.warning("gpsd ej tillgänglig (%s), försöker igen om %.0f s", exc, backoff)
                 self.has_fix = False
+                self.connected = False
                 yield {"class": "_DISCONNECTED"}
                 time.sleep(backoff)
                 backoff = min(backoff * 2, 30)
@@ -93,6 +135,9 @@ class GpsdSource:
         for msg in self.messages():
             self.last_message_at = time.monotonic()
             cls = msg.get("class")
+            if cls in ("DEVICES", "DEVICE"):
+                self._on_devices(msg)
+                continue
             if cls == "SKY":
                 if msg.get("hdop") is not None:
                     last_hdop = msg["hdop"]
@@ -102,6 +147,9 @@ class GpsdSource:
                     self.satellites_used = sum(1 for s in msg["satellites"] if s.get("used"))
                 continue
             if cls == "TPV":
+                self.last_tpv_at = time.monotonic()
+                if msg.get("device"):
+                    self.devices.setdefault(msg["device"], {"path": msg["device"], "driver": None})
                 if msg.get("time"):
                     try:
                         self.gps_time = parse_ts(msg["time"])
@@ -127,6 +175,8 @@ class FileSource:
         self.has_fix = False
         self.gps_time: datetime | None = None
         self.last_message_at = 0.0
+        self.receiver = "ok"
+        self.device = {"path": path, "driver": "fil"}
 
     def fixes(self) -> Iterator[Fix | None]:
         prev_ts = None

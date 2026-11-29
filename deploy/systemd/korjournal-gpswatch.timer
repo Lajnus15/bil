@@ -1,0 +1,10 @@
+[Unit]
+Description=Körjournal – kontrollera GPS-mottagaren varje minut
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

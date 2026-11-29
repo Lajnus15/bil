@@ -1,0 +1,6 @@
+# Körjournal: USB-GPS ("puck")
+# - ModemManager får inte röra enheten (den skickar annars AT-kommandon som låser GPS:en)
+# - stabilt namn /dev/gps0 oavsett ttyACM0/ttyACM1/ttyUSB0
+# - gpsd får veta om enheten direkt vid inkoppling (korjournal-gps-attach@.service)
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*|ttyUSB[0-9]*", ACTION!="remove", ENV{ID_MM_DEVICE_IGNORE}="1", SYMLINK+="gps0", GROUP="dialout", MODE="0660"
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*|ttyUSB[0-9]*", ACTION=="add", TAG+="systemd", ENV{SYSTEMD_WANTS}+="korjournal-gps-attach@%k.service"

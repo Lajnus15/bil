@@ -33,7 +33,8 @@ SRC=$(cd "$(dirname "$0")/.." && pwd)
 PREFIX=/opt/korjournal
 UNITS="korjournal-check.service korjournal-logger.service korjournal-api.service korjournal-backup.service
        korjournal-backup.timer korjournal-power.service korjournal-netwatch.service korjournal-ble.service
-       korjournal-update.service korjournal-update.path"
+       korjournal-update.service korjournal-update.path korjournal-gps-attach@.service
+       korjournal-gpswatch.service korjournal-gpswatch.timer"
 
 # Versionspaket (från GitHub Releases) innehåller färdiga wheels och en byggd app.
 if [ -d "$SRC/wheels" ]; then BUNDLE=1; else BUNDLE=0; fi
@@ -85,6 +86,26 @@ rm -rf "$PREFIX/app.new" && cp -r "$APPDIR" "$PREFIX/app.new"
 rm -rf "$PREFIX/app" && mv "$PREFIX/app.new" "$PREFIX/app"
 
 install -m 755 "$SRC/deploy/scripts/netwatch.sh" "$PREFIX/netwatch.sh"
+install -m 755 "$SRC/deploy/scripts/gpswatch.sh" "$PREFIX/gpswatch.sh"
+
+echo "== GPS-mottagare (gpsd, udev)"
+# Stabilt namn /dev/gps0, ModemManager håller sig borta och gpsd får veta när GPS:en kopplas in.
+install -D -m 644 "$SRC/deploy/udev/99-korjournal-gps.rules" /etc/udev/rules.d/99-korjournal-gps.rules
+cat > /etc/default/gpsd <<'EOF'
+# Körjournal: GPS-mottagaren nås alltid som /dev/gps0 (udev-regel 99-korjournal-gps.rules).
+# USBAUTO behålls som reserv. -n: läs GPS även utan klient (snabbare fix och tidssynk).
+START_DAEMON="true"
+USBAUTO="true"
+DEVICES="/dev/gps0"
+GPSD_OPTIONS="-n"
+EOF
+# Pi:n har inget modem – ModemManager tar annars över GPS:en (ttyACM) och låser den.
+if systemctl list-unit-files ModemManager.service >/dev/null 2>&1; then
+  systemctl disable --now ModemManager.service 2>/dev/null || true
+  systemctl mask ModemManager.service 2>/dev/null || true
+fi
+udevadm control --reload-rules 2>/dev/null || true
+udevadm trigger --subsystem-match=tty --action=add 2>/dev/null || true
 install -m 644 "$SRC/deploy/avahi/korjournal.service" /etc/avahi/services/korjournal.service
 
 if [ $UPDATE = 0 ]; then
@@ -103,14 +124,7 @@ if [ $UPDATE = 0 ]; then
   chmod 640 /etc/korjournal/tls/server.key
   chmod 644 /etc/korjournal/tls/ca.crt /etc/korjournal/tls/server.crt
 
-  echo "== GPS (gpsd) och klocka från GPS (chrony)"
-  cat > /etc/default/gpsd <<'EOF'
-# USB-GPS hittas automatiskt via udev (hotplug). -n: läs GPS även utan klient (snabbare fix, tidssynk).
-START_DAEMON="true"
-USBAUTO="true"
-DEVICES=""
-GPSD_OPTIONS="-n"
-EOF
+  echo "== Klocka från GPS (chrony)"
   if ! grep -q "refclock SHM 0" /etc/chrony/chrony.conf; then
     cat >> /etc/chrony/chrony.conf <<'EOF'
 
@@ -119,8 +133,8 @@ refclock SHM 0 refid GPS precision 1e-1 offset 0.1 delay 0.2
 makestep 1 -1
 EOF
   fi
-  systemctl enable gpsd.socket gpsd chrony
-  systemctl restart gpsd chrony || true
+  systemctl enable chrony
+  systemctl restart chrony || true
 
   echo "== Värdnamn och mDNS (korjournal.local)"
   hostnamectl set-hostname korjournal
@@ -165,12 +179,13 @@ done
 systemctl daemon-reload
 sudo -u korjournal "$PREFIX/venv/bin/korjournal-admin" init-db
 systemctl enable korjournal-check korjournal-logger korjournal-api korjournal-backup.timer korjournal-power \
-  korjournal-ble korjournal-update.path
+  korjournal-ble korjournal-update.path korjournal-gpswatch.timer gpsd.service gpsd.socket
 if [ $UPDATE = 0 ] && [ $NO_NET = 0 ]; then systemctl enable korjournal-netwatch; fi
 echo "$VERSION" > "$PREFIX/VERSION"
 systemctl reload avahi-daemon 2>/dev/null || systemctl restart avahi-daemon || true
+systemctl restart gpsd || true
 systemctl restart korjournal-check korjournal-logger korjournal-api korjournal-ble
-systemctl start korjournal-backup.timer korjournal-update.path
+systemctl start korjournal-backup.timer korjournal-update.path korjournal-gpswatch.timer
 
 if [ $UPDATE = 1 ]; then
   echo "Uppdaterad till $VERSION"

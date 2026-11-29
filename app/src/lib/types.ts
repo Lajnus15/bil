@@ -80,6 +80,7 @@ export interface AuditEntry {
 export interface Status {
   logger: null | {
     running: boolean; age_s: number; has_fix: boolean; satellites: number | null; state: string;
+    receiver?: 'ok' | 'starting' | 'no_receiver' | 'gpsd_down' | null; device?: { path: string; driver: string | null } | null;
     gps_time: string | null; position: { lat: number; lon: number; speed: number | null; ts: string } | null;
     current_trip: { id: number; start_ts: string; distance_m: number } | null;
   };

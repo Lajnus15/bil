@@ -1,0 +1,10 @@
+[Unit]
+Description=Körjournal – koppla GPS-mottagaren %I till gpsd
+After=gpsd.service
+Wants=gpsd.service
+
+[Service]
+Type=oneshot
+# Ge enheten en sekund att bli klar innan gpsd öppnar den.
+ExecStartPre=/bin/sleep 1
+ExecStart=/bin/sh -c 'gpsdctl add /dev/%I'

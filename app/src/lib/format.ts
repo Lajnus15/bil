@@ -43,3 +43,12 @@ export function place(addr: string | null, p: { lat: number | null; lon: number 
   if (p.lat == null || p.lon == null) return 'Okänd plats';
   return `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`;
 }
+
+/** GPS-status i klartext och ton ("ok"/"warn"/"bad") från bilenhetens loggstatus. */
+export function gpsState(lg: { running: boolean; has_fix: boolean; satellites: number | null; receiver?: string | null } | null | undefined) {
+  if (!lg) return { text: '–', tone: 'warn', problem: false };
+  if (lg.receiver === 'no_receiver') return { text: 'GPS-mottagare hittas inte', tone: 'bad', problem: true };
+  if (lg.receiver === 'gpsd_down') return { text: 'GPS-tjänsten svarar inte', tone: 'bad', problem: true };
+  if (lg.has_fix) return { text: `${lg.satellites ?? '?'} satelliter`, tone: 'ok', problem: false };
+  return { text: 'Söker satelliter', tone: 'warn', problem: false };
+}

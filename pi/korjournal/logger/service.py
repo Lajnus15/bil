@@ -107,6 +107,9 @@ class LoggerService:
             self._last_status_write = now
 
     def status_name(self) -> str:
+        receiver = getattr(self.source, "receiver", "ok")
+        if receiver in ("no_receiver", "gpsd_down"):
+            return receiver
         if not getattr(self.source, "has_fix", False):
             return "no_fix"
         return self.detector.state
@@ -119,6 +122,8 @@ class LoggerService:
             "gps_time": iso(self.source.gps_time) if getattr(self.source, "gps_time", None) else None,
             "has_fix": bool(getattr(self.source, "has_fix", False)),
             "satellites": getattr(self.source, "satellites_used", None),
+            "receiver": getattr(self.source, "receiver", None),
+            "device": getattr(self.source, "device", None),
             "state": self.status_name(),
             "position": {"lat": f.lat, "lon": f.lon, "speed": f.speed, "ts": iso(f.ts)} if f else None,
             "current_trip": {

@@ -39,3 +39,25 @@ och Pi:n stängs av. UPS-modulen ska bryta strömmen efter att Pi:n stängts av 
 * Placera antennen med fri sikt mot himlen (under vindrutan/bakrutan, inte under metalltak).
 * Första fix efter kallstart kan ta 30–60 s. Resor där bilen kör iväg innan fix får sin startpunkt från sista kända parkeringsposition.
 * Tiden tas från GPS:en (Pi:n saknar realtidsklocka och internet). chrony synkar systemklockan från gpsd.
+
+## Felsökning: GPS:en hittas inte
+
+Appen visar **"GPS-mottagare hittas inte"** när bilenheten inte får några data från GPS:en. Kör på Pi:n:
+
+```bash
+sudo korjournal-admin gps-status
+```
+
+Kommandot visar USB-enheter, serieportar, om gpsd och ModemManager körs, vad gpsd ser och om det finns fix –
+och avslutar med vad som är fel och vad du ska göra.
+
+Installationen gör följande för att GPS:en ska hittas varje gång (även efter ur- och isättning):
+
+* udev-regeln `/etc/udev/rules.d/99-korjournal-gps.rules` ger mottagaren det fasta namnet `/dev/gps0`, hindrar
+  ModemManager från att röra den och talar om för gpsd när den kopplas in.
+* ModemManager stängs av (Pi:n har inget modem; den skickar annars AT-kommandon som låser GPS:en).
+* `korjournal-gpswatch.timer` kontrollerar varje minut att gpsd läser från mottagaren och lägger annars till den
+  igen.
+
+Tips: vissa GPS-pucks störs av Pi:ns egen radio eller drar mycket ström – en kort USB-förlängningskabel (så att
+GPS:en sitter en bit från Pi:n) hjälper ofta. Första fixen kan ta upp till 15 minuter med en ny mottagare.

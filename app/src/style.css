@@ -516,3 +516,9 @@ body:has(.login) { padding-bottom: 0; }
 .anchor > .card { margin-bottom: 14px; }
 .login-version { margin-top: 14px; font-size: 0.75rem; color: var(--muted); }
 .device-rows { margin-top: 10px; }
+
+/* ---------- GPS-fel ---------- */
+.stat-chip.bad { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.gps-problem { flex-basis: 100%; margin: 6px 0 2px; padding: 10px 12px; border-radius: 12px; font-size: 0.85rem;
+  background: color-mix(in srgb, var(--danger) 9%, transparent); color: var(--danger); }
+.gps-problem code { font-size: 0.85em; }

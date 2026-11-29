@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("init-db", help="skapa/migrera databasen")
     sub.add_parser("revoke-tokens", help="logga ut alla enheter")
     sub.add_parser("ble-status", help="visa Bluetooth-status och parkopplade appar")
+    sub.add_parser("gps-status", help="felsök GPS-mottagaren (USB, gpsd, fix)")
     sub.add_parser("fingerprint", help="visa säkerhetskoden (CA-certifikatets fingeravtryck) för parkoppling av appen")
     dp = sub.add_parser("demo", help="fyll en (ny) databas med simulerade resor – endast för test")
     dp.add_argument("--days", type=int, default=30)
@@ -68,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         return _fingerprint(cfg)
     if args.cmd == "ble-status":
         return _ble_status(cfg)
+    if args.cmd == "gps-status":
+        return _gps_status(cfg)
     conn = open_db(cfg.db_path)
     if args.cmd == "init-db":
         print(f"Databas klar: {cfg.db_path}")
@@ -79,6 +82,119 @@ def main(argv: list[str] | None = None) -> int:
                                      "default_driver": args.driver, "company": args.company}.items() if v}
         Journal(conn).update_vehicle(changes, reason="admin")
         print("Fordon uppdaterat")
+    return 0
+
+
+def _run(cmd: list[str], timeout: float = 10) -> str:
+    import shutil
+    import subprocess
+    if not shutil.which(cmd[0]):
+        return ""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _gps_sample(host: str, port: int, seconds: float = 10.0) -> dict:
+    """Läser från gpsd en stund: enheter, antal TPV, bästa läge och satelliter."""
+    import json
+    import socket
+    import time
+
+    out = {"reachable": False, "devices": [], "tpv": 0, "best_mode": 0, "sats": None, "error": None}
+    try:
+        with socket.create_connection((host, port), timeout=3) as sock:
+            out["reachable"] = True
+            sock.sendall(b'?WATCH={"enable":true,"json":true};\n')
+            sock.settimeout(1)
+            buf = b""
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                try:
+                    chunk = sock.recv(65536)
+                except socket.timeout:
+                    continue
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    try:
+                        m = json.loads(line)
+                    except ValueError:
+                        continue
+                    if m.get("class") == "DEVICES":
+                        out["devices"] = [d.get("path") for d in m.get("devices", [])]
+                    elif m.get("class") == "DEVICE" and m.get("path") and m["path"] not in out["devices"]:
+                        out["devices"].append(m["path"])
+                    elif m.get("class") == "TPV":
+                        out["tpv"] += 1
+                        out["best_mode"] = max(out["best_mode"], int(m.get("mode", 0)))
+                    elif m.get("class") == "SKY" and m.get("uSat") is not None:
+                        out["sats"] = m["uSat"]
+                if out["best_mode"] >= 2 and out["tpv"] >= 3:
+                    break
+    except OSError as exc:
+        out["error"] = str(exc)
+    return out
+
+
+def _gps_status(cfg) -> int:
+    import glob
+    import os
+
+    print("== USB-enheter")
+    usb = _run(["lsusb"])
+    print(usb or "(lsusb saknas)")
+    print("\n== Serieportar")
+    ttys = sorted(glob.glob("/dev/ttyACM*") + glob.glob("/dev/ttyUSB*"))
+    by_id = sorted(glob.glob("/dev/serial/by-id/*"))
+    print("Portar:", ", ".join(ttys) or "inga")
+    for p in by_id:
+        print(f"  {os.path.basename(p)} -> {os.path.realpath(p)}")
+    gps0 = os.path.realpath("/dev/gps0") if os.path.exists("/dev/gps0") else None
+    print("/dev/gps0:", gps0 or "saknas")
+    print("\n== Tjänster")
+    gpsd_active = _run(["systemctl", "is-active", "gpsd"]) or "okänt"
+    mm_active = _run(["systemctl", "is-active", "ModemManager"]) or "inte installerad"
+    print("gpsd:", gpsd_active)
+    print("ModemManager:", mm_active)
+    print("\n== gpsd (läser upp till 10 s)")
+    s = _gps_sample(cfg.gpsd_host, cfg.gpsd_port)
+    if not s["reachable"]:
+        print("Ingen kontakt med gpsd:", s["error"])
+    else:
+        print("Enheter i gpsd:", ", ".join(s["devices"]) or "inga")
+        print(f"Positionsmeddelanden: {s['tpv']}, bästa läge: {['ingen', 'ingen fix', '2D-fix', '3D-fix'][min(s['best_mode'], 3)]}"
+              + (f", satelliter: {s['sats']}" if s["sats"] is not None else ""))
+
+    print("\n== Slutsats")
+    if not ttys and not by_id:
+        print("Pi:n hittar ingen USB-GPS. Kontrollera kabeln, prova en annan USB-port och kör kommandot igen.\n"
+              "Syns mottagaren under USB-enheter men inte som serieport saknas drivrutin – skicka utskriften ovan.")
+        return 1
+    if mm_active == "active":
+        print("ModemManager är igång och kan låsa GPS:en. Kör:\n"
+              "  sudo systemctl disable --now ModemManager && sudo systemctl mask ModemManager\n"
+              "och dra sedan ur och sätt i GPS:en.")
+        return 1
+    if not s["reachable"]:
+        print("gpsd körs inte. Kör:  sudo systemctl restart gpsd   (eller uppdatera bilenheten från appen)")
+        return 1
+    if not s["devices"]:
+        dev = gps0 or ttys[0]
+        print(f"gpsd läser inte mottagaren. Kör:  sudo gpsdctl add {dev}\n"
+              "Uppdatera bilenheten från appen så sker det automatiskt i fortsättningen.")
+        return 1
+    if s["tpv"] == 0:
+        print("gpsd har mottagaren men får inga data. Dra ur och sätt i GPS:en (gärna via en kort USB-förlängning).")
+        return 1
+    if s["best_mode"] < 2:
+        print("GPS:en fungerar men har ingen fix ännu. Placera den med fri sikt mot himlen (inte inomhus).\n"
+              "Första gången kan det ta upp till 15 minuter; därefter brukar det ta under en minut.")
+        return 0
+    print("Allt fungerar – GPS:en har fix.")
     return 0
 
 

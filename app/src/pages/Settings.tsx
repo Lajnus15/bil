@@ -8,7 +8,7 @@ import { download, share } from '../lib/share';
 import { BluetoothCard } from '../components/Bluetooth';
 import { UpdatesCard } from '../components/Updates';
 import { shareToken } from '../lib/native';
-import { dateTime } from '../lib/format';
+import { dateTime, gpsState } from '../lib/format';
 import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, places, problemOps, savePlace, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
 import type { Place, Vehicle } from '../lib/types';
 
@@ -175,7 +175,9 @@ function DeviceCard() {
       {!st ? <p class="muted small">Ingen kontakt med bilenheten.</p> : (
         <div class="list">
           <ListRow icon={<IconCar size={18} />} tone={lg?.running ? 'ok' : 'warn'} label="Loggning" value={lg?.running ? 'Aktiv' : 'Stoppad'} />
-          <ListRow icon={<IconSatellite size={18} />} tone={lg?.has_fix ? 'ok' : 'warn'} label="GPS" value={lg?.has_fix ? `${lg.satellites ?? '?'} satelliter` : 'Ingen fix'} />
+          <ListRow icon={<IconSatellite size={18} />} tone={gpsState(lg).tone === 'bad' ? 'warn' : gpsState(lg).tone} label="GPS" value={gpsState(lg).text} />
+          {lg?.device?.path && <ListRow label="GPS-mottagare" value={`${lg.device.path}${lg.device.driver ? ` (${lg.device.driver})` : ''}`} />}
+          {gpsState(lg).problem && <p class="gps-problem">Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
           <ListRow icon={<IconClock size={18} />} label="GPS-tid" value={lg?.gps_time ? dateTime(lg.gps_time) : '–'} />
           <ListRow icon={<IconShield size={18} />} label="Senaste backup" value={backupLabel(st.last_backup, st.backup_count)} />
           <ListRow icon={<IconRoute size={18} />} label="Resor / GPS-punkter" value={`${st.trip_count} / ${st.point_count.toLocaleString('sv-SE')}`} />
