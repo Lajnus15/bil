@@ -334,6 +334,28 @@ class Journal:
             self._op_store(op_id, result)
         return result
 
+    def delete_odometer(self, reading_id: int, *, op_id: str | None = None, reason: str | None = None,
+                        client_id: str | None = None) -> dict:
+        """Tar bort en felaktig avläsning. Värdena finns kvar i ändringsloggen."""
+        done = self._op_done(op_id)
+        if done is not None:
+            return done
+        with transaction(self.conn):
+            existing = self.conn.execute("SELECT * FROM odometer_readings WHERE id = ?", (reading_id,)).fetchone()
+            if existing is None:
+                # Redan borttagen (t.ex. från en annan telefon) – samma slutresultat.
+                result = {"status": "ok", "deleted": reading_id}
+            else:
+                rev = existing["revision"] + 1
+                why = reason or f"borttagen ({existing['kind']} {existing['year']})"
+                for f in ("value_km", "reading_date", "note"):
+                    if existing[f] is not None:
+                        _audit(self.conn, "odometer", reading_id, f, existing[f], None, rev, why, client_id, op_id)
+                self.conn.execute("DELETE FROM odometer_readings WHERE id = ?", (reading_id,))
+                result = {"status": "ok", "deleted": reading_id}
+            self._op_store(op_id, result)
+        return result
+
     def estimate_odometers(self, year: int) -> dict[int, dict]:
         """Beräknad mätarställning per resa utifrån senaste kända värde + körsträcka.
 

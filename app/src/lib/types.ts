@@ -63,6 +63,8 @@ export interface Summary extends PeriodSummary {
 export interface OdometerReading {
   id: number; year: number; kind: 'year_start' | 'year_end' | 'other'; value_km: number;
   reading_date: string | null; note: string | null; revision: number;
+  /** Satt för avläsningar som ännu bara finns i utkorgen. */
+  op_id?: string;
 }
 
 export interface Vehicle { registration: string | null; description: string | null; default_driver: string | null; company: string | null; revision: number }

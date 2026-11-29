@@ -52,6 +52,12 @@ class GeocodeIn(BaseModel):
     source: str = "nominatim"
 
 
+class OpIn(BaseModel):
+    op_id: str | None = None
+    reason: str | None = None
+    client_id: str | None = None
+
+
 class OdometerIn(BaseModel):
     year: int
     kind: str
@@ -291,6 +297,10 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     def put_odometer(reading_id: int, body: OdometerIn, j: Journal = Depends(journal)):
         return j.set_odometer(body.year, body.kind, body.value_km, body.reading_date, body.note,
                               op_id=body.op_id, reason=body.reason, client_id=body.client_id, reading_id=reading_id)
+
+    @app.post("/api/odometer/{reading_id}/delete", dependencies=auth)
+    def delete_odometer(reading_id: int, body: OpIn, j: Journal = Depends(journal)):
+        return j.delete_odometer(reading_id, op_id=body.op_id, reason=body.reason, client_id=body.client_id)
 
     # ------------------------------------------------------------------ fordon, platser
     @app.get("/api/vehicle", dependencies=auth)

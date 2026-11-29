@@ -82,6 +82,8 @@ Fliken **Mätare**:
 - Ange mätarställningen **1 januari** och **31 december** varje år.
 - Lägg gärna in avläsningar under året, till exempel vid service.
 - Sidan jämför körsträckan enligt mätaren med den registrerade sträckan.
+- Har du skrivit fel trycker du på **papperskorgen** bredvid avläsningen. Borttagningen går att ångra och
+  sparas i ändringsloggen.
 
 GPS-sträckan används aldrig som officiell mätarställning. Saknas mätarställning för en resa räknar appen fram den
 från senast kända värde och körd sträcka. Sådana värden markeras med `*` i rapporten.

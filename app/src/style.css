@@ -570,3 +570,7 @@ input[type=range]:focus { box-shadow: none; }
 .pin-marker::before { content: ''; position: absolute; left: 3px; top: 0; width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--kind); box-shadow: 0 3px 8px rgba(0,0,0,0.3); border: 2px solid #fff; }
 .pin-marker span { position: absolute; left: 13px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
 .radius-circle { stroke: var(--kind); fill: var(--kind); fill-opacity: 0.12; stroke-width: 2; }
+.odo-actions { display: inline-flex; align-items: center; gap: 8px; }
+.icon-btn.small-icon { width: 36px; height: 36px; box-shadow: none; background: transparent; color: var(--muted); flex: none; }
+.icon-btn.small-icon.danger:hover, .icon-btn.small-icon.danger:active { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.list-row .icon-btn.small-icon { margin-right: -6px; }

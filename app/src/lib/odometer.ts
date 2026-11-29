@@ -15,8 +15,13 @@ export function readingsWithPending(): OdometerReading[] {
   for (const op of outbox.value) {
     if (op.kind !== 'odometer' || op.state === 'failed') continue;
     const p = op.payload;
+    if (p.delete) {
+      const j = list.findIndex((r) => r.id === p.id);
+      if (j >= 0) list.splice(j, 1);
+      continue;
+    }
     const i = p.kind !== 'other' ? list.findIndex((r) => r.year === p.year && r.kind === p.kind) : -1;
-    const row: OdometerReading = { id: -1, year: p.year, kind: p.kind, value_km: p.value_km, reading_date: p.reading_date ?? null, note: p.note ?? null, revision: 0 };
+    const row: OdometerReading = { id: -1, year: p.year, kind: p.kind, value_km: p.value_km, reading_date: p.reading_date ?? null, note: p.note ?? null, revision: 0, op_id: op.op_id };
     if (i >= 0) list[i] = { ...list[i], ...row, id: list[i].id }; else list.push(row);
   }
   return list;

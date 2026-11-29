@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
 import { Card, Empty, Field, PageHeader, PeriodStepper } from '../components/ui';
-import { IconGauge } from '../components/icons';
+import { IconGauge, IconTrash } from '../components/icons';
 import { km, num0, periodBounds } from '../lib/format';
 import { readingFor, readingsWithPending } from '../lib/odometer';
-import { saveOdometer, showToast, trips } from '../lib/store';
+import { deleteOdometer, saveOdometer, showToast, trips } from '../lib/store';
+import type { OdometerReading } from '../lib/types';
 import { summarize } from '../lib/summary';
 
 export function Odometer() {
@@ -22,6 +23,18 @@ export function Odometer() {
   const meterKm = ys != null && ye != null ? ye - ys : null;
   const diffKm = meterKm != null ? meterKm - sum.total_km : null;
   const pct = meterKm ? Math.min(100, (sum.total_km / meterKm) * 100) : null;
+
+  function remove(r: OdometerReading | undefined) {
+    if (!r) return;
+    const when = r.kind === 'year_start' ? `årets början ${r.year}` : r.kind === 'year_end' ? `årets slut ${r.year}` : r.reading_date ?? '';
+    if (!confirm(`Ta bort avläsningen ${num0(r.value_km)} km (${when})? Borttagningen sparas i ändringsloggen.`)) return;
+    setEditing(null);
+    void deleteOdometer(r);
+  }
+  const rowFor = (kind: 'year_start' | 'year_end') => readings.find((r) => r.kind === kind);
+  const trash = (r: OdometerReading | undefined, label: string) => (
+    <button class="icon-btn small-icon danger" aria-label={label} title={label} onClick={() => remove(r)}><IconTrash size={18} /></button>
+  );
 
   async function submit(kind: 'year_start' | 'year_end' | 'other') {
     const raw = kind === 'other' ? vals.other : vals[kind];
@@ -49,7 +62,10 @@ export function Odometer() {
       {v != null && editing !== k ? (
         <div class="odo-value-row">
           <span class="odo-value">{num0(v)}<span class="unit">km</span></span>
-          <button class="btn-ghost small" onClick={() => setEditing(k)}>Ändra</button>
+          <span class="odo-actions">
+            <button class="btn-ghost small" onClick={() => setEditing(k)}>Ändra</button>
+            {trash(rowFor(k), `Ta bort ${title.toLowerCase()}`)}
+          </span>
         </div>
       ) : (
         <Field label={v != null ? 'Ny mätarställning (ändringen loggas)' : 'Ange mätarställning'}>{input(k, 'km')}</Field>
@@ -87,7 +103,7 @@ export function Odometer() {
         </div>
         {readings.filter((r) => r.kind === 'other').length === 0 ? <Empty icon={<IconGauge size={26} />}>Inga övriga avläsningar.</Empty> : (
           <div class="list">{readings.filter((r) => r.kind === 'other').map((r, i) => (
-            <div class="list-row" key={`${r.id}-${i}`}><span class="lr-label">{r.reading_date}{r.note && <span class="muted"> · {r.note}</span>}</span><span class="lr-value">{num0(r.value_km)} km</span></div>
+            <div class="list-row" key={`${r.id}-${i}`}><span class="lr-label">{r.reading_date}{r.note && <span class="muted"> · {r.note}</span>}</span><span class="lr-value">{num0(r.value_km)} km</span>{trash(r, `Ta bort avläsningen ${r.reading_date ?? ''}`)}</div>
           ))}</div>
         )}
       </Card>

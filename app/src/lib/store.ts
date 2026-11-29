@@ -128,6 +128,28 @@ export function saveTrip(t: Trip, changes: Partial<TripEditable>, reason?: strin
   return enqueue('trip_patch', { changes, reason: reason || null }, { trip_id: t.id, base_revision: t.revision });
 }
 export const saveOdometer = (p: Record<string, any>) => enqueue('odometer', p);
+
+/** Tar bort en avläsning. En som ännu inte synkats plockas bara ur utkorgen. Går att ångra. */
+export async function deleteOdometer(r: OdometerReading) {
+  const restore = { year: r.year, kind: r.kind, value_km: r.value_km, reading_date: r.reading_date, note: r.note };
+  let op: Op | null = null;
+  if (r.id < 0) {
+    const pending = outbox.value.find((o) => o.op_id === r.op_id);
+    if (pending) await discardOp(pending);
+  } else {
+    op = await enqueue('odometer', { delete: true, id: r.id, year: r.year, kind: r.kind });
+  }
+  showToast('Avläsningen borttagen', {
+    tone: 'info',
+    action: {
+      label: 'Ångra',
+      run: async () => {
+        const still = op && outbox.value.find((o) => o.op_id === op!.op_id && o.state === 'pending');
+        if (still) await discardOp(still); else await saveOdometer(restore);
+      },
+    },
+  });
+}
 export const saveVehicle = (changes: Record<string, any>) => enqueue('vehicle', { changes });
 export const savePlace = (data: Record<string, any>, id?: number, applyToPast = false) =>
   enqueue('place', { data, id, apply_to_past: applyToPast });
@@ -157,6 +179,7 @@ async function send(op: Op): Promise<any> {
           reason: op.payload.reason, client_id: cid, force: !!op.payload.force },
       });
     case 'odometer':
+      if (op.payload.delete) return api(`odometer/${op.payload.id}/delete`, { method: 'POST', json: { op_id: op.op_id, client_id: cid } });
       return op.payload.id
         ? api(`odometer/${op.payload.id}`, { method: 'PUT', json: { ...op.payload, op_id: op.op_id, client_id: cid } })
         : api('odometer', { method: 'POST', json: { ...op.payload, op_id: op.op_id, client_id: cid } });

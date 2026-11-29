@@ -278,3 +278,22 @@ def test_place_applies_to_past_trips(client):
     hist = [h for h in client.get("/api/sync", params={"audit_after": 0}).json()["audit"]
             if h["entity"] == "place" and h["field"] == "applied"]
     assert hist
+
+
+def test_odometer_delete(client):
+    r = client.post("/api/odometer", json={"year": 2025, "kind": "other", "value_km": 12345, "note": "fel"}).json()
+    rid = r["reading"]["id"]
+    body = {"op_id": "del-1", "client_id": "tel"}
+    assert client.post(f"/api/odometer/{rid}/delete", json=body).json()["deleted"] == rid
+    # Idempotent: samma op igen, och en redan borttagen avläsning, ger inget fel.
+    assert client.post(f"/api/odometer/{rid}/delete", json=body).status_code == 200
+    assert client.post(f"/api/odometer/{rid}/delete", json={"op_id": "del-2"}).status_code == 200
+    assert all(x["id"] != rid for x in client.get("/api/odometer").json())
+    sync = client.get("/api/sync").json()
+    assert all(x["id"] != rid for x in sync["odometer"])
+    log = [a for a in sync["audit"] if a["entity"] == "odometer" and a["entity_id"] == rid]
+    assert any(a["new_value"] is None and float(a["old_value"]) == 12345 for a in log)
+    # Årets början kan läggas in igen efter borttagning.
+    ys = client.post("/api/odometer", json={"year": 2025, "kind": "year_start", "value_km": 1000}).json()["reading"]["id"]
+    client.post(f"/api/odometer/{ys}/delete", json={})
+    assert client.post("/api/odometer", json={"year": 2025, "kind": "year_start", "value_km": 1100}).json()["reading"]["value_km"] == 1100
