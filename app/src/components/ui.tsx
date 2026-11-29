@@ -194,11 +194,14 @@ export function CountUp({ value, format }: { value: number; format: (v: number) 
 export function ListRow({ icon, label, value, href, onClick, tone }: {
   icon?: ComponentChildren; label: ComponentChildren; value?: ComponentChildren; href?: string; onClick?: () => void; tone?: string;
 }) {
+  // Långa värden ("för 8 h sedan (misslyckades)") läggs som en sammanfattning under rubriken (som i One UI);
+  // korta ("På", "3 st") står till höger.
+  const stacked = typeof value === 'string' && value.length > 14;
   const inner = (
     <>
       {icon && <span class={`lr-icon ${tone ?? ''}`}>{icon}</span>}
-      <span class="lr-label">{label}</span>
-      {value != null && <span class="lr-value">{value}</span>}
+      <span class="lr-label">{label}{stacked && <span class="lr-summary">{value}</span>}</span>
+      {value != null && !stacked && <span class="lr-value">{value}</span>}
       {(href || onClick) && <IconChevronRight size={18} class="lr-chev" />}
     </>
   );
