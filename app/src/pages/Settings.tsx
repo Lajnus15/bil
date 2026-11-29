@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, Empty, Field, ListRow, PageHeader } from '../components/ui';
-import { IconAlert, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconPlus, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
+import { IconAlert, IconGpsReceiver, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconPlus, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
 import { api, apiBlob, setToken } from '../lib/api';
 import { appVersionLabel } from '../lib/version';
 import { clearPairing, getPairing, isNative, Pi, shortFingerprint } from '../lib/native';
@@ -176,7 +176,7 @@ function DeviceCard() {
         <div class="list">
           <ListRow icon={<IconCar size={18} />} tone={lg?.running ? 'ok' : 'warn'} label="Loggning" value={lg?.running ? 'Aktiv' : 'Stoppad'} />
           <ListRow icon={<IconSatellite size={18} />} tone={gpsState(lg).tone === 'bad' ? 'warn' : gpsState(lg).tone} label="GPS" value={gpsState(lg).text} />
-          {lg?.device?.path && <ListRow label="GPS-mottagare" value={`${lg.device.path}${lg.device.driver ? ` (${lg.device.driver})` : ''}`} />}
+          {lg?.device?.path && <ListRow icon={<IconGpsReceiver size={18} />} tone="ok" label="GPS-mottagare" value={`${lg.device.path}${lg.device.driver ? ` (${lg.device.driver})` : ''}`} />}
           {gpsState(lg).problem && <p class="gps-problem">Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
           <ListRow icon={<IconClock size={18} />} label="GPS-tid" value={lg?.gps_time ? dateTime(lg.gps_time) : '–'} />
           <ListRow icon={<IconShield size={18} />} label="Senaste backup" value={backupLabel(st.last_backup, st.backup_count)} />
