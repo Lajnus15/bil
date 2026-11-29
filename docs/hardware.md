@@ -1,63 +1,70 @@
 # Hårdvara
 
-| Del | Rekommendation |
-|---|---|
-| Dator | Raspberry Pi 4/5 (eller Zero 2 W för lägre förbrukning) |
-| Lagring | USB-SSD eller high-endurance microSD (tål många skrivningar och strömavbrott bättre) |
-| GPS | USB-GPS med u-blox-chip (t.ex. u-blox 7/8-baserad "VK-162"); fungerar direkt med gpsd |
-| Matning | Tändningsstyrd 12 V (säkringsdosa, "add-a-fuse") → DC-DC 12→5 V, minst 3 A (Pi 4) / 5 A (Pi 5), med brett ingångsområde (8–36 V) och skydd mot spänningstransienter |
-| Säker avstängning (valfritt) | UPS-/supercap-modul som håller Pi:n vid liv ≥ 20 s, plus tändningssignal till en GPIO |
+## Inköpslista
+
+| Del | Rekommendation | Kommentar |
+|---|---|---|
+| Dator | **Raspberry Pi 4 eller 5** | Har inbyggt Wi-Fi och Bluetooth. Zero 2 W fungerar också och drar mindre ström |
+| Lagring | **High endurance-microSD** eller USB-SSD | Tål många skrivningar och strömavbrott bättre än vanliga kort |
+| GPS | **USB-GPS med u-blox-chip**, t.ex. VK-162 (u-blox 7/8) | Fungerar direkt. Andra USB-GPS med NMEA fungerar också |
+| Strömförsörjning | **Tändningsstyrd 12 V** → **DC-DC 12→5 V** | Minst 3 A för Pi 4 och 5 A för Pi 5. Brett ingångsområde (8–36 V) och skydd mot spänningstransienter |
+| Uttag i säkringsdosan | **"Add-a-fuse"**, säkringshållare för tändningsstyrd säkring | Ger 12 V bara när tändningen är på |
+| *Valfritt:* UPS | UPS- eller supercap-modul som håller Pi:n igång i minst 20 s | För kontrollerad avstängning. Se [tändningssignal](#valfritt-tändningssignal-och-ups) |
+
+```mermaid
+flowchart LR
+    F["Säkringsdosa<br/>(tändningsstyrd)"] -- "12 V" --> DC["DC-DC<br/>12 → 5 V"]
+    DC -- "5 V USB-C" --> PI["Raspberry Pi"]
+    GPS["USB-GPS"] -- "USB<br/>(gärna förlängning)" --> PI
+    F -. "valfritt: tändningssignal<br/>via optokopplare" .-> PI
+```
 
 ## Strömförsörjning
 
-Pi:n får ström när tändningen slås på och startar automatiskt. Systemet är byggt för att klara
-**plötsliga strömavbrott utan UPS**:
+Pi:n får ström när tändningen slås på och startar automatiskt. När tändningen slås av försvinner strömmen, och
+det är **inget problem**. Systemet är byggt för att klara plötsliga strömavbrott:
 
-* SQLite körs i WAL-läge med `synchronous=FULL` – varje commit är beständig. GPS-punkter skrivs var 5:e sekund.
-* Rådata (`gps_points`) och avslutade resor skyddas av triggers mot ändring.
-* Vid start kontrolleras databasens integritet; om den är skadad flyttas den undan och senaste giltiga backup återställs.
-* En resa som var öppen när strömmen bröts återupptas (avbrott < 5 min, t.ex. tankning) eller avslutas vid sista kända position.
-* journald loggar till RAM för att minska slitage.
+- Databasen skriver varje ändring säkert (SQLite med WAL och `synchronous=FULL`). GPS-punkter sparas var 5:e
+  sekund.
+- Vid start kontrolleras databasen. Är den skadad återställs den senaste giltiga säkerhetskopian automatiskt.
+- En resa som pågick när strömmen bröts fortsätter om bilen startas igen inom 5 minuter, till exempel efter en
+  tankning. Annars avslutas den vid sista kända position.
+- Systemloggar skrivs till RAM för att spara på minneskortet.
 
-### Med tändningssignal och UPS (rekommenderas för maximal livslängd på lagringen)
+### Valfritt: tändningssignal och UPS
 
-1. Koppla tändningsplus via **optokopplare** (t.ex. PC817 med seriemotstånd ~2,2 kΩ) så att GPIO dras till jord när tändningen är på.
-   Koppla aldrig 12 V direkt till en GPIO.
-2. Sätt i `/etc/korjournal/config.toml`:
+Med en UPS-modul och en tändningssignal stängs Pi:n av kontrollerat, vilket ger minneskortet längst livslängd.
+
+1. Koppla tändningsplus via en **optokopplare** (t.ex. PC817 med seriemotstånd på ca 2,2 kΩ), så att GPIO-ingången
+   dras till jord när tändningen är på.
+
+   > [!WARNING]
+   > Koppla aldrig 12 V direkt till en GPIO-pinne. Den tål bara 3,3 V.
+
+2. Ange ingången i `/etc/korjournal/config.toml`:
    ```toml
    ignition_gpio = 17          # BCM-nummer
-   ignition_active_low = true  # optokopplare drar ingången till jord
+   ignition_active_low = true  # optokopplaren drar ingången till jord
    ignition_off_delay_s = 5
    ```
-3. `sudo systemctl restart korjournal-power`
+3. Starta om tjänsten:
+   ```bash
+   sudo systemctl restart korjournal-power
+   ```
 
-När tändningen varit av i 5 s stoppas loggern (data skrivs), en backup tas om den senaste är äldre än en timme
-och Pi:n stängs av. UPS-modulen ska bryta strömmen efter att Pi:n stängts av (de flesta moduler gör det automatiskt).
+När tändningen varit av i 5 sekunder sparas allt, en säkerhetskopia tas om den senaste är äldre än en timme, och
+Pi:n stängs av. UPS-modulen bryter sedan strömmen.
 
 ## GPS
 
-* Placera antennen med fri sikt mot himlen (under vindrutan/bakrutan, inte under metalltak).
-* Första fix efter kallstart kan ta 30–60 s. Resor där bilen kör iväg innan fix får sin startpunkt från sista kända parkeringsposition.
-* Tiden tas från GPS:en (Pi:n saknar realtidsklocka och internet). chrony synkar systemklockan från gpsd.
+- Placera GPS:en med **fri sikt mot himlen**, under vindrutan eller bakrutan och inte under metalltak.
+- Använd gärna en **kort USB-förlängningskabel**, så att GPS:en sitter en bit från Pi:n. Vissa GPS:er störs av Pi:ns
+  radio.
+- Första gången en ny GPS används kan det ta upp till 15 minuter innan den har position. Sedan tar det oftast under
+  en minut.
+- Kör bilen iväg innan GPS:en har fått position räknas resan ändå från parkeringsplatsen, eftersom sista kända
+  position används som startpunkt.
+- Klockan tas från GPS:en, eftersom Pi:n saknar batteriklocka och internet i bilen.
 
-## Felsökning: GPS:en hittas inte
-
-Appen visar **"GPS-mottagare hittas inte"** när bilenheten inte får några data från GPS:en. Kör på Pi:n:
-
-```bash
-sudo korjournal-admin gps-status
-```
-
-Kommandot visar USB-enheter, serieportar, om gpsd och ModemManager körs, vad gpsd ser och om det finns fix –
-och avslutar med vad som är fel och vad du ska göra.
-
-Installationen gör följande för att GPS:en ska hittas varje gång (även efter ur- och isättning):
-
-* udev-regeln `/etc/udev/rules.d/99-korjournal-gps.rules` ger mottagaren det fasta namnet `/dev/gps0`, hindrar
-  ModemManager från att röra den och talar om för gpsd när den kopplas in.
-* ModemManager stängs av (Pi:n har inget modem; den skickar annars AT-kommandon som låser GPS:en).
-* `korjournal-gpswatch.timer` kontrollerar varje minut att gpsd läser från mottagaren och lägger annars till den
-  igen.
-
-Tips: vissa GPS-pucks störs av Pi:ns egen radio eller drar mycket ström – en kort USB-förlängningskabel (så att
-GPS:en sitter en bit från Pi:n) hjälper ofta. Första fixen kan ta upp till 15 minuter med en ny mottagare.
+GPS:en får alltid det fasta namnet `/dev/gps0`, oavsett USB-port och hur många gånger den kopplas ur och i.
+Hittas den inte, se [Felsökning → GPS](felsokning.md#gps-mottagaren-hittas-inte).

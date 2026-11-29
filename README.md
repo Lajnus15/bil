@@ -1,91 +1,95 @@
-# Körjournal – Raspberry Pi + mobilapp
+# Körjournal
 
-Automatisk digital körjournal för en företagsbil. En Raspberry Pi med USB-GPS registrerar
-alla resor och lagrar dem lokalt i SQLite. Användaren klassificerar och kompletterar resorna i en
-mobilapp (PWA) via telefonens surfzon. Ingen molntjänst, ingen extern databas, ingen permanent
-internetanslutning.
+**Automatisk körjournal för företagsbilen – utan molntjänst.**
+En Raspberry Pi i bilen registrerar varje resa med GPS. I mobilappen klassificerar du resorna som tjänst eller
+privat med ett tryck och tar fram en körjournal enligt Skatteverkets krav.
 
+[**Ladda ner appen**](https://github.com/Lajnus15/bil/releases/latest) ·
+[Installation](docs/installation.md) ·
+[Användning](docs/anvandning.md) ·
+[Felsökning](docs/felsokning.md)
+
+<p align="center">
+  <img src="docs/images/oversikt.png" width="240" alt="Översikt med månadens körning och resor att klassificera">
+  &nbsp;
+  <img src="docs/images/resor.png" width="240" alt="Reselista med snabbklassificering">
+  &nbsp;
+  <img src="docs/images/resa.png" width="240" alt="En resa med rutt, statistik och klassificering">
+</p>
+
+## Funktioner
+
+- **Helt automatisk registrering.** Bilenheten startar med tändningen, loggar GPS-positionen och känner av när en
+  resa börjar och slutar. Korta stopp, GPS-bortfall i tunnlar och strömavbrott hanteras.
+- **Klassificera med ett tryck.** Tryck *Tjänst* eller *Privat*, eller svep resekortet åt höger eller vänster.
+  Sparade platser fyller i kund, adress och syfte automatiskt.
+- **Körjournal för Skatteverket.** PDF och Excel per månad eller år, med mätarställningar, adresser, ärenden,
+  sammanställning och ändringslogg.
+- **Fungerar utan anslutning.** Telefonen har en komplett kopia av körjournalen. Allt går att titta på, ändra och
+  skapa rapporter av även när du inte är i bilen.
+- **Synk via Bluetooth.** Nya resor hämtas automatiskt när du sätter dig i bilen, även när appen är stängd, och du
+  får en notis om resor att klassificera.
+- **Uppdatering med en knapp**, både för appen och för bilenheten.
+- **Inga konton eller moln.** All data lagras i bilen och i din telefon.
+
+## Så fungerar det
+
+```mermaid
+flowchart LR
+    subgraph Bilen
+        T["Tändning 12 V"] --> PI
+        GPS["USB-GPS"] --> PI
+        PI["Bilenhet (Raspberry Pi)<br/>registrerar resor<br/>lagrar allt lokalt"]
+    end
+    subgraph Telefonen
+        APP["Körjournal-appen<br/>klassificera, rapporter<br/>fungerar offline"]
+    end
+    PI <-- "Bluetooth (automatiskt)" --> APP
+    PI <-- "Surfzon (Wi-Fi)" --> APP
+    APP -. "mobildata: karta, adresser,<br/>uppdateringar" .-> NET(("Internet"))
 ```
- Bilens 12 V (tändning) ─► DC-DC 5 V ─► Raspberry Pi ◄── USB-GPS
-                                           │  gpsd → korjournal-logger → SQLite (WAL)
-                                           │  korjournal-api (HTTPS :443) + PWA
-                                           ▼
-                            Telefonens surfzon (Wi-Fi)  ◄──►  Android-telefon (PWA)
-                                                              • offline-cache + utkorg
-                                                              • kartor/adresser via mobildata
-```
 
-## Innehåll
+Bilenheten får ström när tändningen slås på och startar själv. Du behöver inte göra något när du kör.
+Appen synkar via Bluetooth eller telefonens surfzon. Allt du ändrar sparas först i telefonen och skickas till
+bilen nästa gång de har kontakt.
+
+## Kom igång
+
+1. **Bygg bilenheten** – Raspberry Pi 4/5, USB-GPS och 12→5 V-omvandlare. Se [hårdvara](docs/hardware.md).
+2. **Installera programvaran** på Pi:n med ett kommando, medan den har internet:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/bootstrap.sh | sudo bash -s -- --ssid "Telefonens surfzon" --psk "lösenord"
+   ```
+3. **Installera appen** från [Releases](https://github.com/Lajnus15/bil/releases/latest), parkoppla den med
+   bilenheten och aktivera Bluetooth-synk.
+
+Steg för steg med bilder: **[Installation](docs/installation.md)**.
+
+## Dokumentation
+
+| | |
+|---|---|
+| [Installation](docs/installation.md) | Bilenhet, app, parkoppling och Bluetooth – steg för steg |
+| [Användning](docs/anvandning.md) | Klassificera resor, mätarställning, rapporter, uppdateringar |
+| [Hårdvara](docs/hardware.md) | Inköpslista, strömförsörjning, GPS och valfri tändningssignal |
+| [Felsökning](docs/felsokning.md) | GPS, anslutning, Bluetooth, versioner och uppdateringar |
+| [Teknik](docs/teknik.md) | Arkitektur, resedetektering, datamodell, synk, säkerhet |
+| [Utveckling](docs/utveckling.md) | Bygga, testa och släppa nya versioner |
+
+## Integritet och säkerhet
+
+- Resorna lagras bara i bilenheten och i din telefon. Det finns inga konton och ingen server på internet.
+- Trafiken mellan appen och bilen är krypterad. Via surfzonen används HTTPS och appen litar bara på den bilenhet
+  den parkopplats med. Via Bluetooth används AES-256 med en nyckel per telefon.
+- Ursprungliga GPS-data kan aldrig ändras. Varje manuell ändring loggas med tid, gammalt och nytt värde och
+  orsak, så att körjournalen kan granskas.
+
+## Projektstruktur
 
 | Katalog | Innehåll |
 |---|---|
-| `pi/korjournal/logger/` | GPS-läsning (gpsd), resedetektering (tillståndsmaskin), lagring |
-| `pi/korjournal/journal.py` | Klassificering, ändringslogg, mätarställning, sammanställningar |
-| `pi/korjournal/api/` | REST-API (FastAPI) som även serverar appen |
-| `pi/korjournal/reports/` | Körjournal som PDF och Excel (Skatteverkets uppgifter) |
-| `pi/korjournal/backup.py` | Säkerhetskopior, rotation, korruptionsskydd, export |
-| `pi/korjournal/power.py` | Valfri tändningssignal → säker avstängning |
-| `app/` | PWA (Preact + Vite, Leaflet, IndexedDB) |
-| `deploy/` | `install.sh`, systemd-enheter, certifikat- och nätverksskript |
-| `docs/` | [Hårdvara](docs/hardware.md), [Android-installation](docs/android.md), [Drift och funktion](docs/drift.md) |
-
-## Snabbstart (Raspberry Pi)
-
-1. Flasha Raspberry Pi OS Lite (64-bit, Bookworm eller senare) och koppla in hårdvaran ([docs/hardware.md](docs/hardware.md)).
-2. Anslut Pi:n till internet (t.ex. hemmets Wi-Fi) och kör ett enda kommando:
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/bootstrap.sh | sudo bash -s -- --ssid "Telefonens surfzon" --psk "surfzonslösenord"
-   ```
-   Det laddar ner senaste färdiga version och installerar gpsd, chrony (tid från GPS), avahi, Bluetooth-tjänsten,
-   TLS-certifikat, nätverksprofiler och systemd-tjänster, och frågar efter ett lösenord till appen.
-3. Installera Android-appen från [Releases](https://github.com/Lajnus15/bil/releases/latest) och parkoppla
-   den med bilenheten enligt [docs/android.md](docs/android.md).
-
-Därefter uppdateras både appen och bilenheten med en knapp i appen (*Inställningar → Uppdateringar*).
-
-## Android-appen
-
-`app/` byggs både som webbapp och som Android-app (Capacitor, `app/android/`). GitHub Actions
-(`.github/workflows/android.yml`) bygger en signerad APK vid varje ändring i `app/` och publicerar den under
-Releases tillsammans med bilenhetens versionspaket (`korjournal-pi.tar.gz`) och `version.json`.
-Appen kommunicerar med Pi:n via ett eget plugin (`PiPlugin.java`): via surfzonen (HTTPS, hittar bilenheten med
-mDNS och litar bara på den parkopplade enhetens certifikat) eller via Bluetooth LE ("HTTP över BLE", AES-256-GCM,
-se `pi/korjournal/ble/codec.py` och `BleCodec.java`). Med Android 12+ väcker `CompanionDeviceManager` appen när
-bilenheten kommer inom räckvidd och nya resor hämtas i bakgrunden.
-
-APK:n signeras med `app/android/korjournal-sideload.keystore` (incheckad, så att uppdateringar kan installeras
-ovanpå varandra). Vill du använda en egen, hemlig nyckel: lägg in hemligheterna `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` och `ANDROID_KEY_PASSWORD` i repots inställningar. Observera att
-appen då måste avinstalleras en gång innan versionen med ny nyckel kan installeras.
-
-## Utveckling
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install -e 'pi[test]'
-.venv/bin/pytest pi
-```
-
-Demodata och lokal körning utan Pi:
-
-```bash
-export KORJOURNAL_CONFIG=$PWD/dev/config.toml KORJOURNAL_DB=$PWD/dev/k.db KORJOURNAL_BACKUP_DIR=$PWD/dev/backups KORJOURNAL_STATUS=$PWD/dev/status.json KORJOURNAL_STATIC=$PWD/app/dist
-```
-
-```bash
-.venv/bin/korjournal-admin demo --days 30 --classify
-```
-
-```bash
-.venv/bin/korjournal-admin set-password --password demo123
-```
-
-```bash
-(cd app && npm install && npm run build)
-```
-
-```bash
-.venv/bin/korjournal-api --no-tls --port 8080
-```
-
-Öppna http://localhost:8080. GPS kan även spelas upp från fil: `korjournal-logger --replay spår.jsonl`
-(gpsd-JSON, en TPV per rad).
+| [`pi/`](pi) | Bilenhetens programvara (Python): GPS-loggning, resedetektering, API, rapporter, Bluetooth, uppdatering |
+| [`app/`](app) | Appen (Preact + Vite), som webbapp och Android-app (Capacitor, [`app/android/`](app/android)) |
+| [`deploy/`](deploy) | Installation (`bootstrap.sh`, `install.sh`), systemd-tjänster, udev, certifikat, nätverk |
+| [`docs/`](docs) | Dokumentation |
+| [`.github/workflows/release.yml`](.github/workflows/release.yml) | Testar, bygger och publicerar app och bilenhet vid varje ändring |

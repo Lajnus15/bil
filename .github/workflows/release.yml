@@ -145,7 +145,7 @@ jobs:
           Kontrollera efter installationen att Inställningar → Om appen visar ${KJ_VERSION_NAME}.
           Bilenhet: uppdateras från appen, eller installeras med
           curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/deploy/bootstrap.sh | sudo bash -s -- --ssid \"…\" --psk \"…\"
-          Instruktioner: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/android.md"
+          Instruktioner: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/installation.md"
           if gh release view android-latest >/dev/null 2>&1; then
             gh release edit android-latest --title "Körjournal ${KJ_VERSION_NAME}" --notes "$NOTES" --latest
           else
