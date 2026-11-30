@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Empty, PageHeader, Segmented, Skeleton } from '../components/ui';
 import { TripCard } from '../components/TripCard';
 import { TripsMap } from '../components/TripsMap';
-import { presetRange, RangePicker, rangeBounds, type Range } from '../components/RangePicker';
+import { presetRange, RangeBar, RangePicker, rangeBounds, type Range } from '../components/RangePicker';
 import { IconRoute } from '../components/icons';
 import { dayKey, km } from '../lib/format';
 import { loadRoutes, online, trips, withPending } from '../lib/store';
@@ -35,6 +35,7 @@ const VIEWS = [['list', 'Lista'], ['map', 'Karta']] as const;
 export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list' | 'map' }) {
   const f = (FILTERS.some(([k]) => k === filter) ? filter : 'all') as F;
   const [range, setRange] = useState<Range>(() => initialRange(f));
+  const [pickerOpen, setPickerOpen] = useState(false);
   const go = (o: { filter?: F; view?: 'list' | 'map' }) => {
     const p = new URLSearchParams();
     const nf = o.filter ?? f, nv = o.view ?? view;
@@ -63,16 +64,25 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
   useEffect(() => { if (view === 'map') void loadRoutes(list, s, e); }, [view, s, e, list.length]);
 
   const total = list.reduce((a, t) => a + t.distance_km, 0);
+  const filterOptions = FILTERS.map(([k, l]) => [k, k === 'unclassified' && todo ? `${l} (${todo})` : l] as const);
   return (
     <div class="page">
-      <PageHeader title="Resor" subtitle={`${list.length} resor · ${km(total)}${todo ? ` · ${todo} att klassificera` : ''}`} />
+      <PageHeader title="Resor" subtitle={view === 'map' ? undefined : `${list.length} resor · ${km(total)}${todo ? ` · ${todo} att klassificera` : ''}`} />
       <div class="toolbar">
         <Segmented label="Visa som" value={view} options={VIEWS} onChange={(v) => go({ view: v })} />
-        <RangePicker value={range} onChange={changeRange} />
-        <Segmented label="Filter" value={f} options={FILTERS.map(([k, l]) => [k, k === 'unclassified' && todo ? `${l} (${todo})` : l] as const)}
-          onChange={(v) => go({ filter: v })} />
+        {view === 'map' ? (
+          <>
+            <RangeBar value={range} onChange={changeRange} open={pickerOpen} onToggle={() => setPickerOpen(!pickerOpen)} />
+            {pickerOpen && <div class="reveal"><RangePicker value={range} onChange={changeRange} stepper={false} /></div>}
+          </>
+        ) : (
+          <>
+            <RangePicker value={range} onChange={changeRange} />
+            <Segmented label="Filter" value={f} options={filterOptions} onChange={(v) => go({ filter: v })} />
+          </>
+        )}
       </div>
-      {view === 'map' ? <TripsMap trips={list} /> :
+      {view === 'map' ? <TripsMap trips={list} filter={f} filters={filterOptions} onFilter={(v) => go({ filter: v as F })} /> :
       (trips.value.length === 0 && online.value === null) ? <Skeleton rows={4} /> :
         list.length === 0 ? (
           <Empty icon={<IconRoute size={28} />}>{f === 'unclassified' ? 'Allt är klassificerat för perioden.' : 'Inga resor för vald period.'}</Empty>

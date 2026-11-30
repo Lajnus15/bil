@@ -38,7 +38,7 @@ export function rangeLabel(r: Range): string {
   return `${fmt(f)} – ${fmt(parse(r.to))}`;
 }
 
-export function RangePicker({ value, onChange }: { value: Range; onChange: (r: Range) => void }) {
+export function RangePicker({ value, onChange, stepper = true }: { value: Range; onChange: (r: Range) => void; stepper?: boolean }) {
   const now = new Date();
   const f = parse(value.from);
   const stepable = value.kind === 'month' || value.kind === 'year';
@@ -57,7 +57,7 @@ export function RangePicker({ value, onChange }: { value: Range; onChange: (r: R
             onClick={() => onChange(k === 'custom' ? { kind: 'custom', from: value.from, to: value.to } : presetRange(k))}>{l}</button>
         ))}
       </div>
-      {stepable && (
+      {stepper && stepable && (
         <div class="stepper">
           <button class="icon-btn" onClick={() => step(-1)} aria-label="Föregående"><IconChevronLeft /></button>
           <span class="stepper-label">{rangeLabel(value)}</span>
@@ -72,6 +72,31 @@ export function RangePicker({ value, onChange }: { value: Range; onChange: (r: R
             onInput={(e) => { const v = (e.target as HTMLInputElement).value; if (v) onChange({ ...value, to: v }); }} /></label>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Kompakt period (kartvyn): "‹ November 2026 ›" – tryck på texten för alla periodval. */
+export function RangeBar({ value, onChange, open, onToggle }: {
+  value: Range; onChange: (r: Range) => void; open: boolean; onToggle: () => void;
+}) {
+  const now = new Date();
+  const f = parse(value.from);
+  const stepable = value.kind === 'month' || value.kind === 'year';
+  const step = (d: number) => {
+    const a = value.kind === 'month' ? new Date(f.getFullYear(), f.getMonth() + d, 1) : new Date(f.getFullYear() + d, 0, 1);
+    onChange(presetRange(value.kind, a));
+  };
+  const atEnd = value.kind === 'month'
+    ? f.getFullYear() === now.getFullYear() && f.getMonth() === now.getMonth()
+    : f.getFullYear() === now.getFullYear();
+  return (
+    <div class="stepper range-bar">
+      <button class="icon-btn" onClick={() => step(-1)} disabled={!stepable} aria-label="Föregående"><IconChevronLeft /></button>
+      <button class={`range-bar-label ${open ? 'open' : ''}`} onClick={onToggle} aria-expanded={open}>
+        {rangeLabel(value)}<IconChevronRight size={16} class="range-bar-chev" />
+      </button>
+      <button class="icon-btn" onClick={() => step(1)} disabled={!stepable || atEnd} aria-label="Nästa"><IconChevronRight /></button>
     </div>
   );
 }

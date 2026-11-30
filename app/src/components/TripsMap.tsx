@@ -12,7 +12,9 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 const TONE: Record<string, string> = { business: '--c-business', private: '--c-private', unclassified: '--c-unclassified' };
 const KIND: Record<string, string> = { customer: '--c-business', office: '--c-private', home: '--c-unclassified', other: '--muted' };
 
-export function TripsMap({ trips }: { trips: Trip[] }) {
+export function TripsMap({ trips, filter, filters, onFilter }: {
+  trips: Trip[]; filter?: string; filters?: readonly (readonly [string, string])[]; onFilter?: (v: string) => void;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -20,23 +22,24 @@ export function TripsMap({ trips }: { trips: Trip[] }) {
   const [sel, setSel] = useState<number | null>(null);
   const [height, setHeight] = useState(420);
 
-  // Kartan fyller ytan ner till menyraden.
+  // Kartan fyller ytan ner till menyraden (räknas om när t.ex. periodvalet öppnas).
+  const fit = () => {
+    if (!el.current) return;
+    const top = el.current.getBoundingClientRect().top + window.scrollY;
+    // Ända ner till skärmkanten – menyraden ligger genomskinlig ovanpå kartan.
+    const h = Math.max(320, Math.round(window.innerHeight + window.scrollY - top));
+    if (h !== height) setHeight(h);
+  };
+  useEffect(fit);
   useEffect(() => {
-    const fit = () => {
-      if (!el.current) return;
-      const top = el.current.getBoundingClientRect().top + window.scrollY;
-      const bar = document.querySelector('.tabbar')?.getBoundingClientRect();
-      const bottom = bar ? bar.top + window.scrollY - 12 : window.innerHeight;
-      setHeight(Math.max(280, Math.round(bottom - top)));
-    };
-    fit();
     addEventListener('resize', fit);
     return () => removeEventListener('resize', fit);
-  }, []);
+  });
 
   useEffect(() => {
     if (!el.current) return;
-    const m = L.map(el.current, { zoomControl: false, attributionControl: true });
+    const m = L.map(el.current, { zoomControl: false, attributionControl: false });
+    L.control.attribution({ position: 'topright', prefix: false }).addTo(m);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare' }).addTo(m);
     m.setView([62, 15], 5);
     m.on('click', () => setSel(null));
@@ -74,7 +77,7 @@ export function TripsMap({ trips }: { trips: Trip[] }) {
       lines.current.set(t.id, line);
       all.push(...pts);
     }
-    if (all.length) m.fitBounds(L.latLngBounds(all), { padding: [28, 28], maxZoom: 15 });
+    if (all.length) m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [24, 96], paddingBottomRight: [24, 120], maxZoom: 15 });
   }, [trips, routeCache.value]);
 
   // Markera vald resa.
@@ -90,7 +93,16 @@ export function TripsMap({ trips }: { trips: Trip[] }) {
   return (
     <div class="trips-map dark-tiles" style={{ height: `${height}px` }}>
       <div ref={el} class="trips-map-canvas" />
-      <div class="map-summary">{trips.length} {trips.length === 1 ? 'resa' : 'resor'} · {km(total)}</div>
+      <div class="map-top">
+        {filters && onFilter && (
+          <div class="map-filters" role="tablist" aria-label="Filter">
+            {filters.map(([k, l]) => (
+              <button key={k} role="tab" aria-selected={filter === k} class={`map-chip ${filter === k ? 'on' : ''}`} onClick={() => onFilter(k)}>{l}</button>
+            ))}
+          </div>
+        )}
+        <div class="map-summary">{trips.length} {trips.length === 1 ? 'resa' : 'resor'} · {km(total)}</div>
+      </div>
       {selected && <div class="map-selected"><TripCard trip={selected} quick={false} /></div>}
       {trips.length === 0 && <div class="map-empty">Inga resor för vald period.</div>}
     </div>
