@@ -270,16 +270,26 @@ html.scrolled .status-scrim {
 .swipe-private { background: var(--c-private); }
 .swipe-bg:not(.armed) { filter: saturate(0.5) opacity(0.75); }
 
-.thumb { flex: none; display: block; }
-.thumb-bg { fill: var(--surface-2); }
-.thumb-grid { stroke: var(--line); stroke-width: 1; }
-.thumb-route { fill: none; stroke: var(--muted); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.thumb-business .thumb-route { stroke: var(--c-business); }
-.thumb-private .thumb-route { stroke: var(--c-private); }
-.thumb-unclassified .thumb-route { stroke: var(--c-unclassified); }
-.thumb-start { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.8; }
-.thumb-end { fill: var(--text-2); stroke: var(--surface); stroke-width: 2; }
-.thumb-bg { fill: var(--bg-2); }
+.thumb { --tone: var(--muted); position: relative; flex: none; overflow: hidden; border-radius: 14px; background: var(--surface-2); isolation: isolate; }
+.thumb-business { --tone: var(--c-business); }
+.thumb-private { --tone: var(--c-private); }
+.thumb-unclassified { --tone: var(--c-unclassified); }
+.thumb svg { position: absolute; inset: 0; z-index: 2; }
+.thumb-tile { position: absolute; z-index: 1; max-width: none; pointer-events: none; user-select: none; }
+/* Tecknad reserv (utan nät): mjuk ton i resans färg. */
+.thumb.drawn { background: radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--tone) 22%, var(--surface-2)), var(--surface-2) 70%); }
+.thumb.drawn .thumb-casing { stroke: color-mix(in srgb, var(--tone) 30%, transparent); stroke-width: 8; }
+.thumb-casing { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.95; }
+.thumb-route { fill: none; stroke: var(--tone); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.thumb-start { fill: #fff; stroke: #2e8b57; stroke-width: 2.4; }
+.thumb-end { fill: #c0392b; stroke: #fff; stroke-width: 2; }
+.thumb.has-map::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); pointer-events: none; }
+@media (prefers-color-scheme: dark) {
+  /* Mörka kartbitar: inverterade och dämpade så att de passar den svarta bakgrunden. */
+  .thumb-tile, .dark-tiles .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
+  .thumb-casing { stroke: #111; }
+  .thumb.has-map::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+}
 
 .day { margin-top: 18px; }
 .day-h { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: baseline; padding: 8px 4px; font-size: 0.86rem; font-weight: 650; color: var(--text-2); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -617,3 +627,21 @@ input[type=range]:focus { box-shadow: none; }
 /* Nedladdningar inuti ett kort (Rapporter): samma yta som andra element i kort. */
 .card .download { background: var(--surface-2); box-shadow: none; }
 .card .downloads + .synced-line, .card .downloads + .notice { margin-top: 12px; }
+
+/* ---------- Resor: datumspann och kartvy ---------- */
+.range-picker { display: flex; flex-direction: column; gap: 10px; }
+.chips-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.chips-scroll::-webkit-scrollbar { display: none; }
+.chips-scroll .chip-btn { flex: none; background: var(--surface); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line); }
+.chips-scroll .chip-btn.on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+.range-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.range-dates label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.range-dates input { width: 100%; min-width: 0; }
+.trips-map { position: relative; margin: 6px 0 0; border-radius: var(--r-card); overflow: hidden; box-shadow: var(--shadow); background: var(--surface-2); }
+.trips-map-canvas { position: absolute; inset: 0; }
+.map-summary { position: absolute; z-index: 500; top: 12px; left: 12px; padding: 8px 12px; border-radius: 999px; font-size: 0.86rem; font-weight: 650;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow-sm); }
+.map-selected { position: absolute; z-index: 600; left: 10px; right: 10px; bottom: 10px; animation: view-in 0.2s var(--ease); }
+.map-selected .tc-shell { box-shadow: var(--shadow-lg); }
+.map-empty { position: absolute; z-index: 500; inset: auto 0 45% 0; text-align: center; color: var(--muted); font-weight: 600; }
+.map-credit { text-align: center; color: var(--muted); font-size: 0.75rem; margin: 18px 0 0; }

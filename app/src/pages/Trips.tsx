@@ -1,9 +1,11 @@
-import { useState } from 'preact/hooks';
-import { Empty, PageHeader, PeriodStepper, Segmented, Skeleton } from '../components/ui';
+import { useEffect, useState } from 'preact/hooks';
+import { Empty, PageHeader, Segmented, Skeleton } from '../components/ui';
 import { TripCard } from '../components/TripCard';
+import { TripsMap } from '../components/TripsMap';
+import { presetRange, RangePicker, rangeBounds, type Range } from '../components/RangePicker';
 import { IconRoute } from '../components/icons';
-import { dayKey, km, periodBounds } from '../lib/format';
-import { online, trips, withPending } from '../lib/store';
+import { dayKey, km } from '../lib/format';
+import { loadRoutes, online, trips, withPending } from '../lib/store';
 import type { Trip } from '../lib/types';
 
 const FILTERS = [['all', 'Alla'], ['unclassified', 'Att göra'], ['business', 'Tjänst'], ['private', 'Privat']] as const;
@@ -19,13 +21,29 @@ function dayLabel(iso: string) {
   return s[0].toUpperCase() + s.slice(1);
 }
 
-export function Trips({ filter }: { filter: string }) {
-  const now = new Date();
-  const f = (FILTERS.some(([k]) => k === filter) ? filter : 'all') as F;
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState<number | null>(f === 'unclassified' ? null : now.getMonth() + 1);
+const RANGE_KEY = 'korjournal.trips.range';
+function initialRange(f: F): Range {
+  try {
+    const r = JSON.parse(sessionStorage.getItem(RANGE_KEY) ?? 'null') as Range | null;
+    if (r?.from && r.to) return r.kind === 'custom' ? r : presetRange(r.kind, new Date(r.from));
+  } catch { /* ingen sparad period */ }
+  return presetRange(f === 'unclassified' ? 'year' : 'month');
+}
 
-  const [s, e] = periodBounds(year, month);
+const VIEWS = [['list', 'Lista'], ['map', 'Karta']] as const;
+
+export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list' | 'map' }) {
+  const f = (FILTERS.some(([k]) => k === filter) ? filter : 'all') as F;
+  const [range, setRange] = useState<Range>(() => initialRange(f));
+  const go = (o: { filter?: F; view?: 'list' | 'map' }) => {
+    const p = new URLSearchParams();
+    const nf = o.filter ?? f, nv = o.view ?? view;
+    if (nf !== 'all') p.set('filter', nf);
+    if (nv === 'map') p.set('vy', 'karta');
+    location.replace(`#/trips${p.toString() ? `?${p}` : ''}`);
+  };
+
+  const [s, e] = rangeBounds(range);
   const inPeriod = trips.value.filter((t) => t.start_ts >= s && t.start_ts < e).map((t) => withPending(t));
   const list = inPeriod.filter((t) => f === 'all' || t.classification === f);
   const todo = inPeriod.filter((t) => t.classification === 'unclassified' && t.status === 'closed').length;
@@ -37,20 +55,25 @@ export function Trips({ filter }: { filter: string }) {
   }
 
   // Alla år finns lokalt i telefonen (synkas från bilen) – ingen hämtning behövs.
-  function changePeriod(y: number, m: number | null) {
-    setYear(y); setMonth(m);
+  function changeRange(r: Range) {
+    setRange(r);
+    try { sessionStorage.setItem(RANGE_KEY, JSON.stringify(r)); } catch { /* privat läge */ }
   }
+  // Kartan: detaljerade rutter för spannet (sparade i telefonen, annars från bilenheten).
+  useEffect(() => { if (view === 'map') void loadRoutes(list, s, e); }, [view, s, e, list.length]);
 
   const total = list.reduce((a, t) => a + t.distance_km, 0);
   return (
     <div class="page">
       <PageHeader title="Resor" subtitle={`${list.length} resor · ${km(total)}${todo ? ` · ${todo} att klassificera` : ''}`} />
       <div class="toolbar">
-        <PeriodStepper year={year} month={month} onChange={changePeriod} />
+        <Segmented label="Visa som" value={view} options={VIEWS} onChange={(v) => go({ view: v })} />
+        <RangePicker value={range} onChange={changeRange} />
         <Segmented label="Filter" value={f} options={FILTERS.map(([k, l]) => [k, k === 'unclassified' && todo ? `${l} (${todo})` : l] as const)}
-          onChange={(v) => { location.hash = `#/trips?filter=${v}`; }} />
+          onChange={(v) => go({ filter: v })} />
       </div>
-      {(trips.value.length === 0 && online.value === null) ? <Skeleton rows={4} /> :
+      {view === 'map' ? <TripsMap trips={list} /> :
+      (trips.value.length === 0 && online.value === null) ? <Skeleton rows={4} /> :
         list.length === 0 ? (
           <Empty icon={<IconRoute size={28} />}>{f === 'unclassified' ? 'Allt är klassificerat för perioden.' : 'Inga resor för vald period.'}</Empty>
         ) : [...groups.entries()].map(([day, ts]) => (
@@ -59,6 +82,7 @@ export function Trips({ filter }: { filter: string }) {
             <div class="stack">{ts.map((t) => <TripCard trip={t} key={t.id} />)}</div>
           </section>
         ))}
+      {view === 'list' && list.length > 0 && <p class="map-credit">Kartor © OpenStreetMap-bidragsgivare</p>}
     </div>
   );
 }

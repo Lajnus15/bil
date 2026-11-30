@@ -6,6 +6,7 @@ I vardagen behöver du inte göra något när du kör. Bilenheten registrerar va
 - [Översikt](#översikt)
 - [Klassificera resor](#klassificera-resor)
 - [Slå ihop resor](#slå-ihop-resor)
+- [Karta över resor](#karta-över-resor)
 - [Sparade platser](#sparade-platser)
 - [Mätarställning](#mätarställning)
 - [Rapporter](#rapporter)
@@ -70,6 +71,16 @@ telefonen och skickas till bilenheten vid nästa synk.
 
 **Tunnlar och GPS-tapp.** Tappar GPS:en kontakten under körning, till exempel i en tunnel eller ett garage, fortsätter
 resan. Sträckan utan GPS räknas fågelvägen och ritas streckad på kartan.
+
+## Karta över resor
+
+Överst på **Resor** väljer du **Lista** eller **Karta**. Välj period med **Idag**, **7 dagar**, **Månad**, **År**
+eller **Eget** (två datum). Filtret *Alla / Att göra / Tjänst / Privat* gäller båda vyerna.
+
+Kartan visar alla resor i perioden i sina färger: blått för tjänst, grönt för privat och orange för oklassificerat.
+Tryck på en linje för att se resan och öppna den. Sparade platser visas som små prickar. Rutterna sparas i
+telefonen, så kartan fungerar utan kontakt med bilenheten. Kartbilderna kräver mobildata första gången. Utan nät
+visar resekorten en tecknad rutt i stället för kartbilden.
 
 ## Sparade platser
 

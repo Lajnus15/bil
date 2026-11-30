@@ -399,3 +399,18 @@ def test_merged_duration_excludes_stop(cfg, tmp_path):
     m = c.post(f"/api/trips/{a['id']}/merge-next", json={}).json()["trip"]
     assert m["duration_s"] == a["duration_s"] + b["duration_s"]
     assert m["avg_speed_kmh"] > 20
+
+
+def test_routes_for_map(cfg, tmp_path):
+    c, trips = _merge_setup(cfg, tmp_path, 3)
+    a, b, d = trips
+    assert TestClient(create_app(cfg)).get("/api/routes").status_code == 401
+    r = c.get("/api/routes").json()
+    assert [x["id"] for x in r] == [a["id"], b["id"], d["id"]]
+    assert all(2 <= len(x["route"]) <= 150 and x["parts"] == 1 for x in r)
+    c.post(f"/api/trips/{a['id']}/merge-next", json={})
+    r = c.get("/api/routes").json()
+    assert [x["id"] for x in r] == [a["id"], d["id"]] and r[0]["parts"] == 2
+    # Datumspann
+    r = c.get("/api/routes", params={"start": d["start_ts"]}).json()
+    assert [x["id"] for x in r] == [d["id"]]

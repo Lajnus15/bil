@@ -77,7 +77,7 @@ function App() {
   let page;
   const m = path.match(/^\/trips\/(\d+)$/);
   if (m) page = <TripDetail id={Number(m[1])} focus={params.get('focus')} key={m[1]} />;
-  else if (path === '/trips') page = <Trips filter={params.get('filter') || 'all'} />;
+  else if (path === '/trips') page = <Trips filter={params.get('filter') || 'all'} view={params.get('vy') === 'karta' ? 'map' : 'list'} />;
   else if (path === '/odometer') page = <Odometer />;
   else if (path === '/reports') page = <Reports />;
   else if (path === '/settings') page = <Settings />;

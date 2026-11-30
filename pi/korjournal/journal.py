@@ -359,6 +359,44 @@ class Journal:
                 out.append([prev["lat"], prev["lon"], r["lat"], r["lon"]])
         return out
 
+    def routes(self, start: str | None = None, end: str | None = None, max_points: int = 150) -> list[dict]:
+        """Rutter för kartvyn: en per synlig resa (sammanslagna som en), förenklade till ``max_points``."""
+        where, args = [f"NOT EXISTS ({self._MEMBER_SQL})"], []
+        if start:
+            where.append("t.start_ts >= ?"); args.append(start)
+        if end:
+            where.append("t.start_ts < ?"); args.append(end)
+        rows = self.conn.execute(
+            f"""SELECT t.id, t.start_ts, COALESCE(t.end_ts, t.last_ts) AS end_ts, t.route_polyline
+                FROM trips t WHERE {' AND '.join(where)} ORDER BY t.start_ts""", args).fetchall()
+        if not rows:
+            return []
+        ids = [r["id"] for r in rows]
+        q = ",".join("?" * len(ids))
+        parts: dict[int, list] = {}
+        for m in self.conn.execute(
+                f"""SELECT m.merged_into AS p, t.route_polyline, COALESCE(t.end_ts, t.last_ts) AS end_ts
+                    FROM trip_merges m JOIN trips t ON t.id = m.trip_id
+                    WHERE m.removed_at IS NULL AND m.merged_into IN ({q}) ORDER BY t.start_ts""", ids):
+            parts.setdefault(m["p"], []).append(m)
+        out = []
+        for r in rows:
+            pts = json.loads(r["route_polyline"]) if r["route_polyline"] else []
+            end_ts = r["end_ts"]
+            for m in parts.get(r["id"], []):
+                pts += json.loads(m["route_polyline"]) if m["route_polyline"] else []
+                end_ts = m["end_ts"]
+            if not pts:
+                # Pågående resa: rutt från rådata.
+                pts = [[p["lat"], p["lon"]] for p in self.trip_points(r["id"])]
+            if len(pts) > max_points:
+                step = (len(pts) - 1) / (max_points - 1)
+                pts = [pts[round(i * step)] for i in range(max_points)]
+            out.append({"id": r["id"], "parts": 1 + len(parts.get(r["id"], [])),
+                        "route": [[round(p[0], 5), round(p[1], 5)] for p in pts],
+                        "gaps": self._gaps(r["start_ts"], end_ts)})
+        return out
+
     def merge_with_next(self, trip_id: int, *, op_id: str | None = None, client_id: str | None = None) -> dict:
         """Slår ihop resan med den direkt efterföljande (t.ex. ett snabbt stopp). Rådata ändras inte."""
         done = self._op_done(op_id)

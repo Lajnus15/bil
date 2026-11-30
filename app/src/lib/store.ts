@@ -376,6 +376,39 @@ export async function fetchTripDetail(id: number): Promise<Trip | null> {
   }
 }
 
+// ------------------------------------------------------------------ rutter för kartvyn
+export interface MapRoute { route: [number, number][]; gaps: [number, number, number, number][] }
+/** Detaljerade rutter (hämtade från bilenheten och sparade i telefonen), nyckel `routes:<id>:<antal delar>`. */
+export const routeCache = signal<Record<string, MapRoute>>({});
+export const routeKey = (t: Trip) => `routes:${t.id}:${t.parts?.length ?? 1}`;
+
+/** Läser sparade rutter för resorna och hämtar saknade från bilenheten när det finns kontakt. */
+export async function loadRoutes(list: Trip[], startIso: string, endIso: string) {
+  const known = routeCache.value;
+  const loaded: Record<string, MapRoute> = {};
+  await Promise.all(list.filter((t) => !known[routeKey(t)]).map(async (t) => {
+    const v = await kvGet<MapRoute>(routeKey(t));
+    if (v) loaded[routeKey(t)] = v;
+  }));
+  if (Object.keys(loaded).length) routeCache.value = { ...routeCache.value, ...loaded };
+  // Avslutade resors rutter ändras inte – hämta bara det som saknas (och pågående resor).
+  const missing = list.filter((t) => !routeCache.value[routeKey(t)] || t.status === 'open');
+  if (!missing.length || online.value === false) return;
+  try {
+    const res = await api<({ id: number; parts: number } & MapRoute)[]>(
+      `routes?start=${encodeURIComponent(startIso)}&end=${encodeURIComponent(endIso)}`, { timeout: 30000 });
+    const add: Record<string, MapRoute> = {};
+    for (const r of res) {
+      const k = `routes:${r.id}:${r.parts}`;
+      add[k] = { route: r.route, gaps: r.gaps };
+      void kvSet(k, add[k]);
+    }
+    routeCache.value = { ...routeCache.value, ...add };
+  } catch {
+    // Ingen kontakt: kartan använder resornas förhandsrutter.
+  }
+}
+
 /** Startar periodisk synk och synk när appen blir synlig/nätet ändras. */
 let loopStarted = false;
 export function startSyncLoop() {

@@ -289,6 +289,11 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         """Inkrementell synk: ändrade resor sedan `since`, nya rader i ändringsloggen m.m."""
         return j.sync_changes(since, audit_after)
 
+    @app.get("/api/routes", dependencies=auth)
+    def routes(start: str | None = None, end: str | None = None, j: Journal = Depends(journal)):
+        """Rutter för kartvyn i appen (ett datumspann)."""
+        return j.routes(start, end)
+
     @app.get("/api/trips/{trip_id}", dependencies=auth)
     def trip(trip_id: int, j: Journal = Depends(journal)):
         return j.get_trip(trip_id)
