@@ -65,7 +65,8 @@ tankning, kan du slå ihop resorna:
 
 Den sammanslagna resan visar total sträcka och körtid, och stoppen listas och syns på kartan. Klassning och syfte
 gäller hela resan. **Dela upp igen** återställer resorna med sina egna uppgifter. Båda ändringarna syns i
-ändringshistoriken. Utan kontakt med bilenheten görs sammanslagningen vid nästa synk.
+ändringshistoriken. Det fungerar även utan kontakt med bilenheten, till exempel på kontoret: ändringen syns direkt i
+telefonen och skickas till bilenheten vid nästa synk.
 
 **Tunnlar och GPS-tapp.** Tappar GPS:en kontakten under körning, till exempel i en tunnel eller ett garage, fortsätter
 resan. Sträckan utan GPS räknas fågelvägen och ritas streckad på kartan.
@@ -129,7 +130,8 @@ månad och en ändringslogg. Den skapas i telefonen och fungerar alltså även u
 Telefonen har en komplett kopia av körjournalen, alla år. Utan kontakt med bilen kan du ändå:
 
 - titta på resor, sammanställningar och ändringshistorik,
-- klassificera och komplettera resor och ange mätarställning,
+- klassificera och komplettera resor, slå ihop och dela upp resor och ange mätarställning,
+- lägga till och ändra sparade platser,
 - skapa PDF- och Excel-rapporter.
 
 Ändringarna skickas automatiskt nästa gång appen har kontakt med bilen, via Bluetooth eller surfzonen.

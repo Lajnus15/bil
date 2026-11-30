@@ -13,7 +13,10 @@ import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, Trip
 export const online = signal<boolean | null>(null);      // kontakt med Pi:n
 export const loggedIn = signal<boolean>(!!getToken());
 export const outbox = signal<Op[]>([]);
-export const trips = signal<Trip[]>([]);
+/** Lokal kopia av resorna från bilenheten (inkl. delresor i sammanslagna resor, med merged_into). */
+export const rawTrips = signal<Trip[]>([]);
+/** Resorna som appen visar: sammanslagningar och uppdelningar i utkorgen syns direkt, även utan kontakt. */
+export const trips = computed(() => applyPendingMerges(rawTrips.value, outbox.value));
 export const status = signal<Status | null>(null);
 export const lastSync = signal<string | null>(null);
 export const syncing = signal(false);
@@ -27,7 +30,7 @@ export const places = signal<Place[]>([]);
 
 export async function loadLocal() {
   outbox.value = await outboxAll();
-  trips.value = await allTrips();
+  rawTrips.value = await allTrips();
   lastSync.value = (await kvGet<string>('lastSync')) ?? null;
   audit.value = await allAudit();
   odometerReadings.value = (await kvGet<OdometerReading[]>('odometer:all')) ?? [];
@@ -112,7 +115,81 @@ export function withPending(t: Trip, ops: Op[] = outbox.value): Trip {
 }
 
 export function hasPending(tripId: number) {
-  return outbox.value.some((o) => o.trip_id === tripId && o.kind === 'trip_patch');
+  return outbox.value.some((o) => o.trip_id === tripId && (o.kind === 'trip_patch' || o.kind === 'merge' || o.kind === 'unmerge'));
+}
+
+// ------------------------------------------------------------------ sammanslagning i telefonen
+/** Längsta stopp som går att slå ihop (samma gräns som på bilenheten). */
+export const MERGE_MAX_STOP_S = 2 * 3600;
+const secsBetween = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 1000;
+
+/** Nästa synliga resa efter `trip`, om stoppet var kort nog att slå ihop. */
+export function nextMergeable(trip: Trip, list: Trip[]): Trip | null {
+  if (trip.status !== 'closed' || !trip.end_ts || trip.merged_into) return null;
+  let best: Trip | null = null;
+  for (const t of list) {
+    if (t.id === trip.id || t.merged_into || t.start_ts <= trip.start_ts) continue;
+    if (!best || t.start_ts < best.start_ts) best = t;
+  }
+  if (!best || best.status !== 'closed' || best.start_ts < trip.end_ts) return null;
+  return secsBetween(trip.end_ts, best.start_ts) <= MERGE_MAX_STOP_S ? best : null;
+}
+
+/** Samma beräkning som bilenheten gör (Journal._combine), för en sammanslagning som väntar på synk. */
+function combineLocal(a: Trip, b: Trip): Trip {
+  const aParts = a.parts ?? [{ id: a.id, start_ts: a.start_ts, end_ts: a.end_ts!, distance_km: a.gps_distance_km }];
+  const bParts = b.parts ?? [{ id: b.id, start_ts: b.start_ts, end_ts: b.end_ts!, distance_km: b.gps_distance_km }];
+  const gps = a.gps_distance_km + b.gps_distance_km;
+  const dur = (a.duration_s ?? 0) + (b.duration_s ?? 0);
+  const stop = { start_ts: a.end_ts!, end_ts: b.start_ts, lat: a.end.lat!, lon: a.end.lon!, address: a.end_address, place: a.end_place };
+  return {
+    ...a,
+    end_ts: b.end_ts, end: b.end, end_address: b.end_address, end_address_auto: b.end_address_auto,
+    end_address_source: b.end_address_source, end_place: b.end_place, end_address_manual: b.end_address_manual,
+    odometer_end: b.odometer_end,
+    gps_distance_km: gps, gap_distance_km: a.gap_distance_km + b.gap_distance_km,
+    distance_km: a.distance_km_override ?? gps, duration_s: dur, moving_s: (a.moving_s ?? 0) + (b.moving_s ?? 0),
+    avg_speed_kmh: dur ? Math.round((gps / (dur / 3600)) * 10) / 10 : 0, max_speed_kmh: Math.max(a.max_speed_kmh, b.max_speed_kmh),
+    parts: [...aParts, ...bParts], stops: [...(a.stops ?? []), stop, ...(b.stops ?? [])],
+    route: a.route && b.route ? [...a.route, ...b.route] : null,
+    route_preview: [...(a.route_preview ?? []), ...(b.route_preview ?? [])],
+    gaps: [...(a.gaps ?? []), ...(b.gaps ?? [])],
+  };
+}
+
+/** Huvudresan som den såg ut före sammanslagningen (för en uppdelning som väntar på synk). */
+function splitLocal(a: Trip): Trip {
+  const first = a.parts?.[0];
+  const stop = a.stops?.[0];
+  if (!first || !stop) return a;
+  return {
+    ...a, end_ts: first.end_ts, end: { lat: stop.lat, lon: stop.lon }, end_address: stop.address, end_place: stop.place,
+    end_address_auto: stop.address, end_address_manual: null, odometer_end: null,
+    gps_distance_km: first.distance_km, distance_km: a.distance_km_override ?? first.distance_km,
+    duration_s: secsBetween(first.start_ts, first.end_ts), parts: null, stops: null, route: null,
+    route_preview: a.route_preview, gaps: null,
+  };
+}
+
+export function applyPendingMerges(list: Trip[], ops: Op[]): Trip[] {
+  const active = ops.filter((o) => (o.kind === 'merge' || o.kind === 'unmerge') && o.state !== 'failed');
+  if (!active.length) return list.filter((t) => !t.merged_into);
+  let view = list.filter((t) => !t.merged_into);
+  for (const op of active) {
+    const a = view.find((t) => t.id === op.trip_id);
+    if (op.kind === 'merge') {
+      const b = a && nextMergeable(a, view);
+      if (!a || !b) continue;
+      view = view.filter((t) => t.id !== b.id).map((t) => (t.id === a.id ? combineLocal(a, b) : t));
+    } else {
+      const primary = a ?? view.find((t) => t.parts?.some((p) => p.id === op.trip_id));
+      if (!primary?.parts) continue;
+      const ids = new Set(primary.parts.map((p) => p.id).filter((id) => id !== primary.id));
+      const restored = list.filter((t) => ids.has(t.id)).map((t) => ({ ...t, merged_into: null }));
+      view = [...view.map((t) => (t.id === primary.id ? splitLocal(primary) : t)), ...restored];
+    }
+  }
+  return view.sort((x, y) => y.start_ts.localeCompare(x.start_ts));
 }
 
 async function enqueue(kind: OpKind, payload: Record<string, any>, extra: Partial<Op> = {}) {
@@ -218,7 +295,7 @@ export async function flushOutbox(): Promise<boolean> {
       if (op.kind === 'merge' && res?.trip) {
         // Delarna försvinner ur listan direkt; huvudresan visar dem som stopp.
         const parts = (res.trip.parts ?? []).filter((p: { id: number }) => p.id !== res.trip.id);
-        await mergeTrips([res.trip, ...parts.map((p: { id: number }) => ({ ...trips.value.find((t) => t.id === p.id)!, id: p.id, merged_into: res.trip.id }))]);
+        await mergeTrips([res.trip, ...parts.map((p: { id: number }) => ({ ...rawTrips.value.find((t) => t.id === p.id)!, id: p.id, merged_into: res.trip.id }))]);
       }
       if (op.kind === 'unmerge' && res?.trip) await mergeTrips([res.trip, ...(res.restored ?? [])]);
       if (op.kind === 'trip_patch' && res?.trip) {
@@ -249,14 +326,13 @@ export async function flushOutbox(): Promise<boolean> {
 
 export async function mergeTrips(list: Trip[]) {
   await putTrips(list);
-  const map = new Map(trips.value.map((t) => [t.id, t]));
+  const map = new Map(rawTrips.value.map((t) => [t.id, t]));
   for (const t of list) {
-    if (t.merged_into) { map.delete(t.id); continue; }
     const old = map.get(t.id);
     const keep = (old?.parts?.length ?? 0) === (t.parts?.length ?? 0);
     map.set(t.id, { ...old, ...t, route: t.route ?? (keep ? old?.route : undefined), gaps: t.gaps ?? (keep ? old?.gaps : undefined) });
   }
-  trips.value = [...map.values()].sort((a, b) => b.start_ts.localeCompare(a.start_ts));
+  rawTrips.value = [...map.values()].sort((a, b) => b.start_ts.localeCompare(a.start_ts));
 }
 
 let syncPromise: Promise<void> | null = null;

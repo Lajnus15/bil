@@ -5,7 +5,7 @@ import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, Icon
 import { date, dateTime, duration, km, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
-import { audit, fetchTripDetail, hasPending, mergeWithNext, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending } from '../lib/store';
+import { audit, fetchTripDetail, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending } from '../lib/store';
 import { MergeCard, StopsCard } from '../components/Merge';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
@@ -68,7 +68,10 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     [trips.value, outbox.value, odometerReadings.value, id]);
 
   useEffect(() => {
-    // En delresa i en sammanslagen resa visas som huvudresan.
+    // En delresa i en sammanslagen resa visas som huvudresan (även om sammanslagningen bara finns i telefonen).
+    const owner = rawTrips.value.find((t) => t.id === id)?.merged_into
+      ?? trips.value.find((t) => t.id !== id && t.parts?.some((p) => p.id === id))?.id;
+    if (owner) { location.replace(`#/trips/${owner}`); return; }
     void fetchTripDetail(id).then((t) => { if (t?.merged_into) location.replace(`#/trips/${t.merged_into}`); });
   }, [id, cached?.revision]);
 

@@ -1,35 +1,17 @@
-/** Slå ihop resor vid ett snabbt stopp – och dela upp dem igen. Görs på bilenheten (spårbart i ändringsloggen). */
+/** Slå ihop resor vid ett snabbt stopp – och dela upp dem igen.
+ *  Syns direkt i telefonen (även utan kontakt med bilenheten) och görs på bilenheten vid nästa synk,
+ *  där den loggas i ändringshistoriken. */
 import { Card, ListRow } from './ui';
 import { IconPin, IconRoute } from './icons';
 import { duration, km, place, time } from '../lib/format';
-import { outbox, showToast, trips } from '../lib/store';
+import { discardOp, nextMergeable, outbox, rawTrips, showToast, trips } from '../lib/store';
 import type { Trip } from '../lib/types';
 
-/** Längsta stopp som går att slå ihop (samma gräns som på bilenheten). */
-const MAX_STOP_S = 2 * 3600;
 const secs = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 1000;
-
-const pendingOp = (kind: 'merge' | 'unmerge', id: number) =>
-  outbox.value.some((o) => o.kind === kind && o.trip_id === id && o.state !== 'failed');
-
-/** Nästa resa (den som startade efter att den här slutade), om stoppet var kort. */
-export function nextTrip(trip: Trip): Trip | null {
-  if (trip.status !== 'closed' || !trip.end_ts) return null;
-  const end = trip.end_ts;
-  let best: Trip | null = null;
-  for (const t of trips.value) {
-    if (t.id === trip.id || t.start_ts <= trip.start_ts) continue;
-    if (!best || t.start_ts < best.start_ts) best = t;
-  }
-  if (!best || best.status !== 'closed' || best.start_ts < end) return null;
-  return secs(end, best.start_ts) <= MAX_STOP_S ? best : null;
-}
+const pendingMerges = (id: number) => outbox.value.filter((o) => o.kind === 'merge' && o.trip_id === id && o.state !== 'failed');
 
 export function MergeCard({ trip, onMerge }: { trip: Trip; onMerge: () => void }) {
-  if (pendingOp('merge', trip.id)) {
-    return <Card title="Slå ihop resor"><p class="pending-note">Slås ihop med nästa resa vid nästa synk.</p></Card>;
-  }
-  const next = nextTrip(trip);
+  const next = nextMergeable(trip, trips.value);
   if (!next) return null;
   const stop = secs(trip.end_ts!, next.start_ts);
   function merge() {
@@ -39,7 +21,7 @@ export function MergeCard({ trip, onMerge }: { trip: Trip; onMerge: () => void }
       : '';
     if (!confirm(`Slå ihop med nästa resa? Stoppet på ${duration(stop)} blir en del av den här resan.${extra}`)) return;
     onMerge();
-    showToast('Resorna slås ihop', { tone: 'ok' });
+    showToast('Resorna är sammanslagna', { tone: 'ok' });
   }
   return (
     <Card title="Snabbt stopp?">
@@ -55,10 +37,13 @@ export function MergeCard({ trip, onMerge }: { trip: Trip; onMerge: () => void }
 export function StopsCard({ trip, onSplit }: { trip: Trip; onSplit: () => void }) {
   const stops = trip.stops ?? [];
   const parts = trip.parts?.length ?? stops.length + 1;
-  function split() {
+  const pending = pendingMerges(trip.id);
+  async function split() {
     if (!confirm(`Dela upp i ${parts} resor igen? Varje resa får tillbaka sina egna uppgifter.`)) return;
-    onSplit();
-    showToast('Resan delas upp', { tone: 'ok' });
+    // Sammanslagningar som inte nått bilenheten än tas bort ur utkorgen; redan synkade delas upp på bilenheten.
+    for (const op of pending) await discardOp(op);
+    if (rawTrips.value.find((t) => t.id === trip.id)?.parts?.length) onSplit();
+    showToast('Resan är uppdelad', { tone: 'ok' });
   }
   return (
     <Card title={`Sammanslagen av ${parts} resor`}>
@@ -68,9 +53,8 @@ export function StopsCard({ trip, onSplit }: { trip: Trip; onSplit: () => void }
             value={`${time(s.start_ts)}–${time(s.end_ts)} · ${place(s.address, s)}`} />
         ))}
       </div>
-      {pendingOp('unmerge', trip.id)
-        ? <p class="pending-note">Delas upp vid nästa synk.</p>
-        : <div class="buttons"><button class="btn-ghost" onClick={split}>Dela upp igen</button></div>}
+      {pending.length > 0 && <p class="pending-note">Sparat i telefonen – skickas till bilenheten vid nästa synk.</p>}
+      <div class="buttons"><button class="btn-ghost" onClick={split}>Dela upp igen</button></div>
     </Card>
   );
 }

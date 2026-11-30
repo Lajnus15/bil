@@ -5,7 +5,7 @@
  * Max 1 anrop per sekund enligt Nominatims användarvillkor, och resultat cachas lokalt.
  */
 import { kvGet, kvSet } from './db';
-import { saveGeocode, trips } from './store';
+import { rawTrips, saveGeocode, trips } from './store';
 import type { Trip } from './types';
 
 const ENDPOINT = 'https://nominatim.openstreetmap.org/reverse';
@@ -64,7 +64,7 @@ export async function fillMissingAddresses(limit = 30) {
         await saveGeocode(t.id, which, addr);
         // Visa direkt lokalt.
         const key = which === 'start' ? 'start_address_auto' : 'end_address_auto';
-        trips.value = trips.value.map((x) => (x.id === t.id ? { ...x, [key]: addr, [`${which}_address`]: x[`${which}_address` as 'start_address'] || addr } : x));
+        rawTrips.value = rawTrips.value.map((x) => (x.id === t.id ? { ...x, [key]: addr, [`${which}_address`]: x[`${which}_address` as 'start_address'] || addr } : x));
       }
       if (!fromCache) await sleep(1100);
       if (Date.now() < disabledUntil) break;
