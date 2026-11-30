@@ -151,3 +151,42 @@ def test_slow_queue_creep_counts_as_moving():
     _, ev = run(tr.fixes)
     assert len(starts(ev)) == 1
     assert abs(ends(ev)[0].stats.distance_m - 2300) < 120
+
+
+def test_tunnel_queue_long_gap_short_distance_is_one_trip():
+    """Kö i tunnel: GPS:en tappas under körning, 10 min utan fix och bara 150 m framåt → samma resa."""
+    tr = Track().stand(30).drive(3000).gap(600, meters=150).drive(2000).stand(400)
+    _, ev = run(tr.fixes)
+    assert len(starts(ev)) == 1
+    e = ends(ev)
+    assert len(e) == 1 and e[0].reason == "stopped"
+    assert abs(e[0].stats.distance_m - 5150) < 150
+
+
+def test_gap_starting_while_stopped_still_splits():
+    """Bilen har stannat (motorn igång) när GPS:en försvinner i 10 min → parkering, två resor."""
+    tr = Track().stand(30).drive(3000).stand(60).gap(600, meters=20).stand(20).drive(2000).stand(400)
+    _, ev = run(tr.fixes)
+    assert len(starts(ev)) == 2
+    assert len(ends(ev)) == 2
+
+
+def test_power_cut_during_drive_gap_uses_normal_rules():
+    """Strömmen bröts (bilen stängdes av) – ingen tunnelregel; 10 min på samma plats → ny resa."""
+    cfg = TripConfig()
+    a = Track().stand(30).drive(3000)
+    det, _ = run(a.fixes, TripDetector(cfg))
+    det2 = TripDetector(cfg)
+    det2.restore_open_trip(det.trip)
+    a.gap(600, meters=30)
+    b = Track(a.lat, a.lon, a.t).stand(30).drive(2000).stand(400)
+    _, ev = run(b.fixes, det2)
+    assert len(ends(ev)) == 2
+    assert ends(ev)[0].reason == "resume_stationary"
+    assert len(starts(ev)) == 1
+
+
+def test_gap_longer_than_max_still_ends_trip():
+    tr = Track().stand(30).drive(3000).gap(2 * 3600, meters=100).stand(30).drive(2000).stand(400)
+    _, ev = run(tr.fixes)
+    assert len(starts(ev)) == 2

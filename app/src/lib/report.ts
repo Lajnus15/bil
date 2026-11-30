@@ -16,7 +16,7 @@ export const FIELD_LABEL: Record<string, string> = {
   end_address: 'Slutadress', odometer_start: 'Mätarställning start', odometer_end: 'Mätarställning slut',
   distance_km_override: 'Korrigerad sträcka', value_km: 'Mätarställning', reading_date: 'Datum', note: 'Anteckning',
   registration: 'Registreringsnummer', description: 'Fordon', default_driver: 'Standardförare', company: 'Företag',
-  created: 'Skapad', name: 'Namn', active: 'Aktiv',
+  created: 'Skapad', name: 'Namn', active: 'Aktiv', merged_into: 'Ingår i resa', merged_with: 'Sammanslagen med resa',
 };
 const ENTITY_LABEL: Record<string, string> = { trip: 'Resa', odometer: 'Mätarställning', vehicle: 'Fordon', place: 'Plats' };
 const VALUE_LABEL: Record<string, string> = { unclassified: 'Ej klassificerad', business: 'Tjänsteresa', private: 'Privatresa' };

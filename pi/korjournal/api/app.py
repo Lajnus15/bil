@@ -301,6 +301,14 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     def trip_history(trip_id: int, j: Journal = Depends(journal)):
         return j.trip_history(trip_id)
 
+    @app.post("/api/trips/{trip_id}/merge-next", dependencies=auth)
+    def merge_next(trip_id: int, body: OpIn, j: Journal = Depends(journal)):
+        return j.merge_with_next(trip_id, op_id=body.op_id, client_id=body.client_id)
+
+    @app.post("/api/trips/{trip_id}/unmerge", dependencies=auth)
+    def unmerge(trip_id: int, body: OpIn, j: Journal = Depends(journal)):
+        return j.unmerge(trip_id, op_id=body.op_id, client_id=body.client_id)
+
     @app.patch("/api/trips/{trip_id}", dependencies=auth)
     def patch_trip(trip_id: int, body: TripPatchIn, j: Journal = Depends(journal)):
         return j.update_trip(trip_id, body.changes, body.base_revision, op_id=body.op_id, reason=body.reason,

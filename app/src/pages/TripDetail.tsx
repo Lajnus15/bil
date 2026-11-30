@@ -5,14 +5,15 @@ import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, Icon
 import { date, dateTime, duration, km, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
-import { audit, fetchTripDetail, hasPending, odometerReadings, online, outbox, places, saveTrip, showToast, trips, withPending } from '../lib/store';
+import { audit, fetchTripDetail, hasPending, mergeWithNext, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending } from '../lib/store';
+import { MergeCard, StopsCard } from '../components/Merge';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
 const FIELD_LABEL: Record<string, string> = {
   classification: 'Klassificering', purpose: 'Syfte', customer: 'Kund/företag', visit_address: 'Besöksadress',
   contact: 'Kontaktperson', notes: 'Anteckningar', driver: 'Förare', start_address: 'Startadress',
   end_address: 'Slutadress', odometer_start: 'Mätarställning start', odometer_end: 'Mätarställning slut',
-  distance_km_override: 'Korrigerad sträcka',
+  distance_km_override: 'Korrigerad sträcka', merged_into: 'Ingår i resa', merged_with: 'Sammanslagen med resa',
 };
 const VALUE_LABEL: Record<string, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
 
@@ -66,7 +67,10 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   const est = useMemo(() => (trip ? estimateOdometers(Number(trip.start_ts.slice(0, 4))).get(id) : undefined),
     [trips.value, outbox.value, odometerReadings.value, id]);
 
-  useEffect(() => { void fetchTripDetail(id); }, [id, cached?.revision]);
+  useEffect(() => {
+    // En delresa i en sammanslagen resa visas som huvudresan.
+    void fetchTripDetail(id).then((t) => { if (t?.merged_into) location.replace(`#/trips/${t.merged_into}`); });
+  }, [id, cached?.revision]);
 
   useEffect(() => { if (trip && !form) setForm(toForm(trip)); }, [trip?.id, !!trip]);
   useEffect(() => {
@@ -130,7 +134,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   return (
     <div class="page detail">
       <div class="detail-map">
-        <RouteMap route={trip.route ?? trip.route_preview} start={trip.start} end={trip.end} />
+        <RouteMap route={trip.route ?? trip.route_preview} gaps={trip.gaps} stops={trip.stops} start={trip.start} end={trip.end} />
         <div class="detail-top">
           <a class="icon-btn glass" href="#/trips" aria-label="Tillbaka"><IconChevronLeft /></a>
           <StatusPill />
@@ -157,7 +161,10 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           <div class="tile"><IconClock size={18} /><strong>{duration(trip.duration_s)}</strong><span>Körtid</span></div>
           <div class="tile"><IconSpeed size={18} /><strong>{num0(trip.avg_speed_kmh)}<small> km/h</small></strong><span>Snitt · max {num0(trip.max_speed_kmh)}</span></div>
         </div>
-        {trip.gap_distance_km > 0.05 && <p class="muted small center">{km(trip.gap_distance_km)} kördes utan GPS-täckning (t.ex. tunnel).</p>}
+        {trip.gap_distance_km > 0.05 && <p class="muted small center">{km(trip.gap_distance_km)} kördes utan GPS-täckning (t.ex. tunnel) – streckat på kartan.</p>}
+
+        {trip.stops?.length ? <StopsCard trip={trip} onSplit={() => void unmergeTrip(trip.id)} /> : null}
+        <MergeCard trip={trip} onMerge={() => void mergeWithNext(trip.id)} />
 
         <Card title="Typ av resa">
           <div class="class-picker">

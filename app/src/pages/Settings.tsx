@@ -14,7 +14,7 @@ import { backupTime, dateTime, gpsState, num0, num1 } from '../lib/format';
 import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, problemOps, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
 import type { Vehicle } from '../lib/types';
 
-const OP_LABEL: Record<string, string> = { trip_patch: 'Ändring av resa', odometer: 'Mätarställning', vehicle: 'Fordon', place: 'Plats', geocode: 'Adress' };
+const OP_LABEL: Record<string, string> = { trip_patch: 'Ändring av resa', odometer: 'Mätarställning', vehicle: 'Fordon', place: 'Plats', geocode: 'Adress', merge: 'Slå ihop resor', unmerge: 'Dela upp resa' };
 
 /** Fordonet från den lokala kopian, med ändringar som väntar på synk. */
 function currentVehicle(): Vehicle | null {

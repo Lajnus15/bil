@@ -107,6 +107,8 @@ class TripDetector:
         # Ungefärlig tidpunkt då enheten (och därmed bilen) startades. Används som starttid
         # när bilen kör iväg innan GPS:en hunnit få fix.
         self.session_start: datetime | None = None
+        # Sant efter ett strömavbrott (bilen har stängts av) tills nästa fix har behandlats.
+        self._restored = False
 
     # ------------------------------------------------------------------ återställning
     def restore_anchor(self, lat: float, lon: float, ts: datetime) -> None:
@@ -121,6 +123,7 @@ class TripDetector:
         self._stop_pos = (stats.last_lat, stats.last_lon)
         self.last_fix = Fix(stats.last_ts, stats.last_lat, stats.last_lon, speed=0.0)
         self._last_dist_pos = (stats.last_lat, stats.last_lon)
+        self._restored = True
 
     # ------------------------------------------------------------------ filter
     def _valid(self, fix: Fix) -> bool:
@@ -160,7 +163,10 @@ class TripDetector:
 
         if self.trip is not None and prev is not None and gap > self.cfg.gap_threshold_s:
             fix.after_gap = True
-            if not self._continue_after_gap(fix, prev, gap):
+            # GPS:en tappades under körning och bilen har inte stängts av: tunnel/garage, inte parkering.
+            moving_at_loss = (self.state == MOVING and not self._restored
+                              and (prev.speed is None or prev.speed >= self.cfg.start_speed_kmh * KMH))
+            if not self._continue_after_gap(fix, prev, gap, moving_at_loss):
                 end = self._end_trip("gap" if self.state == MOVING else "resume_stationary")
                 events.append(end)
                 # Bilen stod på slutpositionen; den blir ny ankarpunkt.
@@ -173,19 +179,22 @@ class TripDetector:
             fix.after_gap = True
 
         self.last_fix = fix
+        self._restored = False
         if self.trip is None:
             events.extend(self._process_idle(fix, prev))
         else:
             events.extend(self._process_trip(fix, prev, gap))
         return events
 
-    def _continue_after_gap(self, fix: Fix, prev: Fix, gap: float) -> bool:
+    def _continue_after_gap(self, fix: Fix, prev: Fix, gap: float, moving_at_loss: bool = False) -> bool:
         c = self.cfg
         d = haversine_m(prev.lat, prev.lon, fix.lat, fix.lon)
         if gap > c.max_gap_continue_s:
             return False
         if gap <= c.merge_gap_s:
             return True                      # kort bortfall/stopp → samma resa
+        if moving_at_loss:
+            return True                      # tappad under körning utan avstängning (t.ex. kö i tunnel)
         if d < c.resume_radius_m:
             return False                     # långt uppehåll på samma plats → resan var slut
         # Långt bortfall men bilen har förflyttat sig: tunnel/garage under körning?

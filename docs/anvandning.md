@@ -5,6 +5,7 @@ I vardagen behöver du inte göra något när du kör. Bilenheten registrerar va
 
 - [Översikt](#översikt)
 - [Klassificera resor](#klassificera-resor)
+- [Slå ihop resor](#slå-ihop-resor)
 - [Sparade platser](#sparade-platser)
 - [Mätarställning](#mätarställning)
 - [Rapporter](#rapporter)
@@ -53,6 +54,21 @@ ange mätarställning för resan, rätta adresser, korrigera körsträckan och b
 > korrigerad sträcka visas bredvid GPS-sträckan och markeras i rapporten.
 
 <br clear="right">
+
+## Slå ihop resor
+
+Bilenheten delar en resa när bilen stått still i mer än 5 minuter. Var det bara ett snabbt stopp, till exempel
+tankning, kan du slå ihop resorna:
+
+1. Öppna den första resan. Startade nästa resa inom 2 timmar visas kortet **Snabbt stopp?**.
+2. Tryck **Slå ihop med nästa resa**. Upprepa för fler stopp.
+
+Den sammanslagna resan visar total sträcka och körtid, och stoppen listas och syns på kartan. Klassning och syfte
+gäller hela resan. **Dela upp igen** återställer resorna med sina egna uppgifter. Båda ändringarna syns i
+ändringshistoriken. Utan kontakt med bilenheten görs sammanslagningen vid nästa synk.
+
+**Tunnlar och GPS-tapp.** Tappar GPS:en kontakten under körning, till exempel i en tunnel eller ett garage, fortsätter
+resan. Sträckan utan GPS räknas fågelvägen och ritas streckad på kartan.
 
 ## Sparade platser
 

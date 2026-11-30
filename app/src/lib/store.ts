@@ -153,6 +153,9 @@ export async function deleteOdometer(r: OdometerReading) {
 export const saveVehicle = (changes: Record<string, any>) => enqueue('vehicle', { changes });
 export const savePlace = (data: Record<string, any>, id?: number, applyToPast = false) =>
   enqueue('place', { data, id, apply_to_past: applyToPast });
+/** Slå ihop resan med nästa (snabbt stopp) / dela upp igen. Görs på bilenheten vid synk. */
+export const mergeWithNext = (tripId: number) => enqueue('merge', {}, { trip_id: tripId });
+export const unmergeTrip = (tripId: number) => enqueue('unmerge', {}, { trip_id: tripId });
 export const saveGeocode = (tripId: number, which: 'start' | 'end', address: string) =>
   enqueue('geocode', { which, address, source: 'nominatim' }, { trip_id: tripId });
 
@@ -191,6 +194,10 @@ async function send(op: Op): Promise<any> {
         : api('places', { method: 'POST', json: { data: op.payload.data, op_id: op.op_id, client_id: cid, apply_to_past: !!op.payload.apply_to_past } });
     case 'geocode':
       return api(`trips/${op.trip_id}/geocode`, { method: 'PUT', json: op.payload });
+    case 'merge':
+      return api(`trips/${op.trip_id}/merge-next`, { method: 'POST', json: { op_id: op.op_id, client_id: cid } });
+    case 'unmerge':
+      return api(`trips/${op.trip_id}/unmerge`, { method: 'POST', json: { op_id: op.op_id, client_id: cid } });
   }
 }
 
@@ -208,6 +215,12 @@ export async function flushOutbox(): Promise<boolean> {
       const res = await send(op);
       await outboxDelete(op.op_id);
       outbox.value = outbox.value.filter((o) => o.op_id !== op.op_id);
+      if (op.kind === 'merge' && res?.trip) {
+        // Delarna försvinner ur listan direkt; huvudresan visar dem som stopp.
+        const parts = (res.trip.parts ?? []).filter((p: { id: number }) => p.id !== res.trip.id);
+        await mergeTrips([res.trip, ...parts.map((p: { id: number }) => ({ ...trips.value.find((t) => t.id === p.id)!, id: p.id, merged_into: res.trip.id }))]);
+      }
+      if (op.kind === 'unmerge' && res?.trip) await mergeTrips([res.trip, ...(res.restored ?? [])]);
       if (op.kind === 'trip_patch' && res?.trip) {
         await mergeTrips([res.trip]);
         // Efterföljande ändringar av samma resa byggde på samma revision → flytta fram basen.
@@ -237,7 +250,12 @@ export async function flushOutbox(): Promise<boolean> {
 export async function mergeTrips(list: Trip[]) {
   await putTrips(list);
   const map = new Map(trips.value.map((t) => [t.id, t]));
-  for (const t of list) map.set(t.id, { ...map.get(t.id), ...t, route: t.route ?? map.get(t.id)?.route });
+  for (const t of list) {
+    if (t.merged_into) { map.delete(t.id); continue; }
+    const old = map.get(t.id);
+    const keep = (old?.parts?.length ?? 0) === (t.parts?.length ?? 0);
+    map.set(t.id, { ...old, ...t, route: t.route ?? (keep ? old?.route : undefined), gaps: t.gaps ?? (keep ? old?.gaps : undefined) });
+  }
   trips.value = [...map.values()].sort((a, b) => b.start_ts.localeCompare(a.start_ts));
 }
 

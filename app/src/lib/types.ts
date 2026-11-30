@@ -41,6 +41,13 @@ export interface Trip {
   route?: [number, number][] | null;
   route_preview?: [number, number][] | null;
   odometer_estimate?: { start: number | null; end: number | null; start_estimated: boolean; end_estimated: boolean } | null;
+  /** Satt när resan ingår i en sammanslagen resa (visas då bara som del av den). */
+  merged_into?: number | null;
+  /** Sammanslagen resa: delarna och stoppen mellan dem. */
+  parts?: { id: number; start_ts: string; end_ts: string; distance_km: number }[] | null;
+  stops?: { start_ts: string; end_ts: string; lat: number; lon: number; address: string | null; place: string | null }[] | null;
+  /** Sträckor utan GPS (t.ex. tunnel): [lat1, lon1, lat2, lon2]. */
+  gaps?: [number, number, number, number][] | null;
 }
 
 export type TripEditable = Pick<Trip,
@@ -106,7 +113,7 @@ export interface BtPanStatus {
   network: NetworkInfo | null;
 }
 
-export type OpKind = 'trip_patch' | 'odometer' | 'vehicle' | 'place' | 'geocode';
+export type OpKind = 'trip_patch' | 'odometer' | 'vehicle' | 'place' | 'geocode' | 'merge' | 'unmerge';
 
 export interface Op {
   op_id: string;

@@ -80,10 +80,15 @@ testas fullt ut.
 | **Kort stopp** (motorn igång, under 5 min) | Samma resa |
 | **Stopp över 5 min** med motorn igång | Resan avslutas vid tidpunkten då bilen stannade |
 | **Tändning av** (strömmen bryts) | Vid nästa start: avbrott under 5 min och under 300 m bort ger samma resa (t.ex. tankning), annars avslutas resan vid sista position |
-| **GPS-bortfall** (tunnel, garage) | Sträckan överbryggas om bortfallet är kort eller om förflyttningen är rimlig för körning. Markeras som "utan GPS-täckning" |
+| **GPS-bortfall** (tunnel, garage) | Sträckan överbryggas om bortfallet är kort, om förflyttningen är rimlig för körning, eller om GPS:en tappades under körning utan att bilen stängdes av (t.ex. kö i tunnel), upp till 60 min. Sträckan räknas fågelvägen, markeras som "utan GPS-täckning" och ritas streckad på kartan |
 | **Brus** | Dålig noggrannhet (HDOP över 6) och orimliga hopp kastas. GPS-drift när bilen står still ger ingen sträcka |
 
 Trösklarna kan ändras under `[trip]` i `/etc/korjournal/config.toml`.
+
+**Sammanslagna resor.** Användaren kan slå ihop en resa med nästa när stoppet var kort (högst 2 timmar). Resorna och
+rådata ändras inte: tabellen `trip_merges` säger att resan visas som en del av huvudresan, och ändringen loggas
+(`merged_into`/`merged_with`). Att dela upp igen sätter `removed_at`; inga rader tas bort. API: `POST
+/api/trips/{id}/merge-next` och `/unmerge`.
 
 ## Data och spårbarhet
 

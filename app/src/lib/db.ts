@@ -31,9 +31,12 @@ export async function putTrips(trips: Trip[]) {
   const d = await db();
   const tx = d.transaction('trips', 'readwrite');
   for (const t of trips) {
+    // Delresor i en sammanslagen resa finns bara som del av huvudresan.
+    if (t.merged_into) { await tx.store.delete(t.id); continue; }
     const old = await tx.store.get(t.id) as Trip | undefined;
-    // Behåll rutt från detaljhämtning om listan saknar den.
-    await tx.store.put(old?.route && !t.route ? { ...t, route: old.route, odometer_estimate: t.odometer_estimate ?? old.odometer_estimate } : t);
+    // Behåll rutt från detaljhämtning om listan saknar den (men inte om resan slagits ihop/delats upp).
+    const keep = old?.route && !t.route && (old.parts?.length ?? 0) === (t.parts?.length ?? 0);
+    await tx.store.put(keep ? { ...t, route: old!.route, gaps: old!.gaps, odometer_estimate: t.odometer_estimate ?? old!.odometer_estimate } : t);
   }
   await tx.done;
 }

@@ -297,3 +297,105 @@ def test_odometer_delete(client):
     ys = client.post("/api/odometer", json={"year": 2025, "kind": "year_start", "value_km": 1000}).json()["reading"]["id"]
     client.post(f"/api/odometer/{ys}/delete", json={})
     assert client.post("/api/odometer", json={"year": 2025, "kind": "year_start", "value_km": 1100}).json()["reading"]["value_km"] == 1100
+
+
+def _merge_setup(cfg, tmp_path, n=3):
+    make_trips(cfg, tmp_path, n=n)
+    c = TestClient(create_app(cfg))
+    c.headers["Authorization"] = "Bearer " + c.post("/api/auth/login", json={"password": "hemligt"}).json()["token"]
+    trips = sorted(c.get("/api/trips").json(), key=lambda t: t["start_ts"])
+    return c, trips
+
+
+def test_merge_trips_and_undo(cfg, tmp_path):
+    c, trips = _merge_setup(cfg, tmp_path, 3)
+    a, b, d = trips
+    c.patch(f"/api/trips/{b['id']}", json={"changes": {"classification": "private", "purpose": "eget"}})
+    r = c.post(f"/api/trips/{a['id']}/merge-next", json={"op_id": "m1"}).json()["trip"]
+    assert r["end_ts"] == b["end_ts"] and r["end"] == b["end"]
+    assert abs(r["gps_distance_km"] - (a["gps_distance_km"] + b["gps_distance_km"])) < 0.01
+    assert [p["id"] for p in r["parts"]] == [a["id"], b["id"]]
+    assert len(r["stops"]) == 1 and r["stops"][0]["start_ts"] == a["end_ts"]
+    # Idempotent
+    assert c.post(f"/api/trips/{a['id']}/merge-next", json={"op_id": "m1"}).status_code == 200
+    listed = c.get("/api/trips").json()
+    assert {t["id"] for t in listed} == {a["id"], d["id"]}
+    # Delresan kan inte ändras
+    assert c.patch(f"/api/trips/{b['id']}", json={"changes": {"purpose": "x"}}).status_code == 422
+    assert c.get(f"/api/trips/{b['id']}").json()["merged_into"] == a["id"]
+    # Tre resor i rad
+    r = c.post(f"/api/trips/{a['id']}/merge-next", json={}).json()["trip"]
+    assert [p["id"] for p in r["parts"]] == [a["id"], b["id"], d["id"]] and len(r["stops"]) == 2
+    assert len(c.get("/api/trips").json()) == 1
+    # Rutten och punkterna täcker alla delar
+    pts = c.get(f"/api/trips/{a['id']}/points").json()
+    assert pts[-1]["ts"] >= d["end_ts"][:19]
+    # Mätarställning beräknas på hela den sammanslagna resan
+    c.post("/api/odometer", json={"year": int(a["start_ts"][:4]), "kind": "year_start", "value_km": 1000})
+    est = c.get(f"/api/trips/{a['id']}").json()["odometer_estimate"]
+    assert abs(est["end"] - (1000 + r["gps_distance_km"])) < 0.2
+    # Synk: delresor kommer med merged_into
+    sync = c.get("/api/sync").json()
+    by_id = {t["id"]: t for t in sync["trips"]}
+    assert by_id[b["id"]]["merged_into"] == a["id"] and by_id[a["id"]]["merged_into"] is None
+    # Ångra: delresorna kommer tillbaka med egna uppgifter
+    u = c.post(f"/api/trips/{b['id']}/unmerge", json={}).json()
+    assert {t["id"] for t in u["restored"]} == {b["id"], d["id"]}
+    listed = {t["id"]: t for t in c.get("/api/trips").json()}
+    assert set(listed) == {a["id"], b["id"], d["id"]}
+    assert listed[b["id"]]["purpose"] == "eget" and listed[b["id"]]["classification"] == "private"
+    assert listed[a["id"]]["parts"] is None
+    log = [e for e in c.get("/api/sync").json()["audit"] if e["field"] in ("merged_into", "merged_with")]
+    assert len(log) >= 6
+
+
+def test_merge_incremental_sync_and_rules(cfg, tmp_path):
+    c, trips = _merge_setup(cfg, tmp_path, 2)
+    a, b = trips
+    cursor = c.get("/api/sync").json()["cursor"]
+    import time as _t
+    _t.sleep(0.01)
+    c.post(f"/api/trips/{a['id']}/merge-next", json={})
+    changed = {t["id"]: t for t in c.get("/api/sync", params={"since": cursor}).json()["trips"]}
+    assert a["id"] in changed and b["id"] in changed and changed[b["id"]]["merged_into"] == a["id"]
+    # Inga fler resor att slå ihop med
+    assert c.post(f"/api/trips/{a['id']}/merge-next", json={}).status_code == 422
+    # Delresa kan inte vara huvudresa
+    assert c.post(f"/api/trips/{b['id']}/merge-next", json={}).status_code == 422
+    # Ångra på en resa som inte är sammanslagen
+    c.post(f"/api/trips/{a['id']}/unmerge", json={})
+    assert c.post(f"/api/trips/{a['id']}/unmerge", json={}).status_code == 422
+
+
+def test_merge_rejects_long_stop(cfg, tmp_path):
+    from korjournal.db import connect
+    from korjournal.journal import Journal, ValidationError
+    tr = Track().stand(60).drive(3000).stand(400).gap(3 * 3600).stand(60).drive(3000).stand(400)
+    tr.to_jsonl(tmp_path / "t.jsonl")
+    LoggerService(cfg, FileSource(str(tmp_path / "t.jsonl"))).run()
+    j = Journal(connect(cfg.db_path))
+    ts = sorted(j.list_trips(), key=lambda t: t["start_ts"])
+    assert len(ts) == 2
+    with pytest.raises(ValidationError, match="2 timmar"):
+        j.merge_with_next(ts[0]["id"])
+
+
+def test_trip_gaps_returned(cfg, tmp_path):
+    tr = Track().stand(60).drive(3000).gap(120, meters=2000).drive(3000).stand(400)
+    tr.to_jsonl(tmp_path / "t.jsonl")
+    LoggerService(cfg, FileSource(str(tmp_path / "t.jsonl"))).run()
+    c = TestClient(create_app(cfg))
+    c.headers["Authorization"] = "Bearer " + c.post("/api/auth/login", json={"password": "hemligt"}).json()["token"]
+    t = c.get("/api/trips").json()[0]
+    full = c.get(f"/api/trips/{t['id']}").json()
+    assert len(full["gaps"]) == 1
+    lat1, lon1, lat2, lon2 = full["gaps"][0]
+    assert lat2 > lat1 and abs(full["gap_distance_km"] - 2.0) < 0.1
+
+
+def test_merged_duration_excludes_stop(cfg, tmp_path):
+    c, trips = _merge_setup(cfg, tmp_path, 2)
+    a, b = trips
+    m = c.post(f"/api/trips/{a['id']}/merge-next", json={}).json()["trip"]
+    assert m["duration_s"] == a["duration_s"] + b["duration_s"]
+    assert m["avg_speed_kmh"] > 20

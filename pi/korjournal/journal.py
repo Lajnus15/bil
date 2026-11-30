@@ -167,10 +167,12 @@ class Journal:
             where.append("COALESCE(d.classification, 'unclassified') = ?"); args.append(classification)
         if status:
             where.append("t.status = ?"); args.append(status)
-        sql = self._TRIP_SQL + (" WHERE " + " AND ".join(where) if where else "")
+        # Resor som ingår i en sammanslagen resa visas bara som en del av den.
+        where.append(f"NOT EXISTS ({self._MEMBER_SQL})")
+        sql = self._TRIP_SQL + " WHERE " + " AND ".join(where)
         sql += " ORDER BY t.start_ts DESC LIMIT ? OFFSET ?"
         rows = self.conn.execute(sql, args + [limit, offset]).fetchall()
-        return [self._trip_dict(r) for r in rows]
+        return self._merge_view([self._trip_dict(r) for r in rows])
 
     def get_trip(self, trip_id: int, include_route: bool = True) -> dict:
         r = self.conn.execute(self._TRIP_SQL + " WHERE t.id = ?", (trip_id,)).fetchone()
@@ -181,6 +183,9 @@ class Journal:
             # Öppen resa: rutt från rådata.
             pts = self.trip_points(trip_id)
             trip["route"] = [[p["lat"], p["lon"]] for p in pts[:: max(1, len(pts) // 500)]]
+        trip = self._merge_view([trip], include_route)[0]
+        if include_route:
+            trip["gaps"] = self._gaps(trip["start_ts"], trip["end_ts"])
         est = self.estimate_odometers(int(trip["start_ts"][:4]))
         trip["odometer_estimate"] = est.get(trip_id)
         return trip
@@ -190,6 +195,11 @@ class Journal:
                               (trip_id,)).fetchone()
         if t is None:
             raise NotFound(f"resa {trip_id} finns inte")
+        last = self.conn.execute(
+            f"""SELECT MAX(COALESCE(t.end_ts, t.last_ts)) FROM trips t JOIN trip_merges m ON m.trip_id = t.id
+                AND m.removed_at IS NULL WHERE m.merged_into = ?""", (trip_id,)).fetchone()[0]
+        if last:
+            t = {"start_ts": t["start_ts"], "e": max(t["e"] or "", last)}
         rows = self.conn.execute(
             """SELECT ts, lat, lon, speed, heading, alt, hdop, fix_mode, after_gap, synthetic
                FROM gps_points WHERE ts >= ? AND ts <= ? ORDER BY ts""",
@@ -232,6 +242,9 @@ class Journal:
             t = self.conn.execute("SELECT id, status FROM trips WHERE id = ?", (trip_id,)).fetchone()
             if t is None:
                 raise NotFound(f"resa {trip_id} finns inte")
+            owner = self._merged_into(trip_id)
+            if owner is not None:
+                raise ValidationError(f"Resan ingår i en sammanslagen resa (resa {owner}) – ändra den i stället")
             self.conn.execute("INSERT OR IGNORE INTO trip_details (trip_id) VALUES (?)", (trip_id,))
             cur = dict(self.conn.execute("SELECT * FROM trip_details WHERE trip_id = ?", (trip_id,)).fetchone())
             if base_revision is not None and base_revision != cur["revision"] and not force:
@@ -254,6 +267,166 @@ class Journal:
                 for k, v in diff.items():
                     _audit(self.conn, "trip", trip_id, k, cur[k], v, rev, reason, client_id, op_id)
             result = {"status": "ok", "changed": sorted(diff), "trip": self.get_trip(trip_id, include_route=False)}
+            self._op_store(op_id, result)
+        return result
+
+    # ------------------------------------------------------------------ slå ihop resor
+    MERGE_MAX_STOP_S = 2 * 3600
+    _MEMBER_SQL = "SELECT 1 FROM trip_merges m WHERE m.trip_id = t.id AND m.removed_at IS NULL"
+
+    def _merged_into(self, trip_id: int) -> int | None:
+        r = self.conn.execute("SELECT merged_into FROM trip_merges WHERE trip_id = ? AND removed_at IS NULL",
+                              (trip_id,)).fetchone()
+        return r[0] if r else None
+
+    def _member_dicts(self, primary_ids: list[int], include_route: bool = False) -> dict[int, list[dict]]:
+        if not primary_ids:
+            return {}
+        q = ",".join("?" * len(primary_ids))
+        rows = self.conn.execute(
+            self._TRIP_SQL + f""" JOIN trip_merges mm ON mm.trip_id = t.id AND mm.removed_at IS NULL
+                AND mm.merged_into IN ({q}) ORDER BY t.start_ts""", primary_ids).fetchall()
+        owners = dict(self.conn.execute(
+            f"SELECT trip_id, merged_into FROM trip_merges WHERE removed_at IS NULL AND merged_into IN ({q})",
+            primary_ids).fetchall())
+        out: dict[int, list[dict]] = {}
+        for r in rows:
+            out.setdefault(owners[r["id"]], []).append(self._trip_dict(r, include_route))
+        return out
+
+    def _merge_view(self, trips: list[dict], include_route: bool = False) -> list[dict]:
+        """Huvudresor visas med sina sammanslagna delar; delresor får ``merged_into``."""
+        if not trips:
+            return trips
+        ids = [t["id"] for t in trips]
+        q = ",".join("?" * len(ids))
+        owner = dict(self.conn.execute(
+            f"SELECT trip_id, merged_into FROM trip_merges WHERE removed_at IS NULL AND trip_id IN ({q})", ids).fetchall())
+        members = self._member_dicts([i for i in ids if i not in owner], include_route)
+        out = []
+        for t in trips:
+            t = dict(t)
+            t["merged_into"] = owner.get(t["id"])
+            if t["id"] in members:
+                t = self._combine(t, members[t["id"]], include_route)
+            else:
+                t.setdefault("parts", None)
+                t.setdefault("stops", None)
+            out.append(t)
+        return out
+
+    @staticmethod
+    def _combine(primary: dict, members: list[dict], include_route: bool) -> dict:
+        parts = [primary] + sorted(members, key=lambda m: m["start_ts"])
+        last = parts[-1]
+        t = dict(primary)
+        for f in ("end_ts", "end", "end_address", "end_address_auto", "end_address_source", "end_place",
+                  "end_address_manual", "odometer_end"):
+            t[f] = last[f]
+        gps = sum(p["gps_distance_km"] for p in parts)
+        t["gps_distance_km"] = round(gps, 3)
+        t["gap_distance_km"] = round(sum(p["gap_distance_km"] for p in parts), 3)
+        if primary["distance_km_override"] is None:
+            t["distance_km"] = round(gps, 3)
+        # Körtid = delarnas tid utan stoppen (stoppen visas separat).
+        dur = sum(p["duration_s"] or 0 for p in parts)
+        t["duration_s"] = dur
+        t["moving_s"] = sum(p["moving_s"] or 0 for p in parts)
+        t["avg_speed_kmh"] = round(gps / (dur / 3600), 1) if dur else 0
+        t["max_speed_kmh"] = max(p["max_speed_kmh"] for p in parts)
+        t["status"] = "open" if any(p["status"] == "open" for p in parts) else "closed"
+        t["updated_at"] = max((p["updated_at"] or "") for p in parts) or None
+        t["parts"] = [{"id": p["id"], "start_ts": p["start_ts"], "end_ts": p["end_ts"],
+                       "distance_km": p["gps_distance_km"]} for p in parts]
+        t["stops"] = [{"start_ts": a["end_ts"], "end_ts": b["start_ts"], "lat": a["end"]["lat"], "lon": a["end"]["lon"],
+                       "address": a["end_address"], "place": a["end_place"]} for a, b in zip(parts, parts[1:])]
+        previews = [pt for p in parts for pt in (p["route_preview"] or [])]
+        t["route_preview"] = _preview(previews) if previews else None
+        if include_route:
+            routes = [p.get("route") for p in parts]
+            t["route"] = [pt for r in routes if r for pt in r] or None
+        return t
+
+    def _gaps(self, start: str, end: str) -> list[list[float]]:
+        """Sträckor utan GPS (t.ex. tunnel): [lat1, lon1, lat2, lon2] från punkten före till punkten efter."""
+        out = []
+        for r in self.conn.execute(
+                "SELECT ts, lat, lon FROM gps_points WHERE after_gap = 1 AND ts > ? AND ts <= ? ORDER BY ts",
+                (start, end or start)).fetchall():
+            prev = self.conn.execute("SELECT lat, lon FROM gps_points WHERE ts < ? ORDER BY ts DESC LIMIT 1",
+                                     (r["ts"],)).fetchone()
+            if prev:
+                out.append([prev["lat"], prev["lon"], r["lat"], r["lon"]])
+        return out
+
+    def merge_with_next(self, trip_id: int, *, op_id: str | None = None, client_id: str | None = None) -> dict:
+        """Slår ihop resan med den direkt efterföljande (t.ex. ett snabbt stopp). Rådata ändras inte."""
+        done = self._op_done(op_id)
+        if done is not None:
+            return done
+        with transaction(self.conn):
+            if self._merged_into(trip_id) is not None:
+                raise ValidationError("Resan ingår redan i en sammanslagen resa")
+            base = self.get_trip(trip_id, include_route=False)
+            if base["status"] != "closed":
+                raise ValidationError("Resan pågår fortfarande")
+            nxt = self.conn.execute(
+                f"""SELECT t.id, t.start_ts, t.status FROM trips t
+                    WHERE t.start_ts > ? AND t.id <> ? AND NOT EXISTS ({self._MEMBER_SQL})
+                    ORDER BY t.start_ts LIMIT 1""", (base["start_ts"], trip_id)).fetchone()
+            members = {p["id"] for p in base["parts"] or []}
+            while nxt is not None and nxt["id"] in members:
+                nxt = None
+            if nxt is None:
+                raise ValidationError("Det finns ingen senare resa att slå ihop med")
+            if nxt["status"] != "closed":
+                raise ValidationError("Nästa resa pågår fortfarande – vänta tills den är avslutad")
+            if nxt["start_ts"] < base["end_ts"]:
+                raise ValidationError("Resorna överlappar i tid")
+            stop_s = (parse_ts(nxt["start_ts"]) - parse_ts(base["end_ts"])).total_seconds()
+            if stop_s > self.MERGE_MAX_STOP_S:
+                raise ValidationError("Stoppet mellan resorna är längre än 2 timmar – det är två resor")
+            # Resor som var sammanslagna in i nästa resa följer med till den nya huvudresan.
+            moved = [r[0] for r in self.conn.execute(
+                "SELECT trip_id FROM trip_merges WHERE merged_into = ? AND removed_at IS NULL", (nxt["id"],))]
+            now = iso(datetime.now().astimezone())
+            for mid in moved:
+                self.conn.execute("UPDATE trip_merges SET removed_at = ? WHERE trip_id = ? AND removed_at IS NULL",
+                                  (now, mid))
+            for mid in [nxt["id"]] + moved:
+                self.conn.execute(
+                    "INSERT INTO trip_merges (trip_id, merged_into, op_id, client_id) VALUES (?, ?, ?, ?)",
+                    (mid, trip_id, op_id, client_id))
+                _audit(self.conn, "trip", mid, "merged_into", None, trip_id, 0, "sammanslagen (snabbt stopp)",
+                       client_id, op_id)
+            _audit(self.conn, "trip", trip_id, "merged_with", None, nxt["id"], 0,
+                   f"sammanslagen med nästa resa (stopp {round(stop_s / 60)} min)", client_id, op_id)
+            result = {"status": "ok", "trip": self.get_trip(trip_id, include_route=False)}
+            self._op_store(op_id, result)
+        return result
+
+    def unmerge(self, trip_id: int, *, op_id: str | None = None, client_id: str | None = None) -> dict:
+        """Delar upp en sammanslagen resa i sina ursprungliga resor igen."""
+        done = self._op_done(op_id)
+        if done is not None:
+            return done
+        with transaction(self.conn):
+            owner = self._merged_into(trip_id)
+            primary = owner if owner is not None else trip_id
+            members = [r[0] for r in self.conn.execute(
+                "SELECT trip_id FROM trip_merges WHERE merged_into = ? AND removed_at IS NULL ORDER BY trip_id",
+                (primary,))]
+            if not members:
+                raise ValidationError("Resan är inte sammanslagen")
+            now = iso(datetime.now().astimezone())
+            self.conn.execute("UPDATE trip_merges SET removed_at = ? WHERE merged_into = ? AND removed_at IS NULL",
+                              (now, primary))
+            for mid in members:
+                _audit(self.conn, "trip", mid, "merged_into", primary, None, 0, "uppdelad igen", client_id, op_id)
+            _audit(self.conn, "trip", primary, "merged_with", ",".join(map(str, members)), None, 0, "uppdelad igen",
+                   client_id, op_id)
+            result = {"status": "ok", "trip": self.get_trip(primary, include_route=False),
+                      "restored": [self.get_trip(m, include_route=False) for m in members]}
             self._op_store(op_id, result)
         return result
 
@@ -366,11 +539,24 @@ class Journal:
             "SELECT value_km FROM odometer_readings WHERE year = ? AND kind = 'year_start'", (year,)).fetchone()
         prev_end = ys[0] if ys else None
         rows = self.conn.execute(
-            """SELECT t.id, t.distance_m, d.odometer_start, d.odometer_end, d.distance_km_override
+            f"""SELECT t.id, t.distance_m, d.odometer_start, d.odometer_end, d.distance_km_override
                FROM trips t LEFT JOIN trip_details d ON d.trip_id = t.id
-               WHERE t.start_ts >= ? AND t.start_ts < ? ORDER BY t.start_ts""", (start, end)).fetchall()
+               WHERE t.start_ts >= ? AND t.start_ts < ? AND NOT EXISTS ({self._MEMBER_SQL})
+               ORDER BY t.start_ts""", (start, end)).fetchall()
+        # Sammanslagna resor: delarnas sträcka läggs till huvudresan, slutvärdet tas från sista delen.
+        extra: dict[int, dict] = {}
+        for m in self.conn.execute(
+                """SELECT m.merged_into AS p, t.distance_m, d.odometer_end FROM trip_merges m
+                   JOIN trips t ON t.id = m.trip_id LEFT JOIN trip_details d ON d.trip_id = t.id
+                   WHERE m.removed_at IS NULL ORDER BY t.start_ts"""):
+            e = extra.setdefault(m["p"], {"m": 0.0, "end": None})
+            e["m"] += m["distance_m"] or 0
+            e["end"] = m["odometer_end"]
         out: dict[int, dict] = {}
         for r in rows:
+            if r["id"] in extra:
+                r = {**dict(r), "distance_m": (r["distance_m"] or 0) + extra[r["id"]]["m"],
+                     "odometer_end": extra[r["id"]]["end"]}
             km = r["distance_km_override"] if r["distance_km_override"] is not None else (r["distance_m"] or 0) / 1000
             s = r["odometer_start"] if r["odometer_start"] is not None else prev_end
             if r["odometer_end"] is not None:
@@ -569,7 +755,9 @@ class Journal:
 
     # ------------------------------------------------------------------ synk till appen
     _CHANGED_AT = """MAX(COALESCE(t.closed_at, ''), COALESCE(t.last_ts, ''), COALESCE(t.created_at, ''),
-                         COALESCE(d.updated_at, ''), COALESCE(gs.created_at, ''), COALESCE(ge.created_at, ''))"""
+                         COALESCE(d.updated_at, ''), COALESCE(gs.created_at, ''), COALESCE(ge.created_at, ''),
+                         COALESCE((SELECT MAX(MAX(m.created_at, COALESCE(m.removed_at, ''))) FROM trip_merges m
+                                   WHERE m.trip_id = t.id OR m.merged_into = t.id), ''))"""
 
     def sync_changes(self, since: str | None = None, audit_after: int = 0, overlap_s: float = 120) -> dict:
         """Allt appen behöver för en komplett lokal kopia, inkrementellt.
@@ -597,7 +785,7 @@ class Journal:
         return {
             "cursor": cursor,
             "full": not since,
-            "trips": [self._trip_dict(r) for r in rows],
+            "trips": self._merge_view([self._trip_dict(r) for r in rows]),
             "audit": audit,
             "audit_cursor": audit[-1]["id"] if audit else int(audit_after or 0),
             "odometer": self.list_odometer(),

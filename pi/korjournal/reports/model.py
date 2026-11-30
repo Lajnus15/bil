@@ -23,7 +23,7 @@ FIELD_LABEL = {
     "odometer_end": "Mätarställning slut", "distance_km_override": "Korrigerad sträcka",
     "value_km": "Mätarställning", "reading_date": "Datum", "note": "Anteckning",
     "registration": "Registreringsnummer", "description": "Fordon", "default_driver": "Standardförare",
-    "company": "Företag",
+    "company": "Företag", "merged_into": "Ingår i resa", "merged_with": "Sammanslagen med resa",
 }
 
 
