@@ -16,6 +16,7 @@ import { Settings } from './pages/Settings';
 import { Places } from './pages/Places';
 import { PlaceEdit } from './pages/PlaceEdit';
 import { Toast } from './components/Toast';
+import { PendingSheet } from './components/PendingSheet';
 import { IconDoc, IconGauge, IconGear, IconHome, IconRoute } from './components/icons';
 
 // Statusfältets skydd blir täckande när sidan scrollats (innehåll under klockan/kamerahålet).
@@ -99,6 +100,7 @@ function App() {
           </a>
         ))}
       </nav>
+      <PendingSheet />
       <Toast />
     </>
   );

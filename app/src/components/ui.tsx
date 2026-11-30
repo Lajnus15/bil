@@ -2,8 +2,9 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
 import { ago, CLASS_LABEL, dateTime, MONTHS } from '../lib/format';
-import { lastSync, online, pendingCount, problemOps, sync, syncing } from '../lib/store';
+import { lastSync, online, pendingCount, problemOps, syncing } from '../lib/store';
 import { lastTransport } from '../lib/native';
+import { pendingSheetOpen } from './PendingSheet';
 import { IconAlert, IconBluetooth, IconChevronLeft, IconChevronRight, IconSync, IconWifi, IconWifiOff } from './icons';
 
 const SHORT: Record<Classification, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
@@ -12,19 +13,21 @@ export function Badge({ c, long = false }: { c: Classification; long?: boolean }
   return <span class={`cls cls-${c}`}><span class="cls-dot" />{long ? CLASS_LABEL[c] : SHORT[c]}</span>;
 }
 
+/** Anslutningsrutan: visar kontakt och väntande ändringar; tryck för detaljer (PendingSheet). */
 export function StatusPill() {
   const o = online.value;
   const p = pendingCount.value;
   const bad = problemOps.value.length;
-  if (bad) return <a class="pill pill-warn" href="#/settings"><IconAlert size={15} />{bad} att åtgärda</a>;
-  if (syncing.value && o !== false) return <button class="pill" onClick={() => void sync(true)}><IconSync size={15} class="spin" />Synkar</button>;
+  const open = () => { pendingSheetOpen.value = true; };
+  if (bad) return <button class="pill pill-warn" onClick={open}><IconAlert size={15} />{bad} att åtgärda</button>;
+  if (syncing.value && o !== false) return <button class="pill" onClick={open}><IconSync size={15} class="spin" />Synkar</button>;
   if (o === false) return (
-    <button class="pill pill-off" onClick={() => void sync(true)} title={lastSync.value ? `Senast synkad ${dateTime(lastSync.value)}` : ''}>
+    <button class="pill pill-off" onClick={open} title={lastSync.value ? `Senast synkad ${dateTime(lastSync.value)}` : ''}>
       <IconWifiOff size={15} />{p ? `${p} väntar` : 'Offline'}
     </button>
   );
   const bt = lastTransport.value === 'ble' || lastTransport.value === 'btnet';
-  return <button class="pill pill-ok" onClick={() => void sync(true)}>{bt ? <IconBluetooth size={15} /> : <IconWifi size={15} />}{p ? `${p} väntar` : bt ? 'Bluetooth' : 'Ansluten'}</button>;
+  return <button class="pill pill-ok" onClick={open}>{bt ? <IconBluetooth size={15} /> : <IconWifi size={15} />}{p ? `${p} väntar` : bt ? 'Bluetooth' : 'Ansluten'}</button>;
 }
 
 /** Hur färsk den lokala kopian är ("nyss", "idag 08:12"). Samma form som överallt i appen. */

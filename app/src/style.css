@@ -658,3 +658,17 @@ input[type=range]:focus { box-shadow: none; }
 .gps-rate { padding: 12px 6px 4px; border-bottom: 1px solid var(--line); }
 .gps-rate .field-label { margin-bottom: 8px; }
 .gps-rate p { margin: 8px 0 0; }
+
+/* ---------- Panel nedifrån (väntande ändringar) ---------- */
+.sheet-backdrop { position: fixed; inset: 0; z-index: 1500; background: rgba(0, 0, 0, 0.45); display: flex; align-items: flex-end; justify-content: center; animation: fade-in 0.18s ease; }
+.sheet { width: 100%; max-width: 640px; max-height: 82vh; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-radius: 28px 28px 0 0;
+  padding: 8px 18px calc(18px + var(--sab)); box-shadow: var(--shadow-lg); animation: sheet-up 0.26s var(--ease); }
+.sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 10px; }
+.sheet-h h2 { font-size: 1.25rem; font-weight: 700; margin: 4px 4px 8px; }
+.sheet-list { margin-top: 10px; border-top: 1px solid var(--line); }
+.sheet .notice { margin-top: 10px; }
+.sheet-buttons { margin-top: 14px; }
+.sheet-buttons .btn-primary { flex: 1; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-backdrop { animation: none; } }
