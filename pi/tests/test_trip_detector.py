@@ -190,3 +190,31 @@ def test_gap_longer_than_max_still_ends_trip():
     tr = Track().stand(30).drive(3000).gap(2 * 3600, meters=100).stand(30).drive(2000).stand(400)
     _, ev = run(tr.fixes)
     assert len(starts(ev)) == 2
+
+
+def _at_2hz(fixes):
+    """Lägg in en mellanpunkt mellan varje fix (2 Hz, som VK-162 med standardinställningen)."""
+    out = []
+    for a, b in zip(fixes, fixes[1:]):
+        out.append(a)
+        if (b.ts - a.ts).total_seconds() == 1:
+            out.append(Fix(a.ts + timedelta(milliseconds=500), (a.lat + b.lat) / 2, (a.lon + b.lon) / 2,
+                           speed=a.speed, hdop=a.hdop))
+    out.append(fixes[-1])
+    return out
+
+
+def test_two_hz_gives_same_trips_and_distance():
+    tr = Track().stand(30).drive(3000).stand(120).drive(2000, kmh=20).stand(400)
+    _, ev1 = run(tr.fixes)
+    _, ev2 = run(_at_2hz(tr.fixes))
+    assert len(starts(ev2)) == len(starts(ev1)) == 1
+    d1, d2 = ends(ev1)[0].stats.distance_m, ends(ev2)[0].stats.distance_m
+    assert abs(d1 - d2) < 30 and abs(d2 - 5000) < 120
+
+
+def test_two_hz_parked_jitter_adds_no_distance():
+    tr = Track().stand(30).drive(2000).stand(600, jitter_m=4)
+    _, ev = run(_at_2hz(tr.fixes))
+    assert len(starts(ev)) == 1
+    assert abs(ends(ev)[0].stats.distance_m - 2000) < 80

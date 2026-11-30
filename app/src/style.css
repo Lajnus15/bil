@@ -655,3 +655,6 @@ input[type=range]:focus { box-shadow: none; }
 .map-selected .tc-shell { box-shadow: var(--shadow-lg); }
 .map-empty { position: absolute; z-index: 500; inset: auto 0 45% 0; text-align: center; color: var(--muted); font-weight: 600; }
 .map-credit { text-align: center; color: var(--muted); font-size: 0.75rem; margin: 18px 0 0; }
+.gps-rate { padding: 12px 6px 4px; border-bottom: 1px solid var(--line); }
+.gps-rate .field-label { margin-bottom: 8px; }
+.gps-rate p { margin: 8px 0 0; }

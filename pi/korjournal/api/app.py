@@ -52,6 +52,10 @@ class GeocodeIn(BaseModel):
     source: str = "nominatim"
 
 
+class GpsIn(BaseModel):
+    rate_hz: float
+
+
 class BtAddressIn(BaseModel):
     address: str
 
@@ -213,6 +217,24 @@ def create_app(cfg: Config | None = None) -> FastAPI:
                 "req_uuid": REQ_UUID, "resp_uuid": RESP_UUID, "info_uuid": INFO_UUID, "name": "Körjournal"}
 
     # ------------------------------------------------------------------ status
+    # ------------------------------------------------------------------ GPS-frekvens
+    @app.get("/api/system/gps", dependencies=auth)
+    def gps_settings():
+        from ..config import gps_rate_file
+        from ..logger.gps_reader import RATES_HZ, read_rate_setting
+        return {"rate_hz": read_rate_setting(gps_rate_file(cfg), cfg.gps_rate_hz), "options": list(RATES_HZ),
+                "default_hz": cfg.gps_rate_hz}
+
+    @app.put("/api/system/gps", dependencies=auth)
+    def set_gps_settings(body: GpsIn):
+        from ..btpan import write_json
+        from ..config import gps_rate_file
+        from ..logger.gps_reader import RATES_HZ
+        if float(body.rate_hz) not in RATES_HZ:
+            raise HTTPException(422, "frekvensen måste vara 1, 2 eller 5 Hz")
+        write_json(Path(gps_rate_file(cfg)), {"rate_hz": float(body.rate_hz)})
+        return gps_settings()
+
     # ------------------------------------------------------------------ internet via Bluetooth
     @app.get("/api/system/bt-pan", dependencies=auth)
     def bt_pan_status():

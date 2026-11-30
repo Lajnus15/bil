@@ -136,6 +136,13 @@ månad och en ändringslogg. Den skapas i telefonen och fungerar alltså även u
 
 <br clear="right">
 
+## GPS-frekvens
+
+Under **Mer → Bilenheten → Uppdateringsfrekvens** väljer du hur många positioner per sekund GPS:en ger under
+körning: **1 Hz**, **2 Hz** (standard) eller **5 Hz**. 2 Hz ger mjukare rutter och en mer exakt högsta hastighet;
+sträckan och körjournalen blir i praktiken desamma. Bilenheten ställer in mottagaren varje gång den kopplas in
+(t.ex. VK-162, som glömmer inställningen utan ström). Raden *GPS-mottagare* visar den frekvens som faktiskt används.
+
 ## Utan anslutning till bilen
 
 Telefonen har en komplett kopia av körjournalen, alla år. Utan kontakt med bilen kan du ändå:

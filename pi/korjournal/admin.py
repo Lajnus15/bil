@@ -171,6 +171,18 @@ def _gps_status(cfg) -> int:
         print("Enheter i gpsd:", ", ".join(s["devices"]) or "inga")
         print(f"Positionsmeddelanden: {s['tpv']}, bästa läge: {['ingen', 'ingen fix', '2D-fix', '3D-fix'][min(s['best_mode'], 3)]}"
               + (f", satelliter: {s['sats']}" if s["sats"] is not None else ""))
+    # Uppdateringsfrekvens: önskad (appen/konfigurationen) och vad mottagaren faktiskt kör (loggtjänstens status).
+    from .config import gps_rate_file
+    from .logger.gps_reader import read_rate_setting
+    want = read_rate_setting(gps_rate_file(cfg), cfg.gps_rate_hz)
+    actual = None
+    try:
+        import json as _json
+        dev = (_json.loads(Path(cfg.status_path).read_text()).get("device") or {})
+        actual = dev.get("rate_hz")
+    except (OSError, ValueError):
+        pass
+    print(f"Frekvens: önskad {want:g} Hz, mottagaren {f'{actual:g} Hz' if actual else 'okänt (loggtjänsten har inte rapporterat)'}")
 
     print("\n== Slutsats")
     if not ttys and not by_id:

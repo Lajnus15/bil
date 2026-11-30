@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Card, Field, ListRow, PageHeader } from '../components/ui';
+import { Card, Field, ListRow, PageHeader, Segmented } from '../components/ui';
 import { IconAlert, IconGpsReceiver, IconDatabase, IconPower, IconRoute, IconCar, IconClock, IconDownload, IconLogout, IconPin, IconSatellite, IconShield, IconSync, IconWifi } from '../components/icons';
 import { api, apiBlob, setToken } from '../lib/api';
 import { appVersionLabel } from '../lib/version';
@@ -106,7 +106,9 @@ function DeviceCard() {
         <div class="list">
           <ListRow icon={<IconCar size={18} />} tone={lg?.running ? 'ok' : 'warn'} label="Loggning" value={lg?.running ? 'Aktiv' : 'Stoppad'} />
           <ListRow icon={<IconSatellite size={18} />} tone={gpsState(lg).tone === 'bad' ? 'warn' : gpsState(lg).tone} label="GPS" value={gpsState(lg).text} />
-          {lg?.device?.path && <ListRow icon={<IconGpsReceiver size={18} />} tone="ok" label="GPS-mottagare" value={`${lg.device.path}${lg.device.driver ? ` (${lg.device.driver})` : ''}`} />}
+          {lg?.device?.path && <ListRow icon={<IconGpsReceiver size={18} />} tone="ok" label="GPS-mottagare"
+            value={`${lg.device.path}${lg.device.driver ? ` (${lg.device.driver})` : ''}${lg.device.rate_hz ? ` · ${num1(lg.device.rate_hz).replace(',0', '')} Hz` : ''}`} />}
+          {online.value && <GpsRate actual={lg?.device?.rate_hz ?? null} />}
           {gpsState(lg).problem && <p class="gps-problem">Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
           <ListRow icon={<IconClock size={18} />} label="GPS-tid" value={lg?.gps_time ? dateTime(lg.gps_time) : '–'} />
           <ListRow icon={<IconShield size={18} />} label="Senaste säkerhetskopia" value={backupLabel(st.last_backup, st.backup_count)} />
@@ -120,6 +122,33 @@ function DeviceCard() {
         {!isNative && <a class="btn-ghost" href="api/ca.crt" download><IconShield size={18} />CA-certifikat</a>}
       </div>
     </Card>
+  );
+}
+
+/** Hur ofta GPS:en ger en position. Bilenheten ställer in mottagaren varje gång den kopplas in. */
+function GpsRate({ actual }: { actual: number | null }) {
+  const [rate, setRate] = useState<number | null>(null);
+  useEffect(() => { api<{ rate_hz: number }>('system/gps').then((r) => setRate(r.rate_hz)).catch(() => setRate(null)); }, []);
+  if (rate == null) return null;
+  async function choose(v: string) {
+    const hz = Number(v);
+    setRate(hz);
+    try {
+      await api('system/gps', { method: 'PUT', json: { rate_hz: hz } });
+      showToast(`GPS:en ställs in på ${hz} Hz`, { tone: 'ok' });
+    } catch {
+      showToast('Kunde inte ändra GPS-frekvensen', { tone: 'warn' });
+    }
+  }
+  const differs = actual != null && Math.abs(actual - rate) > 0.01;
+  return (
+    <div class="gps-rate">
+      <div class="field-label">Uppdateringsfrekvens</div>
+      <Segmented label="Uppdateringsfrekvens" value={String(rate)} onChange={choose}
+        options={[['1', '1 Hz'], ['2', '2 Hz'], ['5', '5 Hz']] as const} />
+      <p class="small muted">Positioner per sekund under körning. 2 Hz ger mjukare rutter; 5 Hz mest data för liten nytta.
+        {differs ? ` Mottagaren kör just nu ${num1(actual!).replace(',0', '')} Hz – ändringen görs inom en halv minut när bilen är igång.` : ''}</p>
+    </div>
   );
 }
 

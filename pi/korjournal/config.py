@@ -48,6 +48,7 @@ class Config:
     secondary_backup_dir: str = ""        # t.ex. monterat USB-minne
     gpsd_host: str = "127.0.0.1"
     gpsd_port: int = 2947
+    gps_rate_hz: float = 2.0              # mottagarens uppdateringsfrekvens (1, 2 eller 5 Hz); kan ändras i appen
     commit_interval_s: float = 5.0
     heartbeat_interval_s: float = 30.0
     status_path: str = "/run/korjournal/status.json"
@@ -65,6 +66,11 @@ class Config:
     ignition_active_low: bool = False
     ignition_off_delay_s: float = 5.0
     trip: TripConfig = field(default_factory=TripConfig)
+
+
+def gps_rate_file(cfg: "Config") -> str:
+    """Appens val av GPS-frekvens (skrivs av API:t, läses av loggtjänsten)."""
+    return str(Path(cfg.db_path).parent / "gps.json")
 
 
 def _apply(obj, data: dict) -> None:

@@ -61,7 +61,7 @@ def test_receiver_state_tracks_devices(monkeypatch):
     src = GpsdSource("127.0.0.1", port)
     it = src.fixes()
     assert next(it) is None          # TPV utan fix
-    assert src.device == {"path": "/dev/gps0", "driver": "u-blox"}
+    assert {k: src.device[k] for k in ("path", "driver")} == {"path": "/dev/gps0", "driver": "u-blox"}
     assert src.receiver == "ok"
     # Enheten kopplas bort och inga fler TPV kommer
     import korjournal.logger.gps_reader as gr

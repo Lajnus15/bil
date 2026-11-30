@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ..config import Config, load_config
+from ..config import Config, gps_rate_file, load_config
 from ..db import iso, open_db, parse_ts
 from .gps_reader import FileSource, GpsdSource, PowerCutSimulated
 from .store import Store
@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = load_config(args.config)
-    source = FileSource(args.replay, args.realtime, args.speedup) if args.replay else GpsdSource(cfg.gpsd_host, cfg.gpsd_port)
+    source = FileSource(args.replay, args.realtime, args.speedup) if args.replay else GpsdSource(cfg.gpsd_host, cfg.gpsd_port, cfg.gps_rate_hz, gps_rate_file(cfg))
     svc = LoggerService(cfg, source)
     signal.signal(signal.SIGTERM, svc.stop)
     signal.signal(signal.SIGINT, svc.stop)

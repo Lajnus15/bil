@@ -44,11 +44,38 @@ def tpv_to_fix(msg: dict, last_hdop: float | None = None) -> Fix | None:
     )
 
 
-class GpsdSource:
-    """Läser TPV/SKY från gpsd. Återansluter automatiskt."""
+RATES_HZ = (1.0, 2.0, 5.0)
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 2947):
+
+def read_rate_setting(path: str | None, default: float) -> float:
+    """Önskad uppdateringsfrekvens: från appens inställningsfil, annars konfigurationen."""
+    if path:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                v = float(json.load(fh).get("rate_hz", default))
+            return min(10.0, max(0.5, v))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    return min(10.0, max(0.5, float(default)))
+
+
+class GpsdSource:
+    """Läser TPV/SKY från gpsd. Återansluter automatiskt.
+
+    Ställer även in mottagarens uppdateringsfrekvens (``?DEVICE`` med ``cycle``) – varje gång
+    mottagaren kopplas in, eftersom t.ex. VK-162 (u-blox) går tillbaka till 1 Hz utan ström.
+    """
+
+    RATE_RETRY_S = 30.0
+
+    def __init__(self, host: str = "127.0.0.1", port: int = 2947, rate_hz: float = 2.0,
+                 rate_file: str | None = None):
         self.host, self.port = host, port
+        self.default_rate_hz = rate_hz
+        self.rate_file = rate_file
+        self._sock: socket.socket | None = None
+        self._rate_sent: dict[str, float] = {}
+        self._rate_checked = 0.0
         self.satellites_used: int | None = None
         self.last_message_at: float = 0.0
         self.has_fix = False
@@ -79,18 +106,71 @@ class GpsdSource:
     def device(self) -> dict | None:
         return next(iter(self.devices.values()), None)
 
+    @staticmethod
+    def _dev(d: dict, old: dict | None = None) -> dict:
+        out = {"path": d["path"], "driver": d.get("driver") or (old or {}).get("driver"),
+               "rate_hz": (old or {}).get("rate_hz"), "max_rate_hz": (old or {}).get("max_rate_hz")}
+        if d.get("cycle"):
+            out["rate_hz"] = round(1 / float(d["cycle"]), 2)
+        if d.get("mincycle"):
+            out["max_rate_hz"] = round(1 / float(d["mincycle"]), 2)
+        return out
+
     def _on_devices(self, msg: dict) -> None:
         cls = msg.get("class")
         if cls == "DEVICES":
-            self.devices = {d["path"]: {"path": d["path"], "driver": d.get("driver")}
+            self.devices = {d["path"]: self._dev(d, self.devices.get(d["path"]))
                             for d in msg.get("devices", []) if d.get("path")}
+            for path in self.devices:
+                self._rate_sent.pop(path, None)      # ny/återansluten mottagare → ställ in igen
+                self.apply_rate(path)
         elif cls == "DEVICE" and msg.get("path"):
             if msg.get("activated") in (0, "0", None) and "driver" not in msg:
                 self.devices.pop(msg["path"], None)
+                self._rate_sent.pop(msg["path"], None)
                 log.warning("GPS-mottagaren %s kopplades bort", msg["path"])
             else:
-                self.devices[msg["path"]] = {"path": msg["path"], "driver": msg.get("driver")}
-                log.info("GPS-mottagare: %s (%s)", msg["path"], msg.get("driver", "?"))
+                old = self.devices.get(msg["path"])
+                self.devices[msg["path"]] = self._dev(msg, old)
+                if old is None:
+                    log.info("GPS-mottagare: %s (%s)", msg["path"], msg.get("driver", "?"))
+                    self._rate_sent.pop(msg["path"], None)
+                self.apply_rate(msg["path"])
+
+    @property
+    def wanted_rate_hz(self) -> float:
+        return read_rate_setting(self.rate_file, self.default_rate_hz)
+
+    def apply_rate(self, path: str) -> None:
+        """Be gpsd ställa in mottagarens frekvens om den skiljer sig från den önskade."""
+        dev = self.devices.get(path)
+        sock = self._sock
+        if dev is None or sock is None:
+            return
+        want = self.wanted_rate_hz
+        if dev.get("max_rate_hz"):
+            want = min(want, dev["max_rate_hz"])
+        if dev.get("rate_hz") is not None and abs(dev["rate_hz"] - want) < 0.01:
+            return
+        now = time.monotonic()
+        if now - self._rate_sent.get(path, -1e9) < self.RATE_RETRY_S:
+            return
+        self._rate_sent[path] = now
+        cmd = json.dumps({"path": path, "cycle": round(1 / want, 3)})
+        try:
+            sock.sendall(f"?DEVICE={cmd};\n".encode())
+            log.info("Ställer in GPS-mottagaren %s på %.1f Hz", path, want)
+        except OSError as exc:
+            log.warning("Kunde inte ställa in GPS-frekvensen: %s", exc)
+
+    def check_rate(self) -> None:
+        """Anropas regelbundet: följer ändringar från appen och mottagare som återställts."""
+        now = time.monotonic()
+        if now - self._rate_checked < 10:
+            return
+        self._rate_checked = now
+        for path in list(self.devices):
+            self.apply_rate(path)
 
     def messages(self) -> Iterator[dict]:
         backoff = 1.0
@@ -98,6 +178,8 @@ class GpsdSource:
             try:
                 with socket.create_connection((self.host, self.port), timeout=10) as sock:
                     sock.sendall(b'?WATCH={"enable":true,"json":true};\n')
+                    self._sock = sock
+                    self._rate_sent.clear()
                     sock.settimeout(5)
                     backoff = 1.0
                     self.connected = True
@@ -122,6 +204,7 @@ class GpsdSource:
                             except json.JSONDecodeError:
                                 continue
             except OSError as exc:
+                self._sock = None
                 log.warning("gpsd ej tillgänglig (%s), försöker igen om %.0f s", exc, backoff)
                 self.has_fix = False
                 self.connected = False
@@ -149,7 +232,9 @@ class GpsdSource:
             if cls == "TPV":
                 self.last_tpv_at = time.monotonic()
                 if msg.get("device"):
-                    self.devices.setdefault(msg["device"], {"path": msg["device"], "driver": None})
+                    self.devices.setdefault(msg["device"], {"path": msg["device"], "driver": None,
+                                                            "rate_hz": None, "max_rate_hz": None})
+                self.check_rate()
                 if msg.get("time"):
                     try:
                         self.gps_time = parse_ts(msg["time"])
