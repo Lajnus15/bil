@@ -55,6 +55,8 @@ flowchart TB
 | `korjournal-backup.timer` | Säkerhetskopia 5 minuter efter start och därefter varannan körtimme |
 | `korjournal-netwatch` | Ansluter till telefonens Bluetooth-internetdelning (PAN) och surfzonen, annars eget Wi-Fi (`Korjournal`, 10.42.0.1). Skriver `/run/korjournal/network.json` |
 | `korjournal-gpswatch.timer` | Kontrollerar varje minut att gpsd läser från GPS:en |
+| `korjournal-gps-assist-save.timer` | Sparar mottagarens satellitdata (UBX-AID-EPH/ALM/HUI) var 20:e minut med fix |
+| `korjournal-gps-assist-restore` | Vid inkoppling: skickar UBX-AID-INI (position + tid från RTC eller telefonen) och sparade satellitdata via gpsd:s kontrollsocket |
 | `korjournal-gps-attach@` | Kopplar GPS:en till gpsd vid inkoppling (startas av udev) |
 | `korjournal-update.path` | Startar `korjournal-update` när appen begär en uppdatering |
 | `korjournal-power` | Valfri tändningssignal för kontrollerad avstängning |

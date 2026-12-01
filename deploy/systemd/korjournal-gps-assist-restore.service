@@ -1,0 +1,12 @@
+[Unit]
+Description=Körjournal – GPS-hjälp vid start (tid, position och satellitdata till mottagaren)
+After=gpsd.service korjournal-logger.service
+Wants=gpsd.service
+
+[Service]
+Type=oneshot
+# Startas när GPS:en kopplas in (korjournal-gps-attach@). Väntar på pålitlig tid (klockmodul eller
+# telefonen via appen) i högst 3 minuter; utan tid blir det en vanlig kallstart.
+ExecStart=/opt/korjournal/venv/bin/korjournal-gps-assist restore --wait 180
+TimeoutStartSec=240
+Nice=5

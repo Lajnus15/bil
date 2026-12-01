@@ -35,6 +35,19 @@ Installationen ser själv till att GPS:en hittas efter ur- och isättning. En ud
 `/dev/gps0` och håller ModemManager borta, och `korjournal-gpswatch` kontrollerar varje minut att gpsd läser från
 den. Kör du en äldre installation: uppdatera bilenheten (**Mer → Uppdateringar**).
 
+## GPS:en tar lång tid på sig
+
+**Mer → Bilenheten → Tid till GPS-fix** visar senaste starten. `sudo korjournal-admin gps-status` visar de fem
+senaste, och om GPS-hjälpen användes.
+
+| Problem | Gör så här |
+|---|---|
+| Flera minuter varje gång | Placera GPS:en med fri sikt (obelagt fält i vindrutan vid backspegeln eller hatthyllan). Använd en svart USB 2-port, inte de blå USB 3-portarna |
+| Aldrig *med GPS-hjälp* | Hjälpen kräver pålitlig tid: öppna appen (eller låt bakgrundssynken via Bluetooth vara på) när du startar bilen, eller montera en klockmodul ([Hårdvara](hardware.md#snabbare-gps-fix)) |
+| *Sparad GPS-hjälp: ingen ännu* | Sparas under körning med fix; kör en stund och kontrollera igen |
+
+Loggar: `journalctl -u korjournal-gps-assist-restore -u korjournal-gps-assist-save`
+
 ## Inga resor registreras
 
 En resa **börjar** när bilen kört över 7 km/h i 10 sekunder eller flyttat sig mer än 100 m. Den **slutar** när bilen

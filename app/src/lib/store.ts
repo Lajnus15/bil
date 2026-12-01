@@ -344,6 +344,8 @@ export function sync(full = false): Promise<void> {
     if (!getToken()) { loggedIn.value = false; return; }
     syncing.value = true;
     try {
+      // Telefonens klocka till bilenheten – GPS-hjälpen behöver pålitlig tid för en snabb fix.
+      void api('system/time', { method: 'POST', json: { ts: new Date().toISOString() }, timeout: 8000 }).catch(() => undefined);
       const flushed = await flushOutbox();
       if (!flushed) return;
       void full;

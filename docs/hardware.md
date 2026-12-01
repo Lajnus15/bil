@@ -10,6 +10,7 @@
 | Strömförsörjning | **Tändningsstyrd 12 V** → **DC-DC 12→5 V** | Minst 3 A för Pi 4 och 5 A för Pi 5. Brett ingångsområde (8–36 V) och skydd mot spänningstransienter |
 | Uttag i säkringsdosan | **"Add-a-fuse"**, säkringshållare för tändningsstyrd säkring | Ger 12 V bara när tändningen är på |
 | *Valfritt:* UPS | UPS- eller supercap-modul som håller Pi:n igång i minst 20 s | För kontrollerad avstängning. Se [tändningssignal](#valfritt-tändningssignal-och-ups) |
+| *Valfritt:* klockmodul | **DS3231** (I2C, med knappcellsbatteri), ca 50–100 kr | Pi 4: snabbare GPS-fix även utan telefonen. Pi 5 har inbyggd klocka – köp bara batteriet. Se [Snabbare GPS-fix](#snabbare-gps-fix) |
 
 ```mermaid
 flowchart LR
@@ -65,6 +66,26 @@ Pi:n stängs av. UPS-modulen bryter sedan strömmen.
 - Kör bilen iväg innan GPS:en har fått position räknas resan ändå från parkeringsplatsen, eftersom sista kända
   position används som startpunkt.
 - Klockan tas från GPS:en, eftersom Pi:n saknar batteriklocka och internet i bilen.
+- Använd en **svart USB 2-port** på Pi 4. De blå USB 3-portarna stör GPS-frekvensen (1,5 GHz).
+- Många bilar har en **metallbelagd vindruta** (värmereflekterande) som dämpar GPS-signalen. Ofta finns ett obelagt
+  fält vid backspegeln (prickat område) – placera GPS:en där, eller på hatthyllan.
+
+### Snabbare GPS-fix
+
+GPS:er utan batteri (t.ex. VK-162) glömmer tid, position och satellitbanor varje gång bilen stängs av, så varje start
+blir en kallstart som kan ta flera minuter. Bilenheten hjälper därför mottagaren vid start (*GPS-hjälp*):
+
+- Under körning sparas satellitdata från mottagaren var 20:e minut.
+- Vid start skickas den tillbaka tillsammans med senaste position och aktuell tid. Har bilen stått mindre än cirka
+  4 timmar brukar fixen komma inom sekunder; annars blir sökningen ändå kortare.
+- **Tiden** kommer från telefonen: appen skickar sin klocka varje gång den når bilenheten, även bakgrundssynken som
+  startar när du sätter dig i bilen. Med en **klockmodul** behövs inte telefonen:
+
+  1. Koppla DS3231 till Pi:ns stiftlist: VCC → stift 1 (3,3 V), SDA → stift 3, SCL → stift 5, GND → stift 9.
+  2. Kör `sudo korjournal-admin rtc-setup` och starta om.
+  3. `sudo korjournal-admin gps-status` visar *Klockmodul (RTC): ja*.
+
+**Mer → Bilenheten → Tid till GPS-fix** visar hur lång tid senaste starten tog och om GPS-hjälpen användes.
 
 GPS:en får alltid det fasta namnet `/dev/gps0`, oavsett USB-port och hur många gånger den kopplas ur och i.
 Hittas den inte, se [Felsökning → GPS](felsokning.md#gps-mottagaren-hittas-inte).

@@ -52,6 +52,10 @@ class GeocodeIn(BaseModel):
     source: str = "nominatim"
 
 
+class TimeIn(BaseModel):
+    ts: str
+
+
 class GpsIn(BaseModel):
     rate_hz: float
 
@@ -217,6 +221,30 @@ def create_app(cfg: Config | None = None) -> FastAPI:
                 "req_uuid": REQ_UUID, "resp_uuid": RESP_UUID, "info_uuid": INFO_UUID, "name": "Körjournal"}
 
     # ------------------------------------------------------------------ status
+    # ------------------------------------------------------------------ telefonens tid (GPS-hjälp)
+    @app.post("/api/system/time", dependencies=auth)
+    def phone_time(body: TimeIn):
+        """Telefonens klocka – ger GPS-hjälpen pålitlig tid vid start (Pi 4 saknar klocka med batteri)."""
+        from datetime import timezone as _tz
+        from .. import gps_assist
+        try:
+            ts = datetime.fromisoformat(body.ts.replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(422, "ogiltig tid") from None
+        if ts.tzinfo is None or ts.year < 2024:
+            raise HTTPException(422, "ogiltig tid")
+        p = Path(cfg.status_path)
+        try:
+            gps_time = json.loads(p.read_text()).get("gps_time")
+            if gps_time and abs((ts - datetime.fromisoformat(gps_time.replace("Z", "+00:00"))).total_seconds()) > 30 * 86400:
+                raise HTTPException(422, "tiden skiljer sig för mycket från GPS-tiden")
+        except (OSError, ValueError):
+            pass
+        gps_assist._write(gps_assist.run_dir(cfg) / "phone-time.json",
+                          {"phone_ts": ts.astimezone(_tz.utc).isoformat(), "received_monotonic": time.monotonic(),
+                           "boot_id": gps_assist.boot_id()})
+        return {"status": "ok"}
+
     # ------------------------------------------------------------------ GPS-frekvens
     @app.get("/api/system/gps", dependencies=auth)
     def gps_settings():

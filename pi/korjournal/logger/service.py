@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ..config import Config, gps_rate_file, load_config
-from ..db import iso, open_db, parse_ts
+from ..db import iso, log_event, open_db, parse_ts, transaction
 from .gps_reader import FileSource, GpsdSource, PowerCutSimulated
 from .store import Store
 from .trip_detector import Fix, TripDetector, TripEnded, TripStarted
@@ -102,6 +102,12 @@ class LoggerService:
         if force or now - self._last_heartbeat >= self.cfg.heartbeat_interval_s:
             self.store.heartbeat(self.status_name(), self._last_fix)
             self._last_heartbeat = now
+        take = getattr(self.source, "take_ttff", None)
+        ttff = take() if take else None
+        if ttff is not None:
+            # Historik över tid till fix (visas i korjournal-admin gps-status).
+            with transaction(self.store.conn):
+                log_event(self.store.conn, "gps_fix", json.dumps(ttff, ensure_ascii=False))
         if force or now - self._last_status_write >= 2.0:
             self.write_status()
             self._last_status_write = now
@@ -124,6 +130,7 @@ class LoggerService:
             "satellites": getattr(self.source, "satellites_used", None),
             "receiver": getattr(self.source, "receiver", None),
             "device": getattr(self.source, "device", None),
+            "ttff": getattr(self.source, "ttff", None),
             "state": self.status_name(),
             "position": {"lat": f.lat, "lon": f.lon, "speed": f.speed, "ts": iso(f.ts)} if f else None,
             "current_trip": {
@@ -176,7 +183,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = load_config(args.config)
-    source = FileSource(args.replay, args.realtime, args.speedup) if args.replay else GpsdSource(cfg.gpsd_host, cfg.gpsd_port, cfg.gps_rate_hz, gps_rate_file(cfg))
+    if args.replay:
+        source = FileSource(args.replay, args.realtime, args.speedup)
+    else:
+        source = GpsdSource(cfg.gpsd_host, cfg.gpsd_port, cfg.gps_rate_hz, gps_rate_file(cfg),
+                            str(Path(cfg.status_path).parent / "gps-assist.json"))
     svc = LoggerService(cfg, source)
     signal.signal(signal.SIGTERM, svc.stop)
     signal.signal(signal.SIGINT, svc.stop)

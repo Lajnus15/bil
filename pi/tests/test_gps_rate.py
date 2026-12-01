@@ -82,3 +82,52 @@ def test_api_gps_setting(tmp_path):
     assert client.put("/api/system/gps", json={"rate_hz": 3}).status_code == 422
     assert client.put("/api/system/gps", json={"rate_hz": 5}).json()["rate_hz"] == 5.0
     assert json.loads(open(gps_rate_file(c)).read()) == {"rate_hz": 5.0}
+
+
+def test_ttff_measured_with_and_without_assist(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    clock = [1000.0]
+    monkeypatch.setattr(gps_reader.time, "monotonic", lambda: clock[0])
+    assist = tmp_path / "gps-assist.json"
+    src = GpsdSource(rate_hz=2.0, rate_file=str(tmp_path / "gps.json"), assist_file=str(assist))
+    src._sock = FakeSock()
+    src._on_devices({"class": "DEVICE", "path": "/dev/gps0", "driver": "u-blox", "cycle": 0.5})
+    clock[0] += 40
+    src._on_fix(2)                     # 2D räknas inte
+    assert src.ttff is None
+    clock[0] += 95
+    src._on_fix(3)
+    assert src.ttff["s"] == 135.0 and src.ttff["assisted"] is False
+    assert src.take_ttff()["s"] == 135.0 and src.take_ttff() is None
+    clock[0] += 10
+    src._on_fix(3)                     # bara första fixen per inkoppling
+    assert src.ttff["s"] == 135.0
+    # Ny inkoppling med GPS-hjälp
+    src._on_devices({"class": "DEVICE", "path": "/dev/gps0", "activated": 0})
+    src._on_devices({"class": "DEVICE", "path": "/dev/gps0", "driver": "u-blox", "cycle": 1.0})
+    assist.write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "sent": ["tid och position"], "time_source": "phone"}))
+    clock[0] += 8
+    src._on_fix(3)
+    assert src.ttff == {"s": 8.0, "assisted": True, "assist": ["tid och position"], "time_source": "phone"}
+
+
+def test_api_phone_time(tmp_path):
+    from datetime import datetime, timezone
+    c = Config()
+    c.db_path = str(tmp_path / "k.db")
+    c.status_path = str(tmp_path / "status.json")
+    c.static_dir = str(tmp_path / "x")
+    c.password_hash = hash_password("hemligt")
+    client = TestClient(create_app(c))
+    assert client.post("/api/system/time", json={"ts": "2026-12-01T08:00:00Z"}).status_code == 401
+    client.headers["Authorization"] = "Bearer " + client.post("/api/auth/login", json={"password": "hemligt"}).json()["token"]
+    assert client.post("/api/system/time", json={"ts": "nonsens"}).status_code == 422
+    assert client.post("/api/system/time", json={"ts": "2001-01-01T00:00:00Z"}).status_code == 422
+    (tmp_path / "status.json").write_text('{"gps_time": "2026-12-01T08:00:00+00:00"}')
+    assert client.post("/api/system/time", json={"ts": "2027-06-01T08:00:00Z"}).status_code == 422
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    (tmp_path / "status.json").write_text("{}")
+    assert client.post("/api/system/time", json={"ts": now.isoformat()}).status_code == 200
+    from korjournal import gps_assist
+    t = gps_assist.trusted_time(tmp_path, rtc=False)
+    assert t.source == "phone" and abs((t.now - now).total_seconds()) < 5

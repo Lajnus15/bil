@@ -37,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("revoke-tokens", help="logga ut alla enheter")
     sub.add_parser("ble-status", help="visa Bluetooth-status och parkopplade appar")
     sub.add_parser("bt-status", help="felsök internet via Bluetooth (internetdelning från telefonen)")
+    sub.add_parser("rtc-setup", help="aktivera klockmodul DS3231 (snabbare GPS-fix på Pi 4)")
     sub.add_parser("gps-status", help="felsök GPS-mottagaren (USB, gpsd, fix)")
     sub.add_parser("fingerprint", help="visa säkerhetskoden (CA-certifikatets fingeravtryck) för parkoppling av appen")
     dp = sub.add_parser("demo", help="fyll en (ny) databas med simulerade resor – endast för test")
@@ -72,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
         return _ble_status(cfg)
     if args.cmd == "bt-status":
         return _bt_status(cfg)
+    if args.cmd == "rtc-setup":
+        return _rtc_setup()
     if args.cmd == "gps-status":
         return _gps_status(cfg)
     conn = open_db(cfg.db_path)
@@ -183,6 +186,25 @@ def _gps_status(cfg) -> int:
     except (OSError, ValueError):
         pass
     print(f"Frekvens: önskad {want:g} Hz, mottagaren {f'{actual:g} Hz' if actual else 'okänt (loggtjänsten har inte rapporterat)'}")
+    # Tid till fix och GPS-hjälp
+    from . import gps_assist
+    print(f"Klockmodul (RTC): {'ja – systemklockan sattes från den' if gps_assist.rtc_synced() else 'nej (tiden till GPS-hjälpen kommer från telefonen)'}")
+    try:
+        saved = _json.loads((gps_assist.state_dir(cfg) / "aid.json").read_text())
+        print(f"Sparad GPS-hjälp: {len(saved.get('eph', []))} ephemeris, {len(saved.get('alm', []))} almanacka, sparad {saved.get('saved_at', '?')[:16]}")
+    except (OSError, ValueError):
+        print("Sparad GPS-hjälp: ingen ännu (sparas under körning)")
+    try:
+        conn = open_db(cfg.db_path)
+        rows = conn.execute("SELECT ts, message FROM system_events WHERE kind = 'gps_fix' ORDER BY id DESC LIMIT 5").fetchall()
+        if rows:
+            print("Tid till fix (senaste starterna):")
+            for r in rows:
+                d = _json.loads(r["message"])
+                extra = f" – med GPS-hjälp ({', '.join(d.get('assist') or [])}, tid från {d.get('time_source')})" if d.get("assisted") else ""
+                print(f"  {r['ts'][:16]}  {d['s']:.0f} s{extra}")
+    except Exception:  # noqa: BLE001
+        pass
 
     print("\n== Slutsats")
     if not ttys and not by_id:
@@ -268,6 +290,27 @@ def _bt_status(cfg) -> int:
             print(f"  {line}")
     if st["paired"] and net and not net["bt_connected"]:
         print("Tips: slå på Bluetooth-internetdelning i telefonen (stängs ofta av när telefonen startas om).")
+    return 0
+
+
+def _rtc_setup(boot: Path | None = None, chrony: Path = Path("/etc/chrony/chrony.conf")) -> int:
+    """Aktiverar en DS3231-klockmodul (I2C). Kräver omstart. Klockan ställs sedan från GPS:en via chrony."""
+    boot = boot or next((p for p in (Path("/boot/firmware/config.txt"), Path("/boot/config.txt")) if p.exists()), None)
+    if boot is None:
+        print("Hittar inte config.txt (/boot/firmware eller /boot) – är detta en Raspberry Pi?", file=sys.stderr)
+        return 1
+    text = boot.read_text()
+    add = [line for line in ("dtparam=i2c_arm=on", "dtoverlay=i2c-rtc,ds3231") if line not in text]
+    if add:
+        boot.write_text(text.rstrip() + "\n\n# Körjournal: klockmodul (snabbare GPS-fix)\n" + "\n".join(add) + "\n")
+    if chrony.exists() and "rtcsync" not in chrony.read_text():
+        with chrony.open("a") as fh:
+            fh.write("\n# Körjournal: håll klockmodulen ställd från GPS-tiden\nrtcsync\n")
+    if add:
+        print(f"Klockmodulen är aktiverad i {boot}. Starta om bilenheten: sudo reboot")
+    else:
+        print("Klockmodulen var redan aktiverad.")
+    print("Efter omstart visar  sudo korjournal-admin gps-status  om klockan används.")
     return 0
 
 

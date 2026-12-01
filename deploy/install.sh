@@ -34,7 +34,8 @@ PREFIX=/opt/korjournal
 UNITS="korjournal-check.service korjournal-logger.service korjournal-api.service korjournal-backup.service
        korjournal-backup.timer korjournal-power.service korjournal-netwatch.service korjournal-ble.service
        korjournal-update.service korjournal-update.path korjournal-gps-attach@.service
-       korjournal-gpswatch.service korjournal-gpswatch.timer"
+       korjournal-gpswatch.service korjournal-gpswatch.timer
+       korjournal-gps-assist-restore.service korjournal-gps-assist-save.service korjournal-gps-assist-save.timer"
 
 # Versionspaket (från GitHub Releases) innehåller färdiga wheels och en byggd app.
 if [ -d "$SRC/wheels" ]; then BUNDLE=1; else BUNDLE=0; fi
@@ -179,7 +180,7 @@ done
 systemctl daemon-reload
 sudo -u korjournal "$PREFIX/venv/bin/korjournal-admin" init-db
 systemctl enable korjournal-check korjournal-logger korjournal-api korjournal-backup.timer korjournal-power \
-  korjournal-ble korjournal-update.path korjournal-gpswatch.timer gpsd.service gpsd.socket
+  korjournal-ble korjournal-update.path korjournal-gpswatch.timer korjournal-gps-assist-save.timer gpsd.service gpsd.socket
 if [ $UPDATE = 0 ] && [ $NO_NET = 0 ]; then systemctl enable korjournal-netwatch; fi
 echo "$VERSION" > "$PREFIX/VERSION"
 systemctl reload avahi-daemon 2>/dev/null || systemctl restart avahi-daemon || true
@@ -187,7 +188,7 @@ systemctl restart gpsd || true
 systemctl restart korjournal-check korjournal-logger korjournal-api korjournal-ble
 # Ny nätlogik (t.ex. Bluetooth-internetdelning) – bara om tjänsten används.
 systemctl try-restart korjournal-netwatch || true
-systemctl start korjournal-backup.timer korjournal-update.path korjournal-gpswatch.timer
+systemctl start korjournal-backup.timer korjournal-update.path korjournal-gpswatch.timer korjournal-gps-assist-save.timer
 
 if [ $UPDATE = 1 ]; then
   echo "Uppdaterad till $VERSION"

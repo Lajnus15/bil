@@ -69,8 +69,14 @@ class GpsdSource:
     RATE_RETRY_S = 30.0
 
     def __init__(self, host: str = "127.0.0.1", port: int = 2947, rate_hz: float = 2.0,
-                 rate_file: str | None = None):
+                 rate_file: str | None = None, assist_file: str | None = None):
         self.host, self.port = host, port
+        # Tid till fix (TTFF) sedan mottagaren dök upp i gpsd; assist_file skrivs av GPS-hjälpen.
+        self.assist_file = assist_file
+        self.attached_at: float | None = None
+        self.attached_wall: float | None = None
+        self.ttff: dict | None = None
+        self._ttff_pending: dict | None = None
         self.default_rate_hz = rate_hz
         self.rate_file = rate_file
         self._sock: socket.socket | None = None
@@ -121,6 +127,8 @@ class GpsdSource:
         if cls == "DEVICES":
             self.devices = {d["path"]: self._dev(d, self.devices.get(d["path"]))
                             for d in msg.get("devices", []) if d.get("path")}
+            if self.devices:
+                self._mark_attached()
             for path in self.devices:
                 self._rate_sent.pop(path, None)      # ny/återansluten mottagare → ställ in igen
                 self.apply_rate(path)
@@ -128,14 +136,49 @@ class GpsdSource:
             if msg.get("activated") in (0, "0", None) and "driver" not in msg:
                 self.devices.pop(msg["path"], None)
                 self._rate_sent.pop(msg["path"], None)
+                if not self.devices:
+                    self.attached_at = None
                 log.warning("GPS-mottagaren %s kopplades bort", msg["path"])
             else:
                 old = self.devices.get(msg["path"])
                 self.devices[msg["path"]] = self._dev(msg, old)
                 if old is None:
                     log.info("GPS-mottagare: %s (%s)", msg["path"], msg.get("driver", "?"))
+                    self._mark_attached()
                     self._rate_sent.pop(msg["path"], None)
                 self.apply_rate(msg["path"])
+
+    def _mark_attached(self) -> None:
+        if self.attached_at is None:
+            self.attached_at = time.monotonic()
+            self.attached_wall = time.time()
+            self.ttff = None
+
+    def _assisted(self) -> dict | None:
+        """Skickade GPS-hjälpen data efter att mottagaren kopplades in?"""
+        if not self.assist_file:
+            return None
+        try:
+            with open(self.assist_file, encoding="utf-8") as fh:
+                d = json.load(fh)
+            at = datetime.fromisoformat(d["at"]).timestamp()
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return d if self.attached_wall is not None and at >= self.attached_wall - 5 else None
+
+    def _on_fix(self, mode: int) -> None:
+        if mode < 3 or self.ttff is not None or self.attached_at is None:
+            return
+        a = self._assisted()
+        self.ttff = {"s": round(time.monotonic() - self.attached_at, 1), "assisted": bool(a),
+                     "assist": (a or {}).get("sent"), "time_source": (a or {}).get("time_source")}
+        self._ttff_pending = self.ttff
+        log.info("GPS-fix efter %.0f s%s", self.ttff["s"], " (med GPS-hjälp)" if a else "")
+
+    def take_ttff(self) -> dict | None:
+        """Ny mätning att logga (en gång per inkoppling)."""
+        t, self._ttff_pending = self._ttff_pending, None
+        return t
 
     @property
     def wanted_rate_hz(self) -> float:
@@ -180,6 +223,7 @@ class GpsdSource:
                     sock.sendall(b'?WATCH={"enable":true,"json":true};\n')
                     self._sock = sock
                     self._rate_sent.clear()
+                    self.attached_at = None
                     sock.settimeout(5)
                     backoff = 1.0
                     self.connected = True
@@ -242,6 +286,8 @@ class GpsdSource:
                         pass
                 fix = tpv_to_fix(msg, last_hdop)
                 self.has_fix = fix is not None
+                if fix is not None:
+                    self._on_fix(fix.mode)
                 yield fix
             elif cls in ("_TIMEOUT", "_DISCONNECTED"):
                 self.has_fix = False if cls == "_DISCONNECTED" else self.has_fix

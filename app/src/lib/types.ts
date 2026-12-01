@@ -89,7 +89,8 @@ export interface AuditEntry {
 export interface Status {
   logger: null | {
     running: boolean; age_s: number; has_fix: boolean; satellites: number | null; state: string;
-    receiver?: 'ok' | 'starting' | 'no_receiver' | 'gpsd_down' | null; device?: { path: string; driver: string | null; rate_hz?: number | null; max_rate_hz?: number | null } | null;
+    receiver?: 'ok' | 'starting' | 'no_receiver' | 'gpsd_down' | null;
+    ttff?: { s: number; assisted: boolean; assist?: string[] | null; time_source?: string | null } | null; device?: { path: string; driver: string | null; rate_hz?: number | null; max_rate_hz?: number | null } | null;
     gps_time: string | null; position: { lat: number; lon: number; speed: number | null; ts: string } | null;
     current_trip: { id: number; start_ts: string; distance_m: number } | null;
   };

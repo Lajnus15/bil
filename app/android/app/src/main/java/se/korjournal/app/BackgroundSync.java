@@ -52,6 +52,7 @@ public final class BackgroundSync {
             StringBuilder path = new StringBuilder("/api/sync?audit_after=").append(BleStore.auditCursor(c));
             String cursor = BleStore.cursor(c);
             if (cursor != null) path.append("&since=").append(URLEncoder.encode(cursor, "UTF-8"));
+            sendPhoneTime(c);
             BleTransport.Result r = viaNetwork(c, path.toString());
             if (r == null) r = BleTransport.request(c, "GET", path.toString(), null, null, false, 90_000);
             if (r.status == 401) {
@@ -96,6 +97,40 @@ public final class BackgroundSync {
             }
         }
         return null;
+    }
+
+    /**
+     * Telefonens klocka till bilenheten. Bilenheten (Pi 4) saknar klocka med batteri; med pålitlig tid
+     * kan den hjälpa GPS:en till en snabb fix strax efter start. Fel ignoreras.
+     */
+    private static void sendPhoneTime(Context c) {
+        String token = BleStore.token(c);
+        if (token == null) return;
+        java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        String body = "{\"ts\":\"" + iso.format(new java.util.Date()) + "\"}";
+        String caPem = BleStore.caPem(c);
+        if (caPem != null) {
+            for (String host : BleStore.netHosts(c)) {
+                try {
+                    com.getcapacitor.JSObject headers = new com.getcapacitor.JSObject();
+                    headers.put("Authorization", "Bearer " + token);
+                    headers.put("Content-Type", "application/json");
+                    PiPlugin.https(PiPlugin.urlFor(host, BleStore.netPort(c)) + "/api/system/time", "POST", caPem,
+                            headers, body, null, false, 8_000, 2_000);
+                    return;
+                } catch (Exception ignored) {
+                    // nästa adress, sedan Bluetooth
+                }
+            }
+        }
+        try {
+            JSONObject h = new JSONObject();
+            h.put("Content-Type", "application/json");
+            BleTransport.request(c, "POST", "/api/system/time", h, body, false, 20_000);
+        } catch (Exception e) {
+            Log.i(TAG, "Kunde inte skicka tiden: " + e.getMessage());
+        }
     }
 
     private static int countNewUnclassified(Context c, JSONArray trips) {

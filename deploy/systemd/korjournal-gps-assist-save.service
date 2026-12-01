@@ -1,0 +1,9 @@
+[Unit]
+Description=Körjournal – spara GPS-hjälp (satellitdata från mottagaren medan den har fix)
+After=gpsd.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/korjournal/venv/bin/korjournal-gps-assist save
+TimeoutStartSec=60
+Nice=10

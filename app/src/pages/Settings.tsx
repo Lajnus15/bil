@@ -108,6 +108,8 @@ function DeviceCard() {
           <ListRow icon={<IconSatellite size={18} />} tone={gpsState(lg).tone === 'bad' ? 'warn' : gpsState(lg).tone} label="GPS" value={gpsState(lg).text} />
           {lg?.device?.path && <ListRow icon={<IconGpsReceiver size={18} />} tone="ok" label="GPS-mottagare"
             value={`${lg.device.path}${lg.device.driver ? ` (${lg.device.driver})` : ''}${lg.device.rate_hz ? ` · ${num1(lg.device.rate_hz).replace(',0', '')} Hz` : ''}`} />}
+          {lg?.ttff && <ListRow icon={<IconClock size={18} />} tone={lg.ttff.s <= 60 ? 'ok' : 'warn'} label="Tid till GPS-fix"
+            value={`${fmtTtff(lg.ttff.s)} · senaste start${lg.ttff.assisted ? ' · med GPS-hjälp' : ''}`} />}
           {online.value && <GpsRate actual={lg?.device?.rate_hz ?? null} />}
           {gpsState(lg).problem && <p class="gps-problem">Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
           <ListRow icon={<IconClock size={18} />} label="GPS-tid" value={lg?.gps_time ? dateTime(lg.gps_time) : '–'} />
@@ -126,6 +128,8 @@ function DeviceCard() {
 }
 
 /** Hur ofta GPS:en ger en position. Bilenheten ställer in mottagaren varje gång den kopplas in. */
+const fmtTtff = (s: number) => (s < 90 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
+
 function GpsRate({ actual }: { actual: number | null }) {
   const [rate, setRate] = useState<number | null>(null);
   useEffect(() => { api<{ rate_hz: number }>('system/gps').then((r) => setRate(r.rate_hz)).catch(() => setRate(null)); }, []);
