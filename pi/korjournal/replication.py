@@ -135,8 +135,12 @@ def ingest_raw(conn: sqlite3.Connection, batch: dict) -> dict:
     counts = {"points": 0, "trips": 0, "closed": 0, "events": 0}
     cols = TRIP_COLS + ("start_place_id", "end_place_id")
     with transaction(conn):
+        # Upsert, inte INSERT OR REPLACE: REPLACE raderar raden först och främmande nyckeln från
+        # gps_points (utan index på session_id) skulle då gå igenom alla punkter för varje session.
+        upd = ", ".join(f"{c} = excluded.{c}" for c in SESSION_COLS[1:])
         for s in batch.get("sessions", []):
-            conn.execute(f"INSERT OR REPLACE INTO boot_sessions ({','.join(SESSION_COLS)}) VALUES ({','.join('?' * len(SESSION_COLS))})", s)
+            conn.execute(f"INSERT INTO boot_sessions ({','.join(SESSION_COLS)}) VALUES ({','.join('?' * len(SESSION_COLS))}) "
+                         f"ON CONFLICT(id) DO UPDATE SET {upd}", s)
         for p in batch.get("points", []):
             counts["points"] += conn.execute(
                 f"INSERT OR IGNORE INTO gps_points ({','.join(POINT_COLS)}) VALUES ({','.join('?' * len(POINT_COLS))})", p).rowcount
@@ -250,3 +254,71 @@ def apply_manual(conn: sqlite3.Connection, m: dict) -> dict:
                 if cur.get(tid) != into:
                     conn.execute("INSERT INTO trip_merges (trip_id, merged_into, op_id) VALUES (?, ?, 'server')", (tid, into))
     return n
+
+
+# ---------------------------------------------------------------------- servern: import av säkerhetskopia
+RAW_TABLES = ("boot_sessions", "gps_points", "trips", "system_events")
+REQUIRED_TABLES = {"boot_sessions", "gps_points", "trips", "system_events", "trip_details", "places",
+                   "odometer_readings", "vehicle", "audit_log"}
+
+
+class BackupError(ValueError):
+    """Kopian kan inte importeras (fel format, skadad eller nyare version)."""
+
+
+def server_is_empty(conn: sqlite3.Connection) -> bool:
+    return server_is_fresh(conn) and conn.execute("SELECT COUNT(*) FROM trips").fetchone()[0] == 0
+
+
+def import_backup(conn: sqlite3.Connection, db_path: str) -> dict:
+    """Importerar bilenhetens databas (``korjournal.db`` ur *Fullständig säkerhetskopia*) till en tom server.
+
+    Allt behåller sina id:n, så när bilenheten sedan parkopplas laddas bara det upp som saknas.
+    Inloggningar, Bluetooth-klienter och enhetsnycklar följer aldrig med. ``db_path`` ska vara en
+    egen tillfällig kopia – den uppgraderas till aktuellt schema om den är från en äldre version."""
+    try:
+        src = sqlite3.connect(f"file:{db_path}", uri=True, timeout=30, isolation_level=None)
+        src.row_factory = sqlite3.Row
+        try:
+            if src.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise BackupError("databasen i kopian är skadad")
+            names = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not REQUIRED_TABLES <= names:
+                raise BackupError("filen innehåller ingen körjournal")
+            mine = conn.execute("PRAGMA user_version").fetchone()[0]
+            theirs = src.execute("PRAGMA user_version").fetchone()[0]
+            if theirs > mine:
+                raise BackupError("kopian kommer från en nyare version – uppdatera servern först")
+            from .db import migrate
+            migrate(src)
+            manual = export_manual_full(src)
+        finally:
+            src.close()
+    except sqlite3.DatabaseError as exc:
+        raise BackupError(f"filen är ingen giltig databas ({exc})") from None
+
+    if not server_is_empty(conn):
+        raise FileExistsError("servern har redan en körjournal")
+    conn.execute("ATTACH DATABASE ? AS src", (f"file:{db_path}?mode=ro",))
+    try:
+        with transaction(conn):
+            for t in RAW_TABLES:
+                main_cols = [r[1] for r in conn.execute(f"PRAGMA main.table_info({t})")]
+                src_cols = {r[1] for r in conn.execute(f"PRAGMA src.table_info({t})")}
+                cols = ",".join(c for c in main_cols if c in src_cols)
+                conn.execute(f"INSERT OR IGNORE INTO main.{t} ({cols}) SELECT {cols} FROM src.{t}")
+    finally:
+        conn.execute("DETACH DATABASE src")
+    res = import_manual(conn, manual)
+    if not res.get("imported"):
+        raise FileExistsError(res.get("reason", "servern har redan en körjournal"))
+    one = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
+    return {
+        "trips": one("SELECT COUNT(*) FROM trips"),
+        "points": one("SELECT COUNT(*) FROM gps_points"),
+        "places": one("SELECT COUNT(*) FROM places"),
+        "odometer": one("SELECT COUNT(*) FROM odometer_readings"),
+        "audit": one("SELECT COUNT(*) FROM audit_log"),
+        "first_trip": one("SELECT MIN(start_ts) FROM trips"),
+        "last_trip": one("SELECT MAX(start_ts) FROM trips"),
+    }

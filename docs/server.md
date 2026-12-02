@@ -127,6 +127,24 @@ med:
 sudo korjournal-admin server-status
 ```
 
+**Gör steg 3 innan du kopplar appen** (steg 4). Annars är servern tom en stund, och appen visar då inga platser,
+mätarställningar eller ändringslogg tills bilenheten laddat upp. Ingen data försvinner, men det kan se ut så.
+
+### Alternativ: börja med en kopia (utan bilenheten)
+
+Når bilenheten inte internet än kan du fylla servern från en säkerhetskopia:
+
+1. I appen, när telefonen har kontakt med bilen: gå till **Mer → Bilenheten → Fullständig säkerhetskopia** och
+   spara zip-filen. Kopian kommer från bilenheten, så telefonens egen kopia räcker inte, eftersom GPS-punkterna
+   saknas där.
+2. Öppna serverns adress i webbläsaren och logga in. Under **Mer** finns kortet **Importera körjournal** så
+   länge servern är tom. Välj zip-filen där.
+3. Koppla appen (steg 4) och bilenheten (steg 3) när det passar.
+
+Allt behåller sina id:n. När bilenheten kopplas senare laddar den därför bara upp det som tillkommit sedan
+kopian togs, utan dubbletter. Inloggningar och Bluetooth-nycklar följer inte med kopian. Via Cloudflare får
+filen vara högst 100 MB. Det räcker för flera år; en körjournal med 1 200 resor ger cirka 40 MB.
+
 ## 4. Koppla appen
 
 Gå till **Mer → Server**, skriv adress och lösenord och tryck **Anslut**. Anslutningsrutan uppe till höger visar

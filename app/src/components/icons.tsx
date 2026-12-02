@@ -24,6 +24,7 @@ export const IconSync = mk(<><path d="M20 11a8 8 0 0 0-14.7-4.4L4 8" /><path d="
 export const IconSatellite = mk(<><path d="m13 7 4 4M6.5 13.5l4 4M9 11l4 4M14.5 5.5l2-2 4 4-2 2M3.5 14.5l2-2 4 4-2 2" /><path d="M16 18a4 4 0 0 0 2-2M16 21a7 7 0 0 0 5-5" /></>);
 export const IconShield = mk(<><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z" /><path d="m9 12 2 2 4-4" /></>);
 export const IconDownload = mk(<><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></>);
+export const IconUpload = mk(<><path d="M12 15V3M7 8l5-5 5 5" /><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></>);
 export const IconPin = mk(<><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></>);
 export const IconClock = mk(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>);
 export const IconSpeed = mk(<><path d="M5 17a8 8 0 1 1 14 0" /><path d="m12 13 3.5-3" /></>);

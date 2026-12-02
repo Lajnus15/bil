@@ -3,6 +3,7 @@
 * ``POST /api/uplink/pair``   – bilenheten parkopplas med lösenordet en gång och får en enhetsnyckel.
 * ``POST /api/uplink/batch``  – rådata (och första gången manuella uppgifter) + bilenhetens status.
 * ``GET  /api/uplink/manual`` – serverns manuella uppgifter till bilenhetens kopia.
+* ``POST /api/system/import`` – en tom server fylls från appens *Fullständig säkerhetskopia* (zip).
 
 På bilenheten registrerar ``ForwardRecorder`` ändringar som appen gjort direkt mot den, så att
 ``korjournal-uplink`` kan skicka dem vidare till servern med samma op_id.
@@ -13,16 +14,25 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import logging
 import re
 import secrets
+import shutil
 import sqlite3
+import tempfile
+import threading
+import zipfile
 from pathlib import Path
+
+from starlette.concurrency import run_in_threadpool
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..db import connect, iso, utcnow
 from .. import replication
+
+log = logging.getLogger("korjournal.uplink")
 
 
 def _hash(key: str) -> str:
@@ -75,10 +85,11 @@ def register_uplink(app, cfg, get_conn, auth, check_password) -> None:
     @app.post("/api/uplink/batch", dependencies=[Depends(require_device)])
     async def batch(request: Request, conn: sqlite3.Connection = Depends(get_conn)):
         data = await read_json(request)
-        counts = replication.ingest_raw(conn, data)
+        # Databasarbetet i en tråd, så att servern (webben, live-läget) svarar under tiden.
+        counts = await run_in_threadpool(replication.ingest_raw, conn, data)
         result = {"ok": True, "counts": counts}
         if data.get("manual") is not None:
-            result["manual"] = replication.import_manual(conn, data["manual"])
+            result["manual"] = await run_in_threadpool(replication.import_manual, conn, data["manual"])
         result["fresh"] = replication.server_is_fresh(conn)
         # Bilenhetens status (position, GPS, resa) – visas av /api/status på servern ("live").
         run = Path(cfg.status_path).parent
@@ -93,6 +104,78 @@ def register_uplink(app, cfg, get_conn, auth, check_password) -> None:
     @app.get("/api/uplink/manual", dependencies=[Depends(require_device)])
     def manual(since: str | None = None, conn: sqlite3.Connection = Depends(get_conn)):
         return replication.export_manual(conn, since)
+
+    # ------------------------------------------------------------ import av säkerhetskopia (tom server)
+    import_lock = threading.Lock()
+
+    @app.get("/api/system/import", dependencies=auth)
+    def import_info(conn: sqlite3.Connection = Depends(get_conn)):
+        if cfg.role != "server":
+            raise HTTPException(404, "inte en server")
+        return {"available": replication.server_is_empty(conn), "max_bytes": IMPORT_MAX_BYTES}
+
+    @app.post("/api/system/import", dependencies=auth)
+    async def import_backup(request: Request, conn: sqlite3.Connection = Depends(get_conn)):
+        if cfg.role != "server":
+            raise HTTPException(404, "inte en server")
+        if not replication.server_is_empty(conn):
+            raise HTTPException(409, "Servern har redan en körjournal – import går bara till en tom server")
+        if not import_lock.acquire(blocking=False):
+            raise HTTPException(409, "En import pågår redan")
+        work = Path(tempfile.mkdtemp(prefix=".import-", dir=Path(cfg.db_path).parent))
+        try:
+            upload, size = work / "upload.zip", 0
+            with open(upload, "wb") as fh:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > IMPORT_MAX_BYTES:
+                        raise HTTPException(413, "Filen är för stor")
+                    fh.write(chunk)
+            db = await run_in_threadpool(unpack_backup, upload, work)
+            try:
+                res = await run_in_threadpool(replication.import_backup, conn, str(db))
+            except replication.BackupError as exc:
+                raise HTTPException(422, str(exc)) from None
+            except FileExistsError as exc:
+                raise HTTPException(409, str(exc)) from None
+            # Ingen system_event här: id:t skulle krocka med bilenhetens händelser som laddas upp senare.
+            log.info("Säkerhetskopia importerad: %s", res)
+            return {"ok": True, **res}
+        finally:
+            import_lock.release()
+            shutil.rmtree(work, ignore_errors=True)
+
+
+IMPORT_MAX_BYTES = 200 * 1024 * 1024
+IMPORT_MAX_DB_BYTES = 4 * 1024 * 1024 * 1024   # uppackad databas (skydd mot zip-bomb)
+
+
+def unpack_backup(upload: Path, work: Path) -> Path:
+    """Packar upp ``korjournal.db`` ur säkerhetskopian och kontrollerar SHA-256 mot ``manifest.json``."""
+    try:
+        with zipfile.ZipFile(upload) as zf:
+            names = set(zf.namelist())
+            if "korjournal.db" not in names or "manifest.json" not in names:
+                raise HTTPException(422, "Filen är ingen säkerhetskopia från Körjournal (korjournal.db saknas)")
+            try:
+                manifest = json.loads(zf.read("manifest.json"))
+                want = manifest["files"]["korjournal.db"]
+            except (ValueError, KeyError, TypeError):
+                raise HTTPException(422, "Säkerhetskopians manifest är ogiltigt") from None
+            db, h = work / "korjournal.db", hashlib.sha256()
+            n = 0
+            with zf.open("korjournal.db") as src, open(db, "wb") as dst:
+                while chunk := src.read(1 << 20):
+                    n += len(chunk)
+                    if n > IMPORT_MAX_DB_BYTES:
+                        raise HTTPException(413, "Databasen i kopian är för stor")
+                    h.update(chunk)
+                    dst.write(chunk)
+    except zipfile.BadZipFile:
+        raise HTTPException(422, "Filen är ingen giltig zip-fil") from None
+    if h.hexdigest() != want:
+        raise HTTPException(422, "Kontrollsumman stämmer inte – filen är skadad")
+    return db
 
 
 # ---------------------------------------------------------------------- bilenheten: vidarebefordran
