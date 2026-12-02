@@ -17,7 +17,7 @@ export function PlaceMap({ lat, lon, radius, kind, onMove }: {
   useEffect(() => {
     if (!el.current) return;
     const m = L.map(el.current, { zoomControl: false, attributionControl: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare' }).addTo(m);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => moveRef.current(e.latlng.lat, e.latlng.lng));
     map.current = m;
     if (lat == null || lon == null) m.setView([59.33, 18.06], 11);

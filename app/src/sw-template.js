@@ -6,7 +6,7 @@
  */
 const VERSION = '__VERSION__';
 const SHELL = `shell-${VERSION}`;
-const TILES = 'tiles-v1';
+const TILES = 'tiles-v2';   // v1 kunde innehålla nekade (403) kartbitar – rensas vid aktivering
 const ASSETS = __ASSETS__;
 const MAX_TILES = 3000;
 
@@ -17,7 +17,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('shell-') && k !== SHELL).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('shell-') && k !== SHELL) || (k.startsWith('tiles-') && k !== TILES)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -36,12 +36,13 @@ self.addEventListener('fetch', (event) => {
   if (url.hostname.endsWith('tile.openstreetmap.org')) {
     event.respondWith(
       caches.open(TILES).then(async (cache) => {
-        const hit = await cache.match(req);
+        const hit = await cache.match(req.url);
         if (hit) return hit;
         try {
-          const res = await fetch(req);
-          if (res.ok || res.type === 'opaque') {
-            cache.put(req, res.clone());
+          // CORS (OSM tillåter det) så att felsvar syns och aldrig sparas; bara ursprunget som Referer.
+          const res = await fetch(req.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' });
+          if (res.ok) {
+            cache.put(req.url, res.clone());
             trimTiles();
           }
           return res;

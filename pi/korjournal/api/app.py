@@ -196,7 +196,8 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     async def _security_headers(request: Request, call_next):
         resp = await call_next(request)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        # Bara ursprunget (https://värd) skickas vidare – OSM:s kartserver nekar kartbitar helt utan Referer.
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         return resp
 

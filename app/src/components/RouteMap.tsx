@@ -20,7 +20,7 @@ export function RouteMap({ route, start, end, gaps, stops }: {
     if (!el.current) return;
     const m = L.map(el.current, { zoomControl: false, attributionControl: true });
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare',
+      maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare', referrerPolicy: 'strict-origin-when-cross-origin',
     }).addTo(m);
     map.current = m;
     return () => { m.remove(); map.current = null; };

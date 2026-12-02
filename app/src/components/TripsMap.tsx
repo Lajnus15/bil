@@ -44,7 +44,7 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     if (!el.current) return;
     const m = L.map(el.current, { zoomControl: false, attributionControl: false });
     L.control.attribution({ position: 'topright', prefix: false }).addTo(m);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare' }).addTo(m);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(m);
     m.setView([62, 15], 5);
     m.on('click', () => setSel(null));
     layer.current = L.layerGroup().addTo(m);

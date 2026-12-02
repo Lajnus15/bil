@@ -2,7 +2,7 @@
  *  webbläsaren och i Android-appens WebView (där ingen service worker körs).
  *  Högst 4 hämtningar samtidigt – OSM:s användningsregler tillåter inte massnedladdning. */
 
-const CACHE = 'tiles-v1';
+const CACHE = 'tiles-v2';   // samma cache som service workern (v1 kunde innehålla 403-svar)
 const MAX_PARALLEL = 4;
 let active = 0;
 const queue: (() => void)[] = [];
@@ -30,7 +30,7 @@ async function load(url: string): Promise<string | null> {
   if (hit) return URL.createObjectURL(await hit.blob());
   if (Date.now() < offlineUntil) return null;
   try {
-    const res = await slot(() => fetch(url, { mode: 'cors' }));
+    const res = await slot(() => fetch(url, { mode: 'cors', referrerPolicy: 'strict-origin-when-cross-origin' }));
     if (!res.ok) return null;
     await cache?.put(url, res.clone());
     return URL.createObjectURL(await res.blob());
