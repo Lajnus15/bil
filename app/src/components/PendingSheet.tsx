@@ -7,6 +7,7 @@ import { ago, date, num0, time } from '../lib/format';
 import { FIELD_LABEL } from '../lib/report';
 import { lastSync, online, outbox, problemOps, rawTrips, sync, syncing } from '../lib/store';
 import type { Op } from '../lib/types';
+import { getServer, lastSource } from '../lib/native';
 
 export const pendingSheetOpen = signal(false);
 
@@ -84,7 +85,8 @@ export function PendingSheet() {
         </header>
         <div class="list">
           <ListRow icon={o === false ? <IconWifiOff size={18} /> : <IconWifi size={18} />} tone={o === false ? 'warn' : 'ok'}
-            label={o === false ? 'Ingen kontakt med bilenheten' : 'Kontakt med bilenheten'}
+            label={o === false ? (getServer() ? 'Ingen kontakt med servern eller bilenheten' : 'Ingen kontakt med bilenheten')
+              : lastSource.value === 'server' ? 'Ansluten via servern' : 'Kontakt med bilenheten'}
             value={o === false ? 'Ändringarna skickas automatiskt nästa gång appen når bilenheten.' : syncing.value ? 'Synkar…' : 'Ändringar skickas direkt.'} />
           <ListRow icon={<IconClock size={18} />} label="Senast synkad" value={ago(lastSync.value)} />
         </div>

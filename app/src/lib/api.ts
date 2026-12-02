@@ -1,6 +1,6 @@
 /** Kommunikation med Raspberry Pi:n: samma ursprung i webbläsaren, PiPlugin i Android-appen. */
 import { signal } from '@preact/signals';
-import { getPairing, isNative, lastTransport, pairingHosts, Pi, rediscover, type NativeResponse } from './native';
+import { getPairing, getServer, isNative, lastSource, lastTransport, pairingHosts, Pi, rediscover, serverAuthProblem, type NativeResponse } from './native';
 
 const TOKEN_KEY = 'korjournal.token';
 
@@ -25,7 +25,59 @@ function flagCertProblem() {
   certProblem.value = true;
 }
 
-type ApiInit = RequestInit & { json?: any; timeout?: number; bodyBase64?: string; transport?: 'auto' | 'wifi' | 'ble' };
+/** `target`: 'auto' = servern först (om parkopplad), annars bilenheten; 'pi' = bara bilenheten
+ *  (uppdateringar, Bluetooth, GPS-inställningar m.m.); 'server' = bara servern. */
+type ApiInit = RequestInit & { json?: any; timeout?: number; bodyBase64?: string; transport?: 'auto' | 'wifi' | 'ble'; target?: 'auto' | 'pi' | 'server' };
+
+function buildBody(init: ApiInit, headers: Record<string, string>): string | undefined {
+  if (init.json !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    return JSON.stringify(init.json);
+  }
+  return typeof init.body === 'string' ? init.body : undefined;
+}
+
+/** Android-appen mot servern: vanliga (publika) certifikat, ingen Bluetooth-reserv. */
+async function serverRequest(path: string, init: ApiInit, binary = false): Promise<NativeResponse> {
+  const s = getServer();
+  if (!s) throw new NetworkError('Ingen server');
+  const headers: Record<string, string> = {};
+  new Headers(init.headers).forEach((v, k) => { headers[k] = v; });
+  headers.Authorization = `Bearer ${s.token}`;
+  const body = buildBody(init, headers);
+  try {
+    return await Pi.request({
+      url: s.url, systemTrust: true, path: '/api/' + path.replace(/^\//, ''), method: (init.method ?? 'GET').toUpperCase(),
+      headers, body, bodyBase64: init.bodyBase64, binary, timeoutMs: init.timeout ?? 10000, transport: 'wifi',
+    });
+  } catch {
+    throw new NetworkError('Ingen kontakt med servern');
+  }
+}
+
+/** Efter att servern inte svarat går anrop direkt till bilenheten en minut (snabbare i t.ex. ett garage). */
+let serverDownUntil = 0;
+
+/** Servern först (när den är parkopplad och anropet inte gäller bilenheten), annars bilenheten. */
+async function routed(path: string, init: ApiInit, binary = false): Promise<NativeResponse & { source: 'server' | 'pi' }> {
+  const target = init.target ?? 'auto';
+  if (getServer() && target !== 'pi' && (target === 'server' || Date.now() > serverDownUntil)) {
+    try {
+      const res = await serverRequest(path, init, binary);
+      serverDownUntil = 0;
+      lastSource.value = 'server';
+      if (res.status === 401) serverAuthProblem.value = true;
+      else serverAuthProblem.value = false;
+      if (res.status !== 401 || target === 'server') return { ...res, source: 'server' };
+    } catch (e) {
+      serverDownUntil = Date.now() + 60_000;
+      if (target === 'server') throw e;
+    }
+  }
+  const res = await nativeRequest(path, init, binary);
+  lastSource.value = 'pi';
+  return { ...res, source: 'pi' };
+}
 
 /** Android-appen: anrop via PiPlugin med certifikatpinning. Försöker hitta Pi:n igen om IP:n bytts. */
 async function nativeRequest(path: string, init: ApiInit, binary = false, retry = true): Promise<NativeResponse> {
@@ -64,10 +116,10 @@ function parseBody(text: string | undefined) {
 
 export async function api<T = any>(path: string, init: ApiInit = {}): Promise<T> {
   if (isNative) {
-    const res = await nativeRequest(path, init);
+    const res = await routed(path, init);
     const data = parseBody(res.text);
     if (res.status >= 400) {
-      if (res.status === 401 && !path.startsWith('auth/')) setToken(null);
+      if (res.status === 401 && !path.startsWith('auth/') && res.source === 'pi') setToken(null);
       throw new ApiError(res.status, (data && data.detail) || `Fel ${res.status}`, data);
     }
     return data as T;
@@ -104,7 +156,7 @@ export async function api<T = any>(path: string, init: ApiInit = {}): Promise<T>
 export async function apiBlob(path: string, timeout = 120000): Promise<{ blob: Blob; filename: string | null }> {
   const nameFrom = (cd: string | null | undefined) => cd?.match(/filename="?([^";]+)"?/)?.[1] ?? null;
   if (isNative) {
-    const res = await nativeRequest(path, { timeout }, true);
+    const res = await routed(path, { timeout }, true);
     if (res.status >= 400) throw new ApiError(res.status, `Fel ${res.status}`);
     const bin = atob(res.base64 ?? '');
     const bytes = new Uint8Array(bin.length);

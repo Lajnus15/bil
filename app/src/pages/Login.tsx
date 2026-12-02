@@ -111,7 +111,7 @@ export function Login() {
     setBusy(true);
     setErr('');
     try {
-      const res = await api<{ token: string }>('auth/login', { method: 'POST', json: { password: pw, label: navigator.userAgent.slice(0, 80) } });
+      const res = await api<{ token: string }>('auth/login', { target: 'pi', method: 'POST', json: { password: pw, label: navigator.userAgent.slice(0, 80) } });
       setToken(res.token);
       await shareToken(res.token);
       // Appen: erbjud Bluetooth-synk direkt efter första inloggningen.

@@ -10,7 +10,7 @@ import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
 import { ago, backupTime, dateTime, gpsState, km, MONTHS, periodBounds } from '../lib/format';
-import { lastSync, online, status, trips, withPending } from '../lib/store';
+import { lastSync, online, onServerWeb, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 
 const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -32,12 +32,12 @@ function DeviceRows() {
         : lastTransport.value === 'ble' || lastTransport.value === 'btnet' ? 'Ansluten' : ble.associated ? 'Aktiv, synkar automatiskt' : 'Aktiv';
   return (
     <div class="list device-rows">
-      <ListRow icon={<IconBluetooth size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
-        href="#/settings?visa=bluetooth" />
+      {!onServerWeb.value && <ListRow icon={<IconBluetooth size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
+        href="#/settings?visa=bluetooth" />}
       {net && <ListRow icon={<IconGlobe size={18} />} tone={net.via === 'bluetooth' || net.via === 'wifi' ? 'ok' : undefined}
         label="Bilenhetens internet" value={viaLabel(net)} href="#/settings?visa=internet" />}
-      <ListRow icon={<IconDownload size={18} />} tone={u.app || u.pi ? 'warn' : 'ok'} label="Uppdateringar"
-        value={u.app || u.pi ? 'Ny version finns' : 'Sök'} href="#/settings?visa=uppdateringar" />
+      {!onServerWeb.value && <ListRow icon={<IconDownload size={18} />} tone={u.app || u.pi ? 'warn' : 'ok'} label="Uppdateringar"
+        value={u.app || u.pi ? 'Ny version finns' : 'Sök'} href="#/settings?visa=uppdateringar" />}
     </div>
   );
 }
@@ -51,7 +51,7 @@ export function Overview() {
   const unclassified = all.filter((t) => t.status === 'closed' && withPending(t).classification === 'unclassified');
   const current = all.find((t) => t.status === 'open');
   const lg = status.value?.logger;
-  useEffect(() => { void checkUpdates(); }, [online.value]);
+  useEffect(() => { if (!onServerWeb.value) void checkUpdates(); }, [online.value, onServerWeb.value]);
 
   const [ms, me] = periodBounds(year, month);
   const mSum = summarize(all, ms, me);
@@ -71,7 +71,7 @@ export function Overview() {
         {online.value === false && lastSync.value && <SyncedLine />}
       </>} />
 
-      <UpdateBanner />
+      {!onServerWeb.value && <UpdateBanner />}
       {loading ? <Skeleton rows={3} /> : (
         <>
           <section class="hero">

@@ -6,8 +6,8 @@
  */
 import { signal, computed } from '@preact/signals';
 import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
-import { isNative, learnNetwork, Pi } from './native';
-import { allAudit, allTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
+import { getServer, isNative, learnNetwork, Pi } from './native';
+import { allAudit, allTrips, clearAudit, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
 import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, TripEditable, Vehicle } from './types';
 
 export const online = signal<boolean | null>(null);      // kontakt med Pi:n
@@ -27,6 +27,8 @@ export const audit = signal<AuditEntry[]>([]);
 export const odometerReadings = signal<OdometerReading[]>([]);
 export const vehicle = signal<Vehicle | null>(null);
 export const places = signal<Place[]>([]);
+/** Webbgränssnittet körs på servern (huvudlagret), inte på bilenheten – bilenhetens egna funktioner döljs. */
+export const onServerWeb = signal(false);
 
 export async function loadLocal() {
   outbox.value = await outboxAll();
@@ -44,21 +46,39 @@ interface SyncResponse {
 }
 
 /** Hämtar ändringar sedan förra synken (första gången: allt, alla år). */
-async function pullChanges() {
-  const since = await kvGet<string>('syncCursor');
-  const auditAfter = (await kvGet<number>('auditCursor')) ?? 0;
+type Source = 'server' | 'pi';
+const cursorKey = (src: Source) => (src === 'server' ? 'syncCursor:server' : 'syncCursor');
+const auditKey = (src: Source) => (src === 'server' ? 'auditCursor:server' : 'auditCursor');
+
+async function pullFrom(src: Source): Promise<SyncResponse> {
+  const since = await kvGet<string>(cursorKey(src));
+  const auditAfter = (await kvGet<number>(auditKey(src))) ?? 0;
   const q = new URLSearchParams();
   if (since) q.set('since', since);
   q.set('audit_after', String(auditAfter));
   // Via Bluetooth tar första synken (alla år) längre tid.
-  const res = await api<SyncResponse>(`sync?${q}`, { timeout: since ? 30000 : 120000 });
-  await ingest(res);
+  const res = await api<SyncResponse>(`sync?${q}`, { timeout: since ? 30000 : 120000, target: src });
+  await ingest(res, src);
   return res;
 }
 
+/** Servern (huvudlagret) först när den är parkopplad – annars, eller utan kontakt med den, bilenheten. */
+async function pullChanges() {
+  if (getServer()) {
+    try {
+      return await pullFrom('server');
+    } catch (e) {
+      if (!(e instanceof NetworkError)) throw e;
+    }
+  }
+  return pullFrom('pi');
+}
+
 /** Lägger in ett synksvar lokalt (från appens egen synk eller bakgrundssynkens inkorg). */
-async function ingest(res: SyncResponse) {
+async function ingest(res: SyncResponse, src: Source = 'pi') {
   await mergeTrips(res.trips);
+  // Med en server är dess ändringslogg den gällande; bilenhetens egen logg (andra id:n) hoppas över.
+  if (src === 'pi' && getServer()) res = { ...res, audit: [] };
   await putAudit(res.audit);
   if (res.audit.length) {
     const known = new Set(audit.value.map((a) => a.id));
@@ -71,10 +91,10 @@ async function ingest(res: SyncResponse) {
   vehicle.value = res.vehicle;
   places.value = res.places;
   // Markörerna flyttas bara framåt (inkorgen kan vara äldre än appens senaste synk).
-  const cur = await kvGet<string>('syncCursor');
-  if (!cur || res.cursor > cur) await kvSet('syncCursor', res.cursor);
-  const ac = (await kvGet<number>('auditCursor')) ?? 0;
-  if (res.audit_cursor > ac) await kvSet('auditCursor', res.audit_cursor);
+  const cur = await kvGet<string>(cursorKey(src));
+  if (!cur || res.cursor > cur) await kvSet(cursorKey(src), res.cursor);
+  const ac = (await kvGet<number>(auditKey(src))) ?? 0;
+  if (res.audit_cursor > ac) await kvSet(auditKey(src), res.audit_cursor);
   if (isNative) {
     await Pi.setCursors({ since: await kvGet<string>('syncCursor'), auditAfter: (await kvGet<number>('auditCursor')) ?? 0 })
       .catch(() => undefined);
@@ -345,7 +365,7 @@ export function sync(full = false): Promise<void> {
     syncing.value = true;
     try {
       // Telefonens klocka till bilenheten – GPS-hjälpen behöver pålitlig tid för en snabb fix.
-      void api('system/time', { method: 'POST', json: { ts: new Date().toISOString() }, timeout: 8000 }).catch(() => undefined);
+      void api('system/time', { method: 'POST', json: { ts: new Date().toISOString() }, timeout: 8000, target: 'pi' }).catch(() => undefined);
       const flushed = await flushOutbox();
       if (!flushed) return;
       void full;
@@ -364,6 +384,15 @@ export function sync(full = false): Promise<void> {
     }
   })().finally(() => { syncPromise = null; });
   return syncPromise;
+}
+
+/** Efter parkoppling (eller bortkoppling) av servern: hämta allt på nytt från rätt källa. */
+export async function resetServerSync() {
+  await kvSet('syncCursor:server', null);
+  await kvSet('auditCursor:server', 0);
+  await clearAudit();
+  audit.value = [];
+  void sync(true);
 }
 
 export async function fetchTripDetail(id: number): Promise<Trip | null> {
@@ -416,6 +445,7 @@ let loopStarted = false;
 export function startSyncLoop() {
   if (loopStarted) { void sync(true); return; }
   loopStarted = true;
+  if (!isNative) void api<{ role?: string }>('health').then((h) => { onServerWeb.value = h.role === 'server'; }).catch(() => undefined);
   void loadLocal().then(ingestInbox).then(() => { void openLaunchRoute(); return sync(true); });
   setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, 30000);
   document.addEventListener('visibilitychange', () => {

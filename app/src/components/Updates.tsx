@@ -27,7 +27,7 @@ export async function checkUpdates(force = false) {
   }
   let app = false, pi = false;
   if (isNative) app = (await Updater.check().catch(() => null))?.updateAvailable ?? false;
-  if (online.value) pi = (await api<PiVersion>('system/version').catch(() => null))?.update_available ?? false;
+  if (online.value) pi = (await api<PiVersion>('system/version', { target: 'pi' }).catch(() => null))?.update_available ?? false;
   updatesAvailable.value = { app, pi };
   await kvSet('updateCheck', { at: Date.now(), app, pi });
 }
@@ -51,7 +51,7 @@ export function UpdatesCard() {
   }
   async function loadPi(refresh = false) {
     try {
-      const v = await api<PiVersion>(`system/version${refresh ? '?refresh=true' : ''}`);
+      const v = await api<PiVersion>(`system/version${refresh ? '?refresh=true' : ''}`, { target: 'pi' });
       setPi(v);
       return v;
     } catch {
@@ -97,7 +97,7 @@ export function UpdatesCard() {
   async function updatePi() {
     setPiBusy(true);
     try {
-      await api('system/update', { method: 'POST', timeout: 10000 });
+      await api('system/update', { method: 'POST', timeout: 10000, target: 'pi' });
       watchPi();
     } catch {
       setPiBusy(false);
@@ -112,7 +112,7 @@ export function UpdatesCard() {
       const b = await Updater.fetchPiBundle();
       await api(`system/update-bundle?version=${encodeURIComponent(b.version)}&sha256=${b.sha256}`, {
         method: 'POST', bodyBase64: b.base64, headers: { 'Content-Type': 'application/octet-stream' },
-        transport: 'wifi', timeout: 120000,
+        transport: 'wifi', timeout: 120000, target: 'pi',
       });
       watchPi();
     } catch (e: any) {

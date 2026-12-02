@@ -1,0 +1,19 @@
+[Unit]
+Description=Körjournal – server (huvudlager): API och webbgränssnitt
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=korjournal
+ExecStart=/opt/korjournal/venv/bin/korjournal-api --no-tls
+Restart=always
+RestartSec=5
+# Härdning
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/korjournal /run/korjournal
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -28,6 +28,8 @@ interface PiPluginApi {
   fetchCa(o: { host: string; port: number }): Promise<CaInfo>;
   request(o: {
     host?: string; hosts?: string[]; port?: number; caPem?: string; path: string; method: string;
+    /** Servern (huvudlagret): hel bas-URL och vanliga certifikat (t.ex. Tailscale Funnel). */
+    url?: string; systemTrust?: boolean;
     headers: Record<string, string>; body?: string; bodyBase64?: string; binary?: boolean; timeoutMs?: number;
     transport?: 'auto' | 'wifi' | 'ble';
   }): Promise<NativeResponse>;
@@ -65,6 +67,20 @@ export const Updater = registerPlugin<UpdaterPluginApi>('Updater');
 
 /** Hur senaste anropet till bilenheten gick: surfzonen, Bluetooth-internetdelningens nät eller Bluetooth LE. */
 export const lastTransport = signal<'wifi' | 'btnet' | 'ble' | null>(null);
+
+/** Servern som huvudlager (t.ex. Proxmox via Tailscale Funnel). Nås via mobildata var som helst. */
+export interface ServerConf { url: string; token: string; pairedAt: string }
+const SERVER_KEY = 'korjournal.server';
+export function getServer(): ServerConf | null {
+  try { const raw = localStorage.getItem(SERVER_KEY); return raw ? JSON.parse(raw) as ServerConf : null; } catch { return null; }
+}
+export function saveServer(s: ServerConf | null) {
+  try { s ? localStorage.setItem(SERVER_KEY, JSON.stringify(s)) : localStorage.removeItem(SERVER_KEY); } catch { /* privat läge */ }
+}
+/** Var senaste lyckade anropet gick: servern eller bilenheten. */
+export const lastSource = signal<'server' | 'pi' | null>(null);
+/** Servern svarade 401 – inloggningen mot servern behöver göras om (Mer → Server). */
+export const serverAuthProblem = signal(false);
 
 export interface Pairing {
   host: string; port: number; caPem: string; fingerprint: string; pairedAt: string;

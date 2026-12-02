@@ -48,6 +48,11 @@ class Config:
     secondary_backup_dir: str = ""        # t.ex. monterat USB-minne
     gpsd_host: str = "127.0.0.1"
     gpsd_port: int = 2947
+    # Roll: "vehicle" (bilenheten i bilen) eller "server" (huvudlager, t.ex. LXC på Proxmox).
+    role: str = "vehicle"
+    # Bilenheten: serverns adress och enhetsnyckel (sätts av `korjournal-admin server-pair`).
+    server_url: str = ""
+    server_key: str = ""
     gps_rate_hz: float = 2.0              # mottagarens uppdateringsfrekvens (1, 2 eller 5 Hz); kan ändras i appen
     commit_interval_s: float = 5.0
     heartbeat_interval_s: float = 30.0

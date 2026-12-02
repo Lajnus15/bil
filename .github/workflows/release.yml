@@ -154,3 +154,19 @@ jobs:
           # version.json sist, så att appen/bilenheten aldrig ser en version vars filer inte finns ännu.
           gh release upload android-latest korjournal.apk korjournal-pi.tar.gz --clobber
           gh release upload android-latest version.json --clobber
+
+  server-image:
+    # Serveravbilden (Proxmox/Docker) byggs och röktestas – publiceras inte.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bygg Docker-avbilden
+        run: docker build -f deploy/server/Dockerfile -t korjournal-server:test .
+      - name: Röktest
+        run: |
+          docker run -d --name kj -e KORJOURNAL_PASSWORD=test1234 -p 8080:8080 korjournal-server:test
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8080/api/health && break; sleep 2; done
+          curl -fs http://127.0.0.1:8080/api/health | grep -q '"role":"server"'
+          curl -fs -X POST http://127.0.0.1:8080/api/auth/login -H 'Content-Type: application/json' -d '{"password":"test1234"}' | grep -q token
+          curl -fs http://127.0.0.1:8080/ | grep -qi '<html'
+          docker logs kj | tail -5

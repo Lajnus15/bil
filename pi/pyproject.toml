@@ -26,6 +26,7 @@ korjournal-admin = "korjournal.admin:main"
 korjournal-ble = "korjournal.ble.service:main"
 korjournal-update = "korjournal.updater:main"
 korjournal-gps-assist = "korjournal.gps_assist:main"
+korjournal-uplink = "korjournal.uplink:main"
 
 [build-system]
 requires = ["setuptools>=68"]

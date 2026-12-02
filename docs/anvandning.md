@@ -12,6 +12,7 @@ I vardagen behöver du inte göra något när du kör. Bilenheten registrerar va
 - [Rapporter](#rapporter)
 - [Utan anslutning till bilen](#utan-anslutning-till-bilen)
 - [Internet via Bluetooth](#internet-via-bluetooth)
+- [Server](#server)
 - [Uppdateringar](#uppdateringar)
 - [Säkerhetskopia](#säkerhetskopia)
 
@@ -173,6 +174,12 @@ men Bluetooth går före.
 
 Många telefoner stänger av Bluetooth-internetdelningen när de startas om. Slå då på den igen. Tryck på
 papperskorgen vid telefonen för att sluta använda internetdelningen.
+
+## Server
+
+Har du en egen server (se [Server](server.md)) kopplar du appen under **Mer → Server**. Appen synkar då mot servern
+varifrån som helst via mobildata, och mot bilenheten när servern inte nås. Anslutningsrutan visar **Server** eller
+**Bluetooth/Ansluten** beroende på vägen, och panelen som öppnas där visar vad som väntar.
 
 ## Uppdateringar
 

@@ -72,6 +72,7 @@ Steg för steg med bilder: **[Installation](docs/installation.md)**.
 | [Installation](docs/installation.md) | Bilenhet, app, parkoppling och Bluetooth – steg för steg |
 | [Användning](docs/anvandning.md) | Klassificera resor, mätarställning, rapporter, uppdateringar |
 | [Hårdvara](docs/hardware.md) | Inköpslista, strömförsörjning, GPS och valfri tändningssignal |
+| [Server](docs/server.md) | Valfritt: egen server (t.ex. Proxmox) som huvudlager – nå körjournalen var som helst, webbgränssnitt |
 | [Felsökning](docs/felsokning.md) | GPS, anslutning, Bluetooth, versioner och uppdateringar |
 | [Teknik](docs/teknik.md) | Arkitektur, resedetektering, datamodell, synk, säkerhet |
 | [Utveckling](docs/utveckling.md) | Bygga, testa och släppa nya versioner |

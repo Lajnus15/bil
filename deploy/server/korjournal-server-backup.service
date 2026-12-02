@@ -1,0 +1,8 @@
+[Unit]
+Description=Körjournal – säkerhetskopia på servern
+
+[Service]
+Type=oneshot
+User=korjournal
+Nice=10
+ExecStart=/opt/korjournal/venv/bin/korjournal-backup backup

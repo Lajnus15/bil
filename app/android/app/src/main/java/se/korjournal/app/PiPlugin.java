@@ -215,6 +215,21 @@ public class PiPlugin extends Plugin {
         final int timeoutMs = call.getInt("timeoutMs", 15000);
         final String transport = call.getString("transport", "auto");
         final JSObject headers = call.getObject("headers", new JSObject());
+        // Servern (huvudlagret): hel adress och vanliga certifikat (t.ex. Tailscale Funnel), ingen Bluetooth.
+        final String fixedUrl = call.getString("url");
+        if (fixedUrl != null && Boolean.TRUE.equals(call.getBoolean("systemTrust", false))) {
+            executor.execute(() -> {
+                try {
+                    String base = fixedUrl.replaceAll("/+$", "");
+                    JSObject ret = https(base + path, method, null, headers, body, bodyBase64, binary, timeoutMs, 6000);
+                    ret.put("transport", "server");
+                    call.resolve(ret);
+                } catch (Exception e) {
+                    call.reject("Ingen kontakt med servern: " + e.getMessage(), "NETWORK");
+                }
+            });
+            return;
+        }
         final boolean bleReady = BleStore.isConfigured(getContext()) && BleClient.isEnabled(getContext())
                 && bodyBase64 == null;
         final int port = call.getInt("port", 443);
@@ -292,8 +307,10 @@ public class PiPlugin extends Plugin {
         HttpsURLConnection conn = null;
         try {
             conn = (HttpsURLConnection) new URL(url).openConnection();
-            conn.setSSLSocketFactory(pinnedContext(caPem).getSocketFactory());
-            conn.setHostnameVerifier((h, s) -> true);   // ersatt av CA-pinning
+            if (caPem != null) {
+                conn.setSSLSocketFactory(pinnedContext(caPem).getSocketFactory());
+                conn.setHostnameVerifier((h, s) -> true);   // ersatt av CA-pinning
+            }   // annars: telefonens vanliga certifikatkontroll (servern)
             conn.setConnectTimeout(connectTimeoutMs);
             conn.setReadTimeout(timeoutMs);
             conn.setRequestMethod(method);

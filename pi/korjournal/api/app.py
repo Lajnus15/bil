@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 import time
@@ -120,8 +121,13 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         if auth.lower().startswith("bearer "):
             token = auth[7:].strip()
         token = token or request.query_params.get("token")
-        if not check_token(conn, token):
-            raise HTTPException(401, "inloggning krävs")
+        if check_token(conn, token):
+            return
+        # Bilenheten mot servern (vidarebefordrade ändringar, synk av manuella uppgifter).
+        from .uplink_routes import check_device_key
+        if check_device_key(conn, request.headers.get("x-device-key")):
+            return
+        raise HTTPException(401, "inloggning krävs")
 
     @app.exception_handler(NotFound)
     async def _nf(_, exc):
@@ -139,16 +145,54 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "version": installed_version() or __version__, "server_time": datetime.now().astimezone().isoformat(),
-                "auth_configured": bool(cfg.password_hash)}
+                "auth_configured": bool(cfg.password_hash), "role": cfg.role}
 
-    @app.post("/api/auth/login")
-    def login(body: LoginIn, conn: sqlite3.Connection = Depends(get_conn)):
-        if not cfg.password_hash or not verify_password(body.password, cfg.password_hash):
+    def check_password(request: Request, conn: sqlite3.Connection, password: str) -> None:
+        """Lösenordskontroll med spärr: högst 10 felaktiga försök per IP och kvart (servern kan nås från internet)."""
+        ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?")
+        now = time.time()
+        conn.execute("DELETE FROM login_attempts WHERE ts < ?", (now - 900,))
+        if conn.execute("SELECT COUNT(*) FROM login_attempts WHERE ip = ?", (ip,)).fetchone()[0] >= 10:
+            raise HTTPException(429, "för många felaktiga försök – vänta en kvart")
+        # Totalt tak (adressen kan förfalskas bakom en proxy): 50 felaktiga försök per kvart.
+        if conn.execute("SELECT COUNT(*) FROM login_attempts").fetchone()[0] >= 50:
+            raise HTTPException(429, "för många felaktiga försök – vänta en kvart")
+        if not cfg.password_hash or not verify_password(password, cfg.password_hash):
+            conn.execute("INSERT INTO login_attempts (ip, ts) VALUES (?, ?)", (ip, now))
             time.sleep(1.0)
             raise HTTPException(401, "fel lösenord")
+
+    @app.post("/api/auth/login")
+    def login(body: LoginIn, request: Request, conn: sqlite3.Connection = Depends(get_conn)):
+        check_password(request, conn, body.password)
         return {"token": issue_token(conn, body.label or "app")}
 
     auth = [Depends(require_auth)]
+
+    # ------------------------------------------------------------------ server som huvudlager
+    from .uplink_routes import ForwardRecorder, register_uplink
+    register_uplink(app, cfg, get_conn, auth, check_password)
+    if cfg.role == "vehicle" and cfg.server_url:
+        # Ändringar som appen gör direkt mot bilenheten skickas vidare till servern (korjournal-uplink).
+        app.add_middleware(ForwardRecorder, db_path=cfg.db_path)
+
+    if cfg.role == "server":
+        # Funktioner som bara finns på bilenheten (uppdatering, Bluetooth, GPS) ska inte köras på servern.
+        vehicle_only = re.compile(r"^/api/(system/(update|update-bundle|bt-pan|gps|time)|ble/)")
+
+        @app.middleware("http")
+        async def _vehicle_only(request: Request, call_next):
+            if vehicle_only.match(request.url.path):
+                return JSONResponse({"detail": "finns bara på bilenheten"}, status_code=404)
+            return await call_next(request)
+
+    @app.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        return resp
 
     # ------------------------------------------------------------------ uppdatering av bilenheten
     latest_cache: dict = {"at": 0.0, "manifest": None, "error": None}

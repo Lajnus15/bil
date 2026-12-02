@@ -44,6 +44,22 @@ flowchart TB
 | Android | Capacitor 8, egna plugin i Java: `PiPlugin`, `UpdaterPlugin`, `CarPresenceService`, `SyncService` |
 | Bygge | GitHub Actions: pytest, JUnit, Gradle, release med APK, versionspaket för bilenheten och `version.json` |
 
+## Server som huvudlager (valfritt)
+
+Med en server (`role = "server"`, se [Server](server.md)) är den körjournalens huvudlager:
+
+- `korjournal-uplink` på bilenheten laddar upp rådata (`gps_points`, `trips`, `boot_sessions`, `system_events`) i
+  gzip-batchar till `POST /api/uplink/batch`, med markörer i `uplink_state` som sparas först när servern bekräftat.
+  Servern sparar med bilenhetens id:n (`INSERT OR IGNORE`, öppna resor uppdateras tills de stängs) och gör
+  platsmatchningen mot sina egna platser.
+- Ändringar som appen gjort direkt mot bilenheten fångas av `ForwardRecorder` i `forward_queue` och skickas vidare
+  med samma `op_id` (idempotent via `client_ops`). Sedan hämtas serverns manuella uppgifter
+  (`GET /api/uplink/manual`) till bilenhetens kopia: servern vinner.
+- Första gången mot en tom server följer bilenhetens manuella uppgifter och ändringslogg med, med samma id:n.
+- Bilenheten autentiseras med en enhetsnyckel (`device_keys`, bara hash) från `korjournal-admin server-pair`.
+- Appen synkar mot servern först (separata synkmarkörer per källa) och faller tillbaka på bilenheten. Med server är
+  serverns ändringslogg den gällande.
+
 ## Tjänster på bilenheten
 
 | Tjänst | Funktion |
@@ -55,6 +71,7 @@ flowchart TB
 | `korjournal-backup.timer` | Säkerhetskopia 5 minuter efter start och därefter varannan körtimme |
 | `korjournal-netwatch` | Ansluter till telefonens Bluetooth-internetdelning (PAN) och surfzonen, annars eget Wi-Fi (`Korjournal`, 10.42.0.1). Skriver `/run/korjournal/network.json` |
 | `korjournal-gpswatch.timer` | Kontrollerar varje minut att gpsd läser från GPS:en |
+| `korjournal-uplink` | Synk med servern (valfritt): rådata upp, manuella uppgifter ner, vidarebefordran av ändringar |
 | `korjournal-gps-assist-save.timer` | Sparar mottagarens satellitdata (UBX-AID-EPH/ALM/HUI) var 20:e minut med fix |
 | `korjournal-gps-assist-restore` | Vid inkoppling: skickar UBX-AID-INI (position + tid från RTC eller telefonen) och sparade satellitdata via gpsd:s kontrollsocket |
 | `korjournal-gps-attach@` | Kopplar GPS:en till gpsd vid inkoppling (startas av udev) |

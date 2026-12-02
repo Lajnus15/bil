@@ -30,7 +30,7 @@ export async function enableBluetooth(onStep: (steps: Step[]) => void): Promise<
   if (!st.configured) {
     try {
       const pair = await api<{ client_id: string; key: string }>('ble/pair', {
-        method: 'POST', json: { label: navigator.userAgent.slice(0, 80) }, transport: 'wifi', timeout: 8000,
+        method: 'POST', json: { label: navigator.userAgent.slice(0, 80) }, transport: 'wifi', timeout: 8000, target: 'pi',
       });
       await Pi.setBle({ clientId: pair.client_id, key: pair.key, token: getToken() });
     } catch {

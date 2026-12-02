@@ -37,6 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("revoke-tokens", help="logga ut alla enheter")
     sub.add_parser("ble-status", help="visa Bluetooth-status och parkopplade appar")
     sub.add_parser("bt-status", help="felsök internet via Bluetooth (internetdelning från telefonen)")
+    spp = sub.add_parser("server-pair", help="koppla bilenheten till servern (huvudlager, t.ex. Proxmox)")
+    spp.add_argument("url", help="serverns adress, t.ex. https://korjournal.example.ts.net")
+    spp.add_argument("--password", help="serverns lösenord (frågas annars)")
+    sub.add_parser("server-status", help="visa synk med servern")
     sub.add_parser("rtc-setup", help="aktivera klockmodul DS3231 (snabbare GPS-fix på Pi 4)")
     sub.add_parser("gps-status", help="felsök GPS-mottagaren (USB, gpsd, fix)")
     sub.add_parser("fingerprint", help="visa säkerhetskoden (CA-certifikatets fingeravtryck) för parkoppling av appen")
@@ -73,6 +77,10 @@ def main(argv: list[str] | None = None) -> int:
         return _ble_status(cfg)
     if args.cmd == "bt-status":
         return _bt_status(cfg)
+    if args.cmd == "server-pair":
+        return _server_pair(cfg, cfg_path, args)
+    if args.cmd == "server-status":
+        return _server_status(cfg)
     if args.cmd == "rtc-setup":
         return _rtc_setup()
     if args.cmd == "gps-status":
@@ -290,6 +298,70 @@ def _bt_status(cfg) -> int:
             print(f"  {line}")
     if st["paired"] and net and not net["bt_connected"]:
         print("Tips: slå på Bluetooth-internetdelning i telefonen (stängs ofta av när telefonen startas om).")
+    return 0
+
+
+def _server_pair(cfg, cfg_path: Path, args) -> int:
+    """Parkopplar bilenheten med servern: hämtar en enhetsnyckel och sparar adressen."""
+    import json as _json
+    import ssl
+    import urllib.error
+    import urllib.request
+
+    from . import replication
+    from .db import connect, migrate, transaction
+
+    url = args.url.rstrip("/")
+    if not url.startswith(("https://", "http://")):
+        url = "https://" + url
+    pw = args.password or getpass.getpass("Serverns lösenord: ")
+    req = urllib.request.Request(url + "/api/uplink/pair", method="POST",
+                                 data=_json.dumps({"password": pw, "label": "bilenhet"}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as r:
+            res = _json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        print(f"Servern svarade {e.code}: {e.read().decode(errors='replace')[:200]}", file=sys.stderr)
+        return 1
+    except (urllib.error.URLError, OSError) as e:
+        print(f"Kunde inte nå servern: {e}", file=sys.stderr)
+        return 1
+    _set_config_value(cfg_path, "server_url", url)
+    _set_config_value(cfg_path, "server_key", res["key"])
+    conn = connect(cfg.db_path)
+    migrate(conn)
+    with transaction(conn):
+        replication.state_set(conn, "manual_upload_pending", bool(res.get("fresh")))
+    conn.close()
+    print(f"Kopplad till {url}.")
+    if res.get("fresh"):
+        print("Servern är tom: hela körjournalen (resor, uppgifter och ändringslogg) laddas upp vid första synken.")
+    else:
+        print("Servern har redan en körjournal – bilenheten laddar upp nya resor och hämtar serverns uppgifter.")
+    print("Starta om tjänsterna:  sudo systemctl restart korjournal-api korjournal-uplink")
+    return 0
+
+
+def _server_status(cfg) -> int:
+    from . import replication
+    from .db import connect
+
+    if not cfg.server_url:
+        print("Ingen server parkopplad. Kör:  sudo korjournal-admin server-pair https://…")
+        return 0
+    conn = connect(cfg.db_path)
+    st = lambda k, d=None: replication.state_get(conn, k, d)  # noqa: E731
+    print(f"Server: {cfg.server_url}")
+    print(f"Senaste uppladdning: {st('last_upload') or 'aldrig'}")
+    print(f"Senaste hämtning:    {st('last_pull') or 'aldrig'}")
+    max_pt = conn.execute("SELECT COALESCE(MAX(id), 0) FROM gps_points").fetchone()[0]
+    print(f"GPS-punkter kvar att ladda upp: {max(0, max_pt - st('points', 0))}")
+    pend = conn.execute("SELECT COUNT(*) FROM forward_queue WHERE forwarded_at IS NULL").fetchone()[0]
+    failed = conn.execute("SELECT COUNT(*) FROM forward_queue WHERE result IS NOT NULL AND result <> 'ok'").fetchone()[0]
+    print(f"Ändringar att skicka vidare: {pend}" + (f" ({failed} avvisades av servern)" if failed else ""))
+    if st("manual_upload_pending", False):
+        print("Första uppladdningen av körjournalens historik väntar (sker när bilenheten har internet).")
     return 0
 
 

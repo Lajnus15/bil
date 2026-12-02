@@ -1,0 +1,16 @@
+# Körjournal – server (huvudlager). Starta:  KORJOURNAL_PASSWORD=… docker compose up -d
+# Nå den med HTTPS utifrån via Tailscale Funnel eller en omvänd proxy – se docs/server.md.
+services:
+  korjournal:
+    build:
+      context: ../..
+      dockerfile: deploy/server/Dockerfile
+    restart: unless-stopped
+    environment:
+      KORJOURNAL_PASSWORD: ${KORJOURNAL_PASSWORD:-}
+    volumes:
+      - korjournal-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+volumes:
+  korjournal-data:

@@ -67,6 +67,10 @@ export async function putAudit(rows: AuditEntry[]) {
   for (const r of rows) await tx.store.put(r);
   await tx.done;
 }
+export async function clearAudit() {
+  await (await db()).clear('audit');
+}
+
 export async function allAudit(): Promise<AuditEntry[]> {
   return (await (await db()).getAll('audit')) as AuditEntry[];
 }

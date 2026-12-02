@@ -8,10 +8,11 @@ import { download, share } from '../lib/share';
 import { currentPlaces } from '../lib/places';
 import { BluetoothCard } from '../components/Bluetooth';
 import { BtInternetCard } from '../components/BtInternet';
+import { ServerCard } from '../components/ServerCard';
 import { UpdatesCard } from '../components/Updates';
 import { shareToken } from '../lib/native';
 import { backupTime, dateTime, gpsState, num0, num1 } from '../lib/format';
-import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, problemOps, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
+import { discardOp, forceOp, onServerWeb, lastSync, loggedIn, online, outbox, pendingCount, problemOps, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
 import type { Vehicle } from '../lib/types';
 
 const OP_LABEL: Record<string, string> = { trip_patch: 'Ändring av resa', odometer: 'Mätarställning', vehicle: 'Fordon', place: 'Plats', geocode: 'Adress', merge: 'Slå ihop resor', unmerge: 'Dela upp resa' };
@@ -110,7 +111,7 @@ function DeviceCard() {
             value={`${lg.device.path}${lg.device.driver ? ` (${lg.device.driver})` : ''}${lg.device.rate_hz ? ` · ${num1(lg.device.rate_hz).replace(',0', '')} Hz` : ''}`} />}
           {lg?.ttff && <ListRow icon={<IconClock size={18} />} tone={lg.ttff.s <= 60 ? 'ok' : 'warn'} label="Tid till GPS-fix"
             value={`${fmtTtff(lg.ttff.s)} · senaste start${lg.ttff.assisted ? ' · med GPS-hjälp' : ''}`} />}
-          {online.value && <GpsRate actual={lg?.device?.rate_hz ?? null} />}
+          {online.value && !onServerWeb.value && <GpsRate actual={lg?.device?.rate_hz ?? null} />}
           {gpsState(lg).problem && <p class="gps-problem">Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
           <ListRow icon={<IconClock size={18} />} label="GPS-tid" value={lg?.gps_time ? dateTime(lg.gps_time) : '–'} />
           <ListRow icon={<IconShield size={18} />} label="Senaste säkerhetskopia" value={backupLabel(st.last_backup, st.backup_count)} />
@@ -132,13 +133,13 @@ const fmtTtff = (s: number) => (s < 90 ? `${Math.round(s)} s` : `${Math.floor(s 
 
 function GpsRate({ actual }: { actual: number | null }) {
   const [rate, setRate] = useState<number | null>(null);
-  useEffect(() => { api<{ rate_hz: number }>('system/gps').then((r) => setRate(r.rate_hz)).catch(() => setRate(null)); }, []);
+  useEffect(() => { api<{ rate_hz: number }>('system/gps', { target: 'pi' }).then((r) => setRate(r.rate_hz)).catch(() => setRate(null)); }, []);
   if (rate == null) return null;
   async function choose(v: string) {
     const hz = Number(v);
     setRate(hz);
     try {
-      await api('system/gps', { method: 'PUT', json: { rate_hz: hz } });
+      await api('system/gps', { method: 'PUT', json: { rate_hz: hz }, target: 'pi' });
       showToast(`GPS:en ställs in på ${hz} Hz`, { tone: 'ok' });
     } catch {
       showToast('Kunde inte ändra GPS-frekvensen', { tone: 'warn' });
@@ -208,7 +209,7 @@ function PairingCard() {
 function AboutCard() {
   const [pi, setPi] = useState<string | null>(null);
   useEffect(() => {
-    api<{ version: string }>('health').then((h) => setPi(h.version)).catch(() => setPi(null));
+    api<{ version: string }>('health', { target: 'pi' }).then((h) => setPi(h.version)).catch(() => setPi(null));
   }, []);
   return (
     <Card title="Om appen">
@@ -229,10 +230,15 @@ export function Settings() {
   return (
     <div class="page">
       <PageHeader title="Mer" subtitle="Inställningar, bilenheten och appen." />
-      <div id="kort-uppdateringar" class="anchor"><UpdatesCard /></div>
-      <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
-      <div id="kort-internet" class="anchor"><BtInternetCard /></div>
+      {!onServerWeb.value && <>
+        <div id="kort-uppdateringar" class="anchor"><UpdatesCard /></div>
+        <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
+        <div id="kort-internet" class="anchor"><BtInternetCard /></div>
+      </>}
+      {onServerWeb.value && <Card title="Server"><p class="hint">Du använder körjournalen på servern (huvudlagret). Bilenhetens
+        inställningar – uppdateringar, Bluetooth och GPS – görs i appen i telefonen.</p></Card>}
       <SyncCard />
+      <div id="kort-server" class="anchor"><ServerCard /></div>
       <VehicleCard />
       <PlacesRow />
       <DeviceCard />

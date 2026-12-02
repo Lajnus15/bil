@@ -26,7 +26,7 @@ export function BtInternetCard() {
 
   async function load() {
     try {
-      const s = await api<BtPanStatus>('system/bt-pan', { timeout: 15000 });
+      const s = await api<BtPanStatus>('system/bt-pan', { timeout: 15000, target: 'pi' });
       setSt(s);
       setErr(null);
       return s;
@@ -65,7 +65,7 @@ export function BtInternetCard() {
     setBusy(true);
     try {
       pairedBefore.current = st?.paired.length ?? 0;
-      await api('system/bt-pan/pair', { method: 'POST' });
+      await api('system/bt-pan/pair', { method: 'POST', target: 'pi' });
       setPhase('pairing');
       if (isNative) await Pi.openSettings({ page: 'bluetooth' }).catch(() => undefined);
     } catch {
@@ -83,7 +83,7 @@ export function BtInternetCard() {
   async function forget(address: string, name: string) {
     if (!confirm(`Glömma ${name || address}? Bilenheten slutar använda telefonens internetdelning. Ta också bort "Korjournal" under Bluetooth i telefonen.`)) return;
     try {
-      setSt(await api<BtPanStatus>('system/bt-pan/forget', { method: 'POST', json: { address } }));
+      setSt(await api<BtPanStatus>('system/bt-pan/forget', { method: 'POST', json: { address }, target: 'pi' }));
       setPhase(null);
     } catch {
       showToast('Ingen kontakt med bilenheten', { tone: 'warn' });

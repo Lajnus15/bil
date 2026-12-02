@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
 import { ago, CLASS_LABEL, dateTime, MONTHS } from '../lib/format';
 import { lastSync, online, pendingCount, problemOps, syncing } from '../lib/store';
-import { lastTransport } from '../lib/native';
+import { lastSource, lastTransport } from '../lib/native';
 import { pendingSheetOpen } from './PendingSheet';
-import { IconAlert, IconBluetooth, IconChevronLeft, IconChevronRight, IconSync, IconWifi, IconWifiOff } from './icons';
+import { IconAlert, IconBluetooth, IconChevronLeft, IconGlobe, IconChevronRight, IconSync, IconWifi, IconWifiOff } from './icons';
 
 const SHORT: Record<Classification, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
 
@@ -26,8 +26,9 @@ export function StatusPill() {
       <IconWifiOff size={15} />{p ? `${p} väntar` : 'Offline'}
     </button>
   );
-  const bt = lastTransport.value === 'ble' || lastTransport.value === 'btnet';
-  return <button class="pill pill-ok" onClick={open}>{bt ? <IconBluetooth size={15} /> : <IconWifi size={15} />}{p ? `${p} väntar` : bt ? 'Bluetooth' : 'Ansluten'}</button>;
+  const srv = lastSource.value === 'server';
+  const bt = !srv && (lastTransport.value === 'ble' || lastTransport.value === 'btnet');
+  return <button class="pill pill-ok" onClick={open}>{srv ? <IconGlobe size={15} /> : bt ? <IconBluetooth size={15} /> : <IconWifi size={15} />}{p ? `${p} väntar` : srv ? 'Server' : bt ? 'Bluetooth' : 'Ansluten'}</button>;
 }
 
 /** Hur färsk den lokala kopian är ("nyss", "idag 08:12"). Samma form som överallt i appen. */
