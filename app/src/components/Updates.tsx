@@ -162,3 +162,81 @@ export function UpdateBanner() {
   const what = u.app && u.pi ? 'appen och bilenheten' : u.app ? 'appen' : 'bilenheten';
   return <a class="update-banner" href="#/settings"><IconDownload size={18} />Ny version finns för {what}<span class="arrow">›</span></a>;
 }
+
+/** Servern (webbgränssnittet): uppdatera servern med en knapp. Själva uppdateringen görs av
+ *  korjournal-server-update (root) med samma skript som installationen; servern startar om. */
+export function ServerUpdateCard() {
+  const [v, setV] = useState<(PiVersion & { self_update?: boolean }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  async function load(refresh = false) {
+    try {
+      const r = await api<PiVersion & { self_update?: boolean }>(`system/version${refresh ? '?refresh=true' : ''}`);
+      setV(r);
+      return r;
+    } catch {
+      return null;
+    }
+  }
+  useEffect(() => {
+    void load(true).then((r) => { if (r?.pending || r?.status?.state === 'installing') { setBusy(true); watch(); } });
+    return () => { if (poll.current) clearInterval(poll.current); };
+  }, []);
+
+  function watch() {
+    if (poll.current) clearInterval(poll.current);
+    let misses = 0;
+    poll.current = setInterval(async () => {
+      const r = await load();
+      if (!r) { if (++misses > 200) { clearInterval(poll.current!); setBusy(false); } return; }   // omstart pågår
+      const s = r.status?.state;
+      if (!r.pending && (s === 'done' || s === 'failed' || s === 'up_to_date')) {
+        clearInterval(poll.current!);
+        setBusy(false);
+        if (s === 'failed') showToast('Uppdateringen av servern misslyckades', { tone: 'warn' });
+        else {
+          showToast(`Servern är uppdaterad till ${r.installed}`, { tone: 'ok' });
+          setTimeout(() => location.reload(), 1500);   // ladda den nya versionen av webbgränssnittet
+        }
+      }
+    }, 3000);
+  }
+
+  async function update() {
+    if (!confirm(`Uppdatera servern till ${v?.latest}? Den startar om och är borta någon minut.`)) return;
+    setBusy(true);
+    try {
+      await api('system/update', { method: 'POST', timeout: 10000 });
+      watch();
+    } catch (e: any) {
+      setBusy(false);
+      showToast(e?.message ?? 'Kunde inte starta uppdateringen', { tone: 'warn' });
+    }
+  }
+
+  const state = v?.status?.state;
+  return (
+    <Card title="Uppdatering">
+      <div class="list">
+        <ListRow icon={<IconDownload size={18} />} tone={v?.update_available ? 'warn' : 'ok'}
+          label={<><strong>Servern</strong><span class="lr-sub">{
+            !v ? 'Kontrollerar…'
+              : busy || v.pending ? STATE_LABEL[state ?? 'requested'] ?? state
+                : `Version ${v.installed}${v.update_available ? ` → ${v.latest}` : v.latest ? ' – senaste' : ''}`}</span></>} />
+      </div>
+      {state === 'failed' && !busy && <p class="small warn-text">{v?.status?.message}</p>}
+      {v && v.self_update === false && v.update_available && (
+        <p class="small muted">Servern körs i Docker – uppdatera med <code>docker compose pull && docker compose up -d</code>.</p>
+      )}
+      <div class="buttons">
+        {v?.update_available && v.self_update !== false && !busy && (
+          <button class="btn-primary" onClick={update}><IconDownload size={18} />Uppdatera servern</button>
+        )}
+        {busy && <span class="small muted"><span class="spinner" /> Servern uppdateras – sidan laddas om när den är klar.</span>}
+        {!busy && <button class="btn-ghost" onClick={() => void load(true)}>Sök efter uppdatering</button>}
+      </div>
+      {v?.check_error && !v.latest && <p class="small muted">Servern når inte GitHub just nu.</p>}
+    </Card>
+  );
+}

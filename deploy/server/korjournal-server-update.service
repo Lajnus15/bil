@@ -1,0 +1,10 @@
+[Unit]
+Description=Körjournal – server: uppdatering till senaste versionen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/korjournal/korjournal-server-update.sh
+TimeoutStartSec=30min
+Nice=5

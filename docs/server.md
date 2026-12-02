@@ -44,11 +44,16 @@ Skriptet hämtar senaste versionen och frågar efter ett **lösenord**. Det anv�
 lyssnar på port `8080` och gör en säkerhetskopia varje natt i `/var/lib/korjournal/backups`. Lägg gärna även
 till containern i Proxmox schemalagda backup.
 
-Uppdatera senare med:
+**Uppdatera** i webbläsaren: logga in, gå till **Mer → Uppdatering** och tryck **Uppdatera servern**. Servern
+hämtar den nya versionen från GitHub och kontrollerar den, installerar den och startar om. Sidan laddas om när den
+är klar, vilket tar någon minut. Samma sak från kommandoraden i containern:
 
 ```bash
-bash install-lxc.sh --update
+bash /opt/korjournal/install-lxc.sh --update
 ```
+
+Knappen finns från version 1.1.26. Kör kommandot ovan en gång om servern har en äldre version (med skriptet du
+installerade med). I Docker finns ingen knapp; uppdatera med `docker compose pull && docker compose up -d`.
 
 <details>
 <summary>Docker i stället för LXC</summary>

@@ -10,7 +10,7 @@ import { BluetoothCard } from '../components/Bluetooth';
 import { BtInternetCard } from '../components/BtInternet';
 import { ServerCard } from '../components/ServerCard';
 import { ImportCard } from '../components/ImportCard';
-import { UpdatesCard } from '../components/Updates';
+import { ServerUpdateCard, UpdatesCard } from '../components/Updates';
 import { shareToken } from '../lib/native';
 import { backupTime, dateTime, gpsState, num0, num1 } from '../lib/format';
 import { discardOp, forceOp, onServerWeb, lastSync, loggedIn, online, outbox, pendingCount, problemOps, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
@@ -239,6 +239,7 @@ export function Settings() {
       {onServerWeb.value && <Card title="Server"><p class="hint">Du använder körjournalen på servern (huvudlagret). Bilenhetens
         inställningar – uppdateringar, Bluetooth och GPS – görs i appen i telefonen.</p></Card>}
       {onServerWeb.value && <ImportCard />}
+      {onServerWeb.value && <div id="kort-uppdateringar" class="anchor"><ServerUpdateCard /></div>}
       <SyncCard />
       <div id="kort-server" class="anchor"><ServerCard /></div>
       <VehicleCard />

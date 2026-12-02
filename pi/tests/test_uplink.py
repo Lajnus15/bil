@@ -208,7 +208,9 @@ def test_login_lockout(world, monkeypatch):
     assert s.post("/api/auth/login", json={"password": "hemligt"}).status_code == 429
 
 
-def test_vehicle_only_endpoints_not_on_server(world):
+def test_vehicle_only_endpoints_not_on_server(world, monkeypatch):
+    from korjournal import updater
+    monkeypatch.setattr(updater, "PREFIX", world["tmp"] / "opt")      # ingen install-lxc.sh (t.ex. Docker)
     srv = _login(world["scfg"])
     for path in ("/api/system/version", "/api/system/bt-pan", "/api/system/gps"):
         r = srv.get(path)
@@ -235,3 +237,23 @@ def test_lockout_uses_cloudflare_client_ip(world, monkeypatch):
     assert s.post("/api/auth/login", json={"password": "hemligt"}, headers={"CF-Connecting-IP": "203.0.113.7"}).status_code == 429
     # En annan besökare (samma cloudflared-anslutning) påverkas inte
     assert s.post("/api/auth/login", json={"password": "hemligt"}, headers={"CF-Connecting-IP": "198.51.100.2"}).status_code == 200
+
+
+def test_server_updates_itself_from_web_when_installed_with_script(world, monkeypatch):
+    from korjournal import updater
+    prefix = world["tmp"] / "opt"
+    prefix.mkdir()
+    (prefix / "install-lxc.sh").write_text("#!/bin/bash\n")
+    (prefix / "VERSION").write_text("1.1.24\n")
+    monkeypatch.setattr(updater, "PREFIX", prefix)
+    monkeypatch.setattr(updater, "STATE_DIR", world["tmp"] / "update")
+    monkeypatch.setenv("KORJOURNAL_VERSION_FILE", str(prefix / "VERSION"))
+    monkeypatch.setattr(updater, "fetch_manifest", lambda url, timeout=10: {"version": "1.1.26"})
+    srv = _login(world["scfg"])
+    v = srv.get("/api/system/version?refresh=true").json()
+    assert v["installed"] == "1.1.24" and v["update_available"] is True and v["self_update"] is True
+    assert srv.post("/api/system/update").json()["status"] == "requested"
+    assert json.loads(updater.request_path().read_text())["source"] == "github"   # startar korjournal-server-update
+    assert srv.get("/api/system/version").json()["pending"] is True
+    assert srv.post("/api/system/update-bundle", content=b"x").status_code == 404   # bara bilenheten
+    assert TestClient(create_app(world["scfg"])).post("/api/system/update").status_code == 401

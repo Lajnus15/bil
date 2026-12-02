@@ -181,12 +181,15 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
     if cfg.role == "server":
         # Funktioner som bara finns på bilenheten (uppdatering, Bluetooth, GPS) ska inte köras på servern.
-        vehicle_only = re.compile(r"^/api/(system/(update|update-bundle|bt-pan|gps|time)|ble/)")
+        # Servern uppdaterar sig själv bara när den är installerad med install-lxc.sh (inte i Docker).
+        vehicle_only = re.compile(r"^/api/(system/(update-bundle|bt-pan|gps|time)|ble/)")
 
         @app.middleware("http")
         async def _vehicle_only(request: Request, call_next):
             if vehicle_only.match(request.url.path):
                 return JSONResponse({"detail": "finns bara på bilenheten"}, status_code=404)
+            if request.url.path == "/api/system/update" and not server_self_update():
+                return JSONResponse({"detail": "servern uppdateras med docker compose pull"}, status_code=404)
             return await call_next(request)
 
     @app.middleware("http")
@@ -197,7 +200,11 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         resp.headers.setdefault("X-Frame-Options", "DENY")
         return resp
 
-    # ------------------------------------------------------------------ uppdatering av bilenheten
+    # ------------------------------------------------------------------ uppdatering (bilenheten och servern)
+    def server_self_update() -> bool:
+        from .. import updater
+        return (updater.PREFIX / "install-lxc.sh").is_file()
+
     latest_cache: dict = {"at": 0.0, "manifest": None, "error": None}
 
     def _latest_manifest() -> tuple[dict | None, str | None]:
@@ -222,7 +229,8 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         latest = manifest.get("version") if manifest else None
         return {"installed": current, "latest": latest, "update_available": updater.is_newer(latest, current),
                 "check_error": err, "status": updater.read_status(),
-                "pending": updater.request_path().exists()}
+                "pending": updater.request_path().exists(),
+                "self_update": cfg.role != "server" or server_self_update()}
 
     @app.post("/api/system/update", dependencies=auth)
     def system_update(force: bool = False):

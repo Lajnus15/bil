@@ -1,0 +1,9 @@
+[Unit]
+Description=Körjournal – server: starta uppdatering när webbgränssnittet begär det
+
+[Path]
+PathExists=/var/lib/korjournal/update/request.json
+Unit=korjournal-server-update.service
+
+[Install]
+WantedBy=multi-user.target

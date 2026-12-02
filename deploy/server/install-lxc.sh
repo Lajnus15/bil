@@ -2,7 +2,7 @@
 # Körjournal – server (huvudlager) i en Debian 12-LXC på Proxmox.
 #
 #   Installation:  curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/server/install-lxc.sh | sudo bash
-#   Uppdatering:   sudo bash install-lxc.sh --update
+#   Uppdatering:   sudo bash install-lxc.sh --update  (eller knappen under Mer i webbgränssnittet)
 #
 # Servern lyssnar på 127.0.0.1:8080 (HTTP). Med --lan lyssnar den i hemnätet, t.ex. för cloudflared i en
 # annan container (Cloudflare Tunnel ger HTTPS utåt). Se docs/server.md.
@@ -41,7 +41,7 @@ echo "Körjournal $VERSION ($([ $UPDATE = 1 ] && echo uppdatering || echo instal
 
 echo "== Användare och kataloger"
 id korjournal >/dev/null 2>&1 || useradd --system --home /var/lib/korjournal --shell /usr/sbin/nologin korjournal
-install -d -o korjournal -g korjournal -m 750 /var/lib/korjournal /var/lib/korjournal/backups
+install -d -o korjournal -g korjournal -m 750 /var/lib/korjournal /var/lib/korjournal/backups /var/lib/korjournal/update
 install -d -m 755 /etc/korjournal "$PREFIX"
 install -m 644 "$TMP/b/deploy/systemd/korjournal.tmpfiles" /etc/tmpfiles.d/korjournal.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/korjournal.conf
@@ -55,6 +55,9 @@ ln -sf "$PREFIX/venv/bin/korjournal-admin" /usr/local/bin/korjournal-admin
 rm -rf "$PREFIX/app.new" && cp -r "$TMP/b/app-dist" "$PREFIX/app.new"
 rm -rf "$PREFIX/app" && mv "$PREFIX/app.new" "$PREFIX/app"
 echo "$VERSION" > "$PREFIX/VERSION"
+# Uppdateringsknappen i webbgränssnittet kör samma skript (via korjournal-server-update.path).
+install -m 755 "$TMP/b/deploy/server/install-lxc.sh" "$PREFIX/install-lxc.sh"
+install -m 755 "$TMP/b/deploy/server/korjournal-server-update.sh" "$PREFIX/korjournal-server-update.sh"
 
 if [ ! -f "$CONF" ]; then
   echo "== Konfiguration"
@@ -75,9 +78,11 @@ echo "== Tjänster"
 install -m 644 "$TMP/b/deploy/server/korjournal-server.service" /etc/systemd/system/
 install -m 644 "$TMP/b/deploy/server/korjournal-server-backup.service" /etc/systemd/system/
 install -m 644 "$TMP/b/deploy/server/korjournal-server-backup.timer" /etc/systemd/system/
+install -m 644 "$TMP/b/deploy/server/korjournal-server-update.path" /etc/systemd/system/
+install -m 644 "$TMP/b/deploy/server/korjournal-server-update.service" /etc/systemd/system/
 systemctl daemon-reload
 sudo -u korjournal "$PREFIX/venv/bin/korjournal-admin" init-db >/dev/null
-systemctl enable --now korjournal-server-backup.timer >/dev/null
+systemctl enable --now korjournal-server-backup.timer korjournal-server-update.path >/dev/null
 
 if ! grep -q '^password_hash' "$CONF"; then
   echo
