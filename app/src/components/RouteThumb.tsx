@@ -3,6 +3,7 @@
  *  tecknad variant (tonad bakgrund + rutt med glöd), så kortet ser bra ut även offline. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { project, TILE, tile } from '../lib/tiles';
+import { activeStyle } from '../lib/maptiles';
 
 interface Layout {
   z: number; ox: number; oy: number;
@@ -43,6 +44,7 @@ export function RouteThumb({ route, size = 64, tone = 'unclassified' }: {
   const el = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [urls, setUrls] = useState<(string | null)[] | null>(null);
+  const style = activeStyle.value;
 
   useEffect(() => {
     if (!el.current || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
@@ -54,9 +56,9 @@ export function RouteThumb({ route, size = 64, tone = 'unclassified' }: {
   useEffect(() => {
     if (!visible || !l) return;
     let alive = true;
-    void Promise.all(l.tiles.map((t) => tile(l.z, t.x, t.y))).then((u) => { if (alive) setUrls(u); });
+    void Promise.all(l.tiles.map((t) => tile(l.z, t.x, t.y, style))).then((u) => { if (alive) setUrls(u); });
     return () => { alive = false; };
-  }, [visible, l]);
+  }, [visible, l, style]);
 
   const map = !!urls && urls.length > 0 && urls.every(Boolean);
   return (

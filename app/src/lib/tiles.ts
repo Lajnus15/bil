@@ -1,4 +1,4 @@
-/** Kartbitar (OpenStreetMap) för miniatyrer: cache-först via Cache API, som finns både i
+/** Kartbitar (vald kartstil, se maptiles.ts) för miniatyrer: cache-först via Cache API, som finns både i
  *  webbläsaren och i Android-appens WebView (där ingen service worker körs).
  *  Högst 4 hämtningar samtidigt – OSM:s användningsregler tillåter inte massnedladdning. */
 
@@ -10,8 +10,9 @@ const memo = new Map<string, Promise<string | null>>();
 /** Efter ett nätverksfel: försök inte igen på en stund (t.ex. utan mobildata). */
 let offlineUntil = 0;
 
+import { activeStyle, tileUrlFor, type MapStyle } from './maptiles';
+
 export const TILE = 256;
-export const tileUrl = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
 async function slot<T>(fn: () => Promise<T>): Promise<T> {
   if (active >= MAX_PARALLEL) await new Promise<void>((r) => queue.push(r));
@@ -41,8 +42,8 @@ async function load(url: string): Promise<string | null> {
 }
 
 /** Object-URL för en kartbit, eller null utan nät (anroparen visar då en tecknad reserv). */
-export function tile(z: number, x: number, y: number): Promise<string | null> {
-  const url = tileUrl(z, x, y);
+export function tile(z: number, x: number, y: number, style: Exclude<MapStyle, 'auto'> = activeStyle.value): Promise<string | null> {
+  const url = tileUrlFor(style, z, x, y);
   let p = memo.get(url);
   if (!p) {
     p = load(url);

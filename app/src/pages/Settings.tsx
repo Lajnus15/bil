@@ -10,6 +10,7 @@ import { BluetoothCard } from '../components/Bluetooth';
 import { BtInternetCard } from '../components/BtInternet';
 import { ServerCard } from '../components/ServerCard';
 import { ImportCard } from '../components/ImportCard';
+import { MapStyleCard } from '../components/MapStyleCard';
 import { ServerUpdateCard, UpdatesCard } from '../components/Updates';
 import { shareToken } from '../lib/native';
 import { backupTime, dateTime, gpsState, num0, num1 } from '../lib/format';
@@ -245,6 +246,7 @@ export function Settings() {
       <div id="kort-server" class="anchor"><ServerCard /></div>
       <VehicleCard />
       <PlacesRow />
+      <MapStyleCard />
       <DeviceCard />
       <PairingCard />
       <AboutCard />

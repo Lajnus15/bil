@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import L from 'leaflet';
+import { useBaseMap } from '../lib/basemap';
 import 'leaflet/dist/leaflet.css';
 
 /** Karta för en plats: flyttbar nål och en cirkel som visar radien. Tryck på kartan flyttar nålen dit. */
@@ -17,12 +18,12 @@ export function PlaceMap({ lat, lon, radius, kind, onMove }: {
   useEffect(() => {
     if (!el.current) return;
     const m = L.map(el.current, { zoomControl: false, attributionControl: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => moveRef.current(e.latlng.lat, e.latlng.lng));
     map.current = m;
     if (lat == null || lon == null) m.setView([59.33, 18.06], 11);
     return () => { m.remove(); map.current = null; marker.current = null; circle.current = null; };
   }, []);
+  useBaseMap(map);
 
   useEffect(() => {
     const m = map.current;

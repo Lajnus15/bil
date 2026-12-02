@@ -1,6 +1,7 @@
 /** Karta över alla resor i ett datumspann (Resor → Karta). Fungerar offline med sparade rutter. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import L from 'leaflet';
+import { useBaseMap } from '../lib/basemap';
 import 'leaflet/dist/leaflet.css';
 import { TripCard } from './TripCard';
 import { km } from '../lib/format';
@@ -44,13 +45,13 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     if (!el.current) return;
     const m = L.map(el.current, { zoomControl: false, attributionControl: false });
     L.control.attribution({ position: 'topright', prefix: false }).addTo(m);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-bidragsgivare', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(m);
     m.setView([62, 15], 5);
     m.on('click', () => setSel(null));
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
     return () => { m.remove(); map.current = null; };
   }, []);
+  useBaseMap(map);
 
   useEffect(() => { map.current?.invalidateSize(); }, [height]);
 

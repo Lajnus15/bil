@@ -2,13 +2,15 @@
  *
  * - App-skalet cachas så att appen öppnas även när telefonen inte är ansluten till Pi:n.
  * - /api/* går alltid mot nätet (data cachas av appen själv i IndexedDB).
- * - OSM-kartrutor cachas (cache-first) så att tidigare visade kartor fungerar offline.
+ * - Kartbitar (OSM, Esri) cachas (cache-first) så att tidigare visade kartor fungerar offline.
  */
 const VERSION = '__VERSION__';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v2';   // v1 kunde innehålla nekade (403) kartbitar – rensas vid aktivering
 const ASSETS = __ASSETS__;
 const MAX_TILES = 3000;
+// Kartkällor (se src/lib/maptiles.ts): OpenStreetMap och Esri.
+const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -33,14 +35,20 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (url.hostname.endsWith('tile.openstreetmap.org')) {
+  if (TILE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith('.' + h))) {
     event.respondWith(
       caches.open(TILES).then(async (cache) => {
         const hit = await cache.match(req.url);
         if (hit) return hit;
         try {
           // CORS (OSM tillåter det) så att felsvar syns och aldrig sparas; bara ursprunget som Referer.
-          const res = await fetch(req.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' });
+          let res;
+          try {
+            res = await fetch(req.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' });
+          } catch (e) {
+            // Kartkällan tillåter inte CORS (eller nätfel): hämta som vanligt, men spara inte (status okänd).
+            return await fetch(req);
+          }
           if (res.ok) {
             cache.put(req.url, res.clone());
             trimTiles();
