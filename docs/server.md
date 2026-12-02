@@ -34,11 +34,14 @@ Skapa en **Debian 12-LXC** i Proxmox: 1 kärna, 512 MB RAM och 4–8 GB disk rä
 containern:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/server/install-lxc.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/server/install-lxc.sh | bash -s -- --lan
 ```
 
+`--lan` gör att servern svarar i hemnätet, så att cloudflared i en annan container eller på Proxmox-värden når den
+(se steg 2). Utan `--lan` svarar den bara inne i containern.
+
 Skriptet hämtar senaste versionen och frågar efter ett **lösenord**. Det används i appen och i webbläsaren. Servern
-lyssnar på `127.0.0.1:8080` och gör en säkerhetskopia varje natt i `/var/lib/korjournal/backups`. Lägg gärna även
+lyssnar på port `8080` och gör en säkerhetskopia varje natt i `/var/lib/korjournal/backups`. Lägg gärna även
 till containern i Proxmox schemalagda backup.
 
 Uppdatera senare med:
@@ -55,43 +58,61 @@ git clone https://github.com/Lajnus15/bil && cd bil/deploy/server
 KORJOURNAL_PASSWORD='ditt lösenord' docker compose up -d --build
 ```
 
-Data och konfiguration ligger i volymen `korjournal-data`, servern på `127.0.0.1:8080`.
+Data och konfiguration ligger i volymen `korjournal-data`. Servern svarar på `127.0.0.1:8080`. Ändra till
+`"8080:8080"` under `ports` i `docker-compose.yml` om cloudflared körs någon annanstans i hemnätet.
 </details>
 
 ## 2. Nå servern utifrån med HTTPS
 
 Appen och bilenheten behöver en **HTTPS-adress** med ett giltigt certifikat.
 
-**Tailscale Funnel** (rekommenderas) kräver ingen portöppning i routern och ingen VPN-app i telefonen. TLS avslutas
-i din container, så datan lagras bara hos dig.
+### Cloudflare Tunnel (cloudflared)
 
-```bash
-curl -fsSL https://tailscale.com/install.sh | sh
-```
+Om cloudflared redan körs på Proxmox, i en egen container eller på värden:
 
-```bash
-tailscale up
-```
+1. Servern ska lyssna i hemnätet (installerad med `--lan` enligt steg 1) och svara på
+   `http://<containerns-ip>:8080`. Har du installerat utan `--lan`, ändra
+   `api_host = "0.0.0.0"` i `/etc/korjournal/config.toml` och kör `systemctl restart korjournal-server`.
+2. Lägg till ett **Public Hostname** för tunneln i Cloudflare Zero Trust (*Networks → Tunnels → din tunnel*):
+   - **Subdomain/Domain:** t.ex. `korjournal.dindoman.se`
+   - **Service:** `HTTP` → `<containerns-ip>:8080`
 
-```bash
-tailscale funnel --bg 8080
-```
+   Kör du cloudflared med en konfigurationsfil blir det motsvarande:
 
-Adressen visas av `tailscale funnel status`, t.ex. `https://korjournal.tail1234.ts.net`. Funnel måste vara
-tillåtet för containern i Tailscales administrationspanel. För en LXC krävs också `/dev/net/tun`: i Proxmox väljer
-du *Options → Features → TUN* eller motsvarande rader i containerns konfiguration.
+   ```yaml
+   ingress:
+     - hostname: korjournal.dindoman.se
+       service: http://<containerns-ip>:8080
+     - service: http_status:404
+   ```
 
-**Alternativ:** en Cloudflare Tunnel eller en egen domän med omvänd proxy (Nginx Proxy Manager, Caddy, Traefik)
-som pekar på `http://<containerns-ip>:8080`. Installera då med `--lan` så att servern lyssnar på alla adresser.
+3. Kontrollera från en dator utanför hemnätet att `https://korjournal.dindoman.se/api/health` svarar med
+   `"role":"server"`.
 
-Servern spärrar inloggning efter 10 felaktiga försök per adress, eller 50 totalt, under en kvart.
+> [!IMPORTANT]
+> - **Lägg inte Cloudflare Access (inloggningssidan i Zero Trust) framför adressen.** Appen och bilenheten kan inte
+>   logga in där. Körjournalen har egen inloggning med lösenord och inloggningsspärr. Vill du ändå använda Access för
+>   webbläsaren: lägg en *Bypass*-regel för sökvägen `/api/*`.
+> - **Bot Fight Mode / "Super Bot Fight Mode"** kan stoppa bilenheten. Den skickar användaragenten
+>   `Korjournal-bilenhet`. Stängs anrop av, tillåt den i en WAF-regel eller stäng av bot-skyddet för hostnamnet.
+> - Cloudflare cachar inte API-svaren. Lägg ändå gärna en *Cache Rule* med *Bypass cache* för hostnamnet om du har
+>   egna cache-regler för hela domänen.
+
+Servern spärrar inloggning efter 10 felaktiga försök per besökare, eller 50 totalt, under en kvart. Bakom Cloudflare
+används besökarens riktiga adress (`CF-Connecting-IP`).
+
+### Andra sätt
+
+- **Tailscale Funnel:** kör `tailscale funnel --bg 8080` i containern. Ingen domän behövs.
+- **Omvänd proxy** med egen domän (Nginx Proxy Manager, Caddy, Traefik) mot `http://<containerns-ip>:8080`, med
+  `--lan`.
 
 ## 3. Koppla bilenheten till servern
 
 På bilenheten, när den har internet:
 
 ```bash
-sudo korjournal-admin server-pair https://korjournal.tail1234.ts.net
+sudo korjournal-admin server-pair https://korjournal.dindoman.se
 ```
 
 ```bash
@@ -125,6 +146,7 @@ resor, karta, mätare, rapporter och platser.
 | Problem | Gör så här |
 |---|---|
 | `server-pair` når inte servern | Har bilenheten internet? Testa `curl https://<adress>/api/health` |
-| Appen visar inte **Server** | Kontrollera adressen under *Mer → Server* och att Funnel är på (`tailscale funnel status`) |
+| Appen visar inte **Server** | Kontrollera adressen under *Mer → Server* och att `https://<adress>/api/health` svarar utifrån |
+| Bilenheten får 403 från Cloudflare | Bot-skydd eller Access stoppar den – se rutan under *Cloudflare Tunnel* |
 | Ändring avvisad (`server-status`) | Någon ändrade samma uppgift via servern. Serverns värde gäller, ändra igen i appen om det behövs |
 | Loggar | Servern: `journalctl -u korjournal-server`. Bilenheten: `journalctl -u korjournal-uplink` |

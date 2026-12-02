@@ -317,7 +317,8 @@ def _server_pair(cfg, cfg_path: Path, args) -> int:
     pw = args.password or getpass.getpass("Serverns lösenord: ")
     req = urllib.request.Request(url + "/api/uplink/pair", method="POST",
                                  data=_json.dumps({"password": pw, "label": "bilenhet"}).encode(),
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json",
+                                          "User-Agent": "Korjournal-bilenhet/1 (+https://github.com/Lajnus15/bil)"})
     try:
         with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as r:
             res = _json.loads(r.read())

@@ -33,6 +33,7 @@ from .db import connect, iso, migrate, transaction, utcnow
 log = logging.getLogger("korjournal.uplink")
 
 INTERVAL_S = 15
+USER_AGENT = "Korjournal-bilenhet/1 (+https://github.com/Lajnus15/bil)"
 MAX_BATCHES_PER_RUN = 20
 
 
@@ -49,7 +50,8 @@ class Http:
 
     def request(self, method: str, path: str, body=None, *, compress: bool = False) -> tuple[int, object]:
         data = None
-        headers = {"X-Device-Key": self.key, "Accept": "application/json"}
+        # Egen användaragent: Cloudflares bot-/webbläsarkontroll kan stoppa "Python-urllib".
+        headers = {"X-Device-Key": self.key, "Accept": "application/json", "User-Agent": USER_AGENT}
         if body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"

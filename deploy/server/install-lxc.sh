@@ -4,9 +4,8 @@
 #   Installation:  curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/server/install-lxc.sh | sudo bash
 #   Uppdatering:   sudo bash install-lxc.sh --update
 #
-# Servern lyssnar på 127.0.0.1:8080 (HTTP). Nå den utifrån via Tailscale Funnel (rekommenderas, ger HTTPS
-# utan portöppning) eller en omvänd proxy med HTTPS – se docs/server.md. Med --lan lyssnar den på alla
-# adresser (bara för test i hemnätet; appen kräver HTTPS).
+# Servern lyssnar på 127.0.0.1:8080 (HTTP). Med --lan lyssnar den i hemnätet, t.ex. för cloudflared i en
+# annan container (Cloudflare Tunnel ger HTTPS utåt). Se docs/server.md.
 set -euo pipefail
 
 UPDATE=0
@@ -94,11 +93,8 @@ if [ $UPDATE = 0 ]; then
   cat <<'TXT'
 
 Nästa steg (se docs/server.md):
-  1. Nå servern med HTTPS utifrån, t.ex. Tailscale Funnel:
-       curl -fsSL https://tailscale.com/install.sh | sh
-       tailscale up
-       tailscale funnel --bg 8080
-     Adressen visas av  tailscale funnel status  (https://<namn>.<tailnet>.ts.net).
+  1. Nå servern med HTTPS utifrån, t.ex. Cloudflare Tunnel (cloudflared): lägg till ett Public Hostname
+     som pekar på http://<containerns-ip>:8080 (installera då med --lan). Ingen Cloudflare Access framför.
   2. På bilenheten:   sudo korjournal-admin server-pair https://<din-adress>
   3. I appen:         Mer → Server → adress och lösenord.
 TXT

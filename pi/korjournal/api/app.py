@@ -149,7 +149,10 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
     def check_password(request: Request, conn: sqlite3.Connection, password: str) -> None:
         """Lösenordskontroll med spärr: högst 10 felaktiga försök per IP och kvart (servern kan nås från internet)."""
-        ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?")
+        # Bakom Cloudflare Tunnel: besökarens adress i CF-Connecting-IP; annars X-Forwarded-For/anslutningen.
+        ip = (request.headers.get("cf-connecting-ip", "").strip()
+              or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+              or (request.client.host if request.client else "?"))
         now = time.time()
         conn.execute("DELETE FROM login_attempts WHERE ts < ?", (now - 900,))
         if conn.execute("SELECT COUNT(*) FROM login_attempts WHERE ip = ?", (ip,)).fetchone()[0] >= 10:

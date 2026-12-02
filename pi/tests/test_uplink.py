@@ -224,3 +224,14 @@ def test_login_global_cap_against_spoofed_addresses(world, monkeypatch):
     for i in range(50):
         s.post("/api/auth/login", json={"password": "fel"}, headers={"X-Forwarded-For": f"10.0.0.{i}"})
     assert s.post("/api/auth/login", json={"password": "hemligt"}, headers={"X-Forwarded-For": "10.9.9.9"}).status_code == 429
+
+
+def test_lockout_uses_cloudflare_client_ip(world, monkeypatch):
+    import korjournal.api.app as appmod
+    monkeypatch.setattr(appmod.time, "sleep", lambda s: None)
+    s = world["server"]
+    for _ in range(10):
+        s.post("/api/auth/login", json={"password": "fel"}, headers={"CF-Connecting-IP": "203.0.113.7"})
+    assert s.post("/api/auth/login", json={"password": "hemligt"}, headers={"CF-Connecting-IP": "203.0.113.7"}).status_code == 429
+    # En annan besökare (samma cloudflared-anslutning) påverkas inte
+    assert s.post("/api/auth/login", json={"password": "hemligt"}, headers={"CF-Connecting-IP": "198.51.100.2"}).status_code == 200
