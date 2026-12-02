@@ -236,6 +236,7 @@ export function Settings() {
         <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
         <div id="kort-internet" class="anchor"><BtInternetCard /></div>
       </>}
+      <div class="cols">
       {onServerWeb.value && <Card title="Server"><p class="hint">Du använder körjournalen på servern (huvudlagret). Bilenhetens
         inställningar – uppdateringar, Bluetooth och GPS – görs i appen i telefonen.</p></Card>}
       {onServerWeb.value && <ImportCard />}
@@ -247,6 +248,7 @@ export function Settings() {
       <DeviceCard />
       <PairingCard />
       <AboutCard />
+      </div>
       <button class="btn-ghost danger block logout" onClick={() => { if (confirm('Logga ut från appen? Osynkade ändringar finns kvar i telefonen.')) { setToken(null); void shareToken(null); loggedIn.value = false; } }}>
         <IconLogout size={18} />Logga ut
       </button>

@@ -12,8 +12,12 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 const TONE: Record<string, string> = { business: '--c-business', private: '--c-private', unclassified: '--c-unclassified' };
 const KIND: Record<string, string> = { customer: '--c-business', office: '--c-private', home: '--c-unclassified', other: '--muted' };
 
-export function TripsMap({ trips, filter, filters, onFilter }: {
+export function TripsMap({ trips, filter, filters, onFilter, fill = false, highlight = null }: {
   trips: Trip[]; filter?: string; filters?: readonly (readonly [string, string])[]; onFilter?: (v: string) => void;
+  /** Fyller sin behållare (datorns delade vy) i stället för att räkna höjden ner till menyraden. */
+  fill?: boolean;
+  /** Resa som markeras utan att väljas (musen över resan i listan bredvid). */
+  highlight?: number | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -24,7 +28,7 @@ export function TripsMap({ trips, filter, filters, onFilter }: {
 
   // Kartan fyller ytan ner till menyraden (räknas om när t.ex. periodvalet öppnas).
   const fit = () => {
-    if (!el.current) return;
+    if (!el.current || fill) return;
     const top = el.current.getBoundingClientRect().top + window.scrollY;
     // Ända ner till skärmkanten – menyraden ligger genomskinlig ovanpå kartan.
     const h = Math.max(320, Math.round(window.innerHeight + window.scrollY - top));
@@ -80,18 +84,19 @@ export function TripsMap({ trips, filter, filters, onFilter }: {
     if (all.length) m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [24, 96], paddingBottomRight: [24, 120], maxZoom: 15 });
   }, [trips, routeCache.value]);
 
-  // Markera vald resa.
+  // Markera vald resa (eller den musen är över i listan).
+  const active = sel ?? highlight;
   useEffect(() => {
     for (const [id, line] of lines.current) {
-      line.setStyle({ weight: id === sel ? 7 : 4, opacity: sel == null || id === sel ? 0.9 : 0.25 });
-      if (id === sel) line.bringToFront();
+      line.setStyle({ weight: id === active ? 7 : 4, opacity: active == null || id === active ? 0.9 : 0.25 });
+      if (id === active) line.bringToFront();
     }
-  }, [sel, trips, routeCache.value]);
+  }, [active, trips, routeCache.value]);
 
   const total = trips.reduce((a, t) => a + t.distance_km, 0);
   const selected = trips.find((t) => t.id === sel);
   return (
-    <div class="trips-map dark-tiles" style={{ height: `${height}px` }}>
+    <div class={`trips-map dark-tiles ${fill ? 'fill' : ''}`} style={fill ? undefined : { height: `${height}px` }}>
       <div ref={el} class="trips-map-canvas" />
       <div class="map-top">
         {filters && onFilter && (

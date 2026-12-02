@@ -1,6 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import { viaLabel } from '../components/BtInternet';
-import { Card, CountUp, PageHeader, Skeleton, SyncedLine } from '../components/ui';
+import { Card, CountUp, PageHeader, Skeleton, SyncedLine, useWide } from '../components/ui';
 import { checkUpdates, UpdateBanner, updatesAvailable } from '../components/Updates';
 import { ListRow } from '../components/ui';
 import { IconBluetooth, IconDownload, IconGlobe } from '../components/icons';
@@ -43,6 +43,7 @@ function DeviceRows() {
 }
 
 export function Overview() {
+  const wide = useWide();
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
@@ -73,7 +74,7 @@ export function Overview() {
 
       {!onServerWeb.value && <UpdateBanner />}
       {loading ? <Skeleton rows={3} /> : (
-        <>
+        <div class="dash"><div class="dash-main">
           <section class="hero">
             <div class="hero-label">{monthName}</div>
             <div class="hero-value"><CountUp value={mSum.total_km} format={(v) => nf1.format(v)} /><span class="hero-unit">km</span></div>
@@ -91,14 +92,15 @@ export function Overview() {
             <Card title={`Att klassificera`} actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
               <p class="hint">Tryck <strong>Tjänst</strong> eller <strong>Privat</strong> – eller svep kortet åt höger (tjänst) eller vänster (privat).</p>
               <div class="stack">
-                {unclassified.slice(0, 3).map((t) => <TripCard trip={t} key={t.id} />)}
+                {unclassified.slice(0, wide ? 6 : 3).map((t) => <TripCard trip={t} key={t.id} />)}
               </div>
-              {unclassified.length > 3 && <a class="more" href="#/trips?filter=unclassified">Visa alla {unclassified.length}</a>}
+              {unclassified.length > (wide ? 6 : 3) && <a class="more" href="#/trips?filter=unclassified">Visa alla {unclassified.length}</a>}
             </Card>
           ) : all.length > 0 && (
             <div class="all-done"><span class="all-done-icon"><IconCheck size={18} /></span>Alla resor är klassificerade</div>
           )}
 
+          </div><div class="dash-side">
           <Card title={`År ${year}`} actions={<span class="card-total">{km(ySum.total_km)}</span>}>
             <MonthBars months={months} highlight={month} />
           </Card>
@@ -116,7 +118,7 @@ export function Overview() {
             )}
             <DeviceRows />
           </Card>
-        </>
+        </div></div>
       )}
     </div>
   );

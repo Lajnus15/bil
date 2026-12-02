@@ -78,6 +78,7 @@ export function Odometer() {
       <PageHeader title="Mätare" subtitle="Mätarställningen anges för hand – GPS-sträckan är bara en jämförelse." />
       <div class="toolbar"><PeriodStepper year={year} month={null} allowYear={false} onChange={(y) => setYear(y)} /></div>
 
+      <div class="cols">
       <section class="card odo-card">
         {reading('year_start', 'Årets början', `1 jan ${year}`, ys)}
         <div class="divider" />
@@ -107,6 +108,7 @@ export function Odometer() {
           ))}</div>
         )}
       </Card>
+      </div>
     </div>
   );
 }

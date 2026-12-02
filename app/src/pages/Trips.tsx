@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Empty, PageHeader, Segmented, Skeleton } from '../components/ui';
+import { Empty, PageHeader, Segmented, Skeleton, useWide } from '../components/ui';
 import { TripCard } from '../components/TripCard';
 import { TripsMap } from '../components/TripsMap';
 import { presetRange, RangeBar, RangePicker, rangeBounds, type Range } from '../components/RangePicker';
@@ -36,6 +36,9 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
   const f = (FILTERS.some(([k]) => k === filter) ? filter : 'all') as F;
   const [range, setRange] = useState<Range>(() => initialRange(f));
   const [pickerOpen, setPickerOpen] = useState(false);
+  const wide = useWide();                       // dator: lista och karta sida vid sida
+  const [hover, setHover] = useState<number | null>(null);
+  if (wide) view = 'list';
   const go = (o: { filter?: F; view?: 'list' | 'map' }) => {
     const p = new URLSearchParams();
     const nf = o.filter ?? f, nv = o.view ?? view;
@@ -61,13 +64,45 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
     try { sessionStorage.setItem(RANGE_KEY, JSON.stringify(r)); } catch { /* privat läge */ }
   }
   // Kartan: detaljerade rutter för spannet (sparade i telefonen, annars från bilenheten).
-  useEffect(() => { if (view === 'map') void loadRoutes(list, s, e); }, [view, s, e, list.length]);
+  useEffect(() => { if (view === 'map' || wide) void loadRoutes(list, s, e); }, [view, wide, s, e, list.length]);
 
   const total = list.reduce((a, t) => a + t.distance_km, 0);
   const filterOptions = FILTERS.map(([k, l]) => [k, k === 'unclassified' && todo ? `${l} (${todo})` : l] as const);
+  const listView = (trips.value.length === 0 && online.value === null) ? <Skeleton rows={4} /> :
+    list.length === 0 ? (
+      <Empty icon={<IconRoute size={28} />}>{f === 'unclassified' ? 'Allt är klassificerat för perioden.' : 'Inga resor för vald period.'}</Empty>
+    ) : [...groups.entries()].map(([day, ts]) => (
+      <section class="day" key={day}>
+        <h3 class="day-h"><span>{dayLabel(ts[0].start_ts)}</span><span class="day-km">{km(ts.reduce((a, t) => a + t.distance_km, 0))}</span></h3>
+        <div class="stack">{ts.map((t) => wide
+          ? <div key={t.id} onMouseEnter={() => setHover(t.id)} onMouseLeave={() => setHover(null)}><TripCard trip={t} /></div>
+          : <TripCard trip={t} key={t.id} />)}</div>
+      </section>
+    ));
+  const subtitle = `${list.length} resor · ${km(total)}${todo ? ` · ${todo} att klassificera` : ''}`;
+
+  if (wide) return (
+    <div class="page">
+      <PageHeader title="Resor" subtitle={subtitle} />
+      <div class="trips-split">
+        <div class="trips-split-list">
+          <div class="toolbar">
+            <RangePicker value={range} onChange={changeRange} />
+            <Segmented label="Filter" value={f} options={filterOptions} onChange={(v) => go({ filter: v })} />
+          </div>
+          {listView}
+        </div>
+        <div class="trips-split-map">
+          <TripsMap trips={list} fill highlight={hover} />
+          <p class="map-credit">Kartor © OpenStreetMap-bidragsgivare</p>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div class="page">
-      <PageHeader title="Resor" subtitle={view === 'map' ? undefined : `${list.length} resor · ${km(total)}${todo ? ` · ${todo} att klassificera` : ''}`} />
+      <PageHeader title="Resor" subtitle={view === 'map' ? undefined : subtitle} />
       <div class="toolbar">
         <Segmented label="Visa som" value={view} options={VIEWS} onChange={(v) => go({ view: v })} />
         {view === 'map' ? (
@@ -82,16 +117,7 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
           </>
         )}
       </div>
-      {view === 'map' ? <TripsMap trips={list} filter={f} filters={filterOptions} onFilter={(v) => go({ filter: v as F })} /> :
-      (trips.value.length === 0 && online.value === null) ? <Skeleton rows={4} /> :
-        list.length === 0 ? (
-          <Empty icon={<IconRoute size={28} />}>{f === 'unclassified' ? 'Allt är klassificerat för perioden.' : 'Inga resor för vald period.'}</Empty>
-        ) : [...groups.entries()].map(([day, ts]) => (
-          <section class="day" key={day}>
-            <h3 class="day-h"><span>{dayLabel(ts[0].start_ts)}</span><span class="day-km">{km(ts.reduce((a, t) => a + t.distance_km, 0))}</span></h3>
-            <div class="stack">{ts.map((t) => <TripCard trip={t} key={t.id} />)}</div>
-          </section>
-        ))}
+      {view === 'map' ? <TripsMap trips={list} filter={f} filters={filterOptions} onFilter={(v) => go({ filter: v as F })} /> : listView}
       {view === 'list' && list.length > 0 && <p class="map-credit">Kartor © OpenStreetMap-bidragsgivare</p>}
     </div>
   );

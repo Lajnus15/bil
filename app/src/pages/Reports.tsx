@@ -64,6 +64,7 @@ export function Reports() {
       <PageHeader title="Rapporter" subtitle="Körjournal enligt Skatteverkets rekommenderade uppgifter." />
       <div class="toolbar"><PeriodStepper year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} /></div>
 
+      <div class="cols">
       <Card title={`Sammanställning ${label}`}>
         <div class="kpis">
           <div><span class="eyebrow">Totalt</span><strong>{km(sum.total_km)}</strong><span class="muted small">{sum.trips} resor</span></div>
@@ -89,6 +90,7 @@ export function Reports() {
         {pendingCount.value > 0 && <p class="muted small">{pendingCount.value === 1 ? '1 ändring' : `${pendingCount.value} ändringar`} som ännu inte synkats med bilenheten kommer med i rapporten.</p>}
         <p class="muted small">Innehåller registreringsnummer, mätarställningar, varje resa med adresser, syfte och kund, sammanställning per månad och ändringslogg. Välj "År" för årsrapporten.</p>
       </Card>
+      </div>
     </div>
   );
 }

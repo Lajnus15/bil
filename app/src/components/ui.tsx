@@ -198,3 +198,16 @@ export function ListRow({ icon, label, value, href, onClick, tone }: {
   if (onClick) return <button class="list-row" onClick={onClick}>{inner}</button>;
   return <div class="list-row">{inner}</div>;
 }
+
+/** Bred skärm (dator): sidomeny, flera kolumner och lista + karta sida vid sida. Samma gräns som i style.css. */
+export const WIDE_QUERY = '(min-width: 1100px)';
+export function useWide() {
+  const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(WIDE_QUERY).matches);
+  useEffect(() => {
+    const m = matchMedia(WIDE_QUERY);
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return wide;
+}

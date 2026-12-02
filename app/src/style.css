@@ -672,3 +672,71 @@ input[type=range]:focus { box-shadow: none; }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes fade-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet-backdrop { animation: none; } }
+
+/* ---------- Kolumner (alla bredder: en kolumn i telefonen) ---------- */
+.dash-main > *, .dash-side > *, .cols > .card, .cols > section { margin-bottom: 14px; }
+.tabbar a.tab-brand { display: none; }   /* bara i datorns sidomeny */
+
+/* ---------- Dator (bred skärm): sidomeny, bredare innehåll och flera kolumner ---------- */
+@media (min-width: 1100px) {
+  :root { --side-w: 232px; }
+  body { padding: 0 0 0 var(--side-w); }
+
+  /* Sidomeny i stället för flytande menyrad */
+  .tabbar {
+    top: 0; bottom: 0; left: 0; right: auto; width: var(--side-w); height: auto; max-width: none; margin: 0;
+    display: flex; flex-direction: column; gap: 4px; padding: 22px 14px; border-radius: 0;
+    background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none;
+    box-shadow: 1px 0 0 var(--line);
+  }
+  .tabbar a.tab-brand { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px; padding: 0 10px 22px; color: var(--text); font-weight: 750; font-size: 1.1rem; letter-spacing: -0.02em; }
+  .tab-brand img { border-radius: 9px; }
+  .tabbar a:not(.tab-brand) { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; height: 46px; padding: 0 14px; border-radius: 14px; font-size: 0.95rem; }
+  .tabbar a:not(.tab-brand):not(.active):hover { background: var(--surface-2); color: var(--text); }
+  .tabbar a.active .tab-icon { transform: none; }
+  .tab-icon svg { width: 22px; height: 22px; }
+
+  /* Bredare innehåll; rubriken krymper inte (inget kompakt fält behövs med mus) */
+  .view { max-width: 1240px; }
+  .page { padding: 0 32px 40px; }
+  .page-header { padding: 28px 4px 22px; }
+  .ph-bar { display: none; }
+  .ph-view { transform: none !important; opacity: 1 !important; }
+  .page-header h1 { font-size: 2.2rem; }
+  .toast-host { bottom: 24px; padding-left: calc(var(--side-w) + 16px); }
+  .fab { bottom: 28px; right: 32px; }
+  .sheet-backdrop { padding-left: var(--side-w); }
+
+  /* Översikt: huvudkolumn och sidokolumn */
+  .dash { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .dash-main > *, .dash-side > * { margin-bottom: 20px; }
+
+  /* Kort i två kolumner (Mer, Rapporter, Mätare) */
+  .cols { columns: 2; column-gap: 20px; }
+  .cols > * { break-inside: avoid; }
+  .cols > .card, .cols > section, .cols > .anchor > .card { margin-bottom: 20px; }
+  .cols > .card, .cols > section { display: block; }
+
+  /* Resor: lista till vänster, karta till höger (följer med vid scroll) */
+  .trips-split { display: grid; grid-template-columns: clamp(350px, 32vw, 480px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .trips-split-map { position: sticky; top: 20px; height: calc(100vh - 40px); display: flex; flex-direction: column; }
+  .trips-split-map .trips-map.fill { flex: 1; height: auto; margin: 0; border-radius: var(--r-card); box-shadow: var(--shadow); }
+  .trips-split-map .map-credit { margin: 6px 0 0; }
+  .trips-split .day-h { top: 0; }
+  .trips-split .tc-shell { cursor: pointer; }
+  .trips-split .stack > div:hover .tc-shell { box-shadow: var(--shadow), 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent); }
+  .trips-map.fill .map-selected { bottom: 16px; left: auto; right: 16px; width: min(420px, calc(100% - 32px)); }
+
+  /* Resa: stor karta till vänster, uppgifterna till höger */
+  .page.detail { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(400px, 1fr); gap: 24px; align-items: start; padding: 24px 32px 40px; }
+  .detail-map { position: sticky; top: 24px; margin: 0; }
+  .detail-map .map { height: calc(100vh - 48px); border-radius: var(--r-card); box-shadow: var(--shadow); }
+  .detail-map .leaflet-bottom { bottom: 0; }
+  .detail-top { top: 14px; }
+  .detail-sheet { padding: 0; }
+  .detail-head { border-radius: var(--r-card) var(--r-card) 0 0; }
+  .place-edit .detail-sheet { padding-bottom: 40px; }
+
+  /* Platser: rutnät */
+  .place-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+}

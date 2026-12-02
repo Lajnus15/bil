@@ -93,6 +93,7 @@ function App() {
       <div class="status-scrim" aria-hidden="true" />
       <main class="view" key={path}>{page}</main>
       <nav class="tabbar" aria-label="Huvudmeny">
+        <a class="tab-brand" href="#/" tabIndex={-1} aria-hidden="true"><img src="icon.svg" alt="" width={32} height={32} />Körjournal</a>
         {NAV.map(([href, label, Icon]) => (
           <a href={href} class={active === href ? 'active' : ''} key={href} aria-current={active === href ? 'page' : undefined}>
             <span class="tab-icon"><Icon size={24} /></span>
