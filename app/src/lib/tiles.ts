@@ -1,6 +1,6 @@
-/** Kartbitar (vald kartstil, se maptiles.ts) för miniatyrer: cache-först via Cache API, som finns både i
+/** Kartbitar (den mörka kartan, se maptiles.ts) för miniatyrer: cache-först via Cache API, som finns både i
  *  webbläsaren och i Android-appens WebView (där ingen service worker körs).
- *  Högst 4 hämtningar samtidigt – OSM:s användningsregler tillåter inte massnedladdning. */
+ *  Högst 4 hämtningar samtidigt, för att inte belasta karttjänsten. */
 
 const CACHE = 'tiles-v2';   // samma cache som service workern (v1 kunde innehålla 403-svar)
 const MAX_PARALLEL = 4;
@@ -42,7 +42,7 @@ async function load(url: string): Promise<string | null> {
 }
 
 /** Object-URL för en kartbit, eller null utan nät (anroparen visar då en tecknad reserv). */
-export function tile(z: number, x: number, y: number, style: Exclude<MapStyle, 'auto'> = activeStyle.value): Promise<string | null> {
+export function tile(z: number, x: number, y: number, style: MapStyle = activeStyle.value): Promise<string | null> {
   const url = tileUrlFor(style, z, x, y);
   let p = memo.get(url);
   if (!p) {

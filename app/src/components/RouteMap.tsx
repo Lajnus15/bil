@@ -34,13 +34,13 @@ export function RouteMap({ route, start, end, gaps, stops }: {
     if (start.lat != null && start.lon != null && !pts.length) pts.push([start.lat, start.lon]);
     if (end.lat != null && end.lon != null && pts.length < 2) pts.push([end.lat, end.lon]);
     if (!pts.length) { m.setView([62, 15], 4); return; }
-    const line = L.polyline(pts, { color: '#1f4e79', weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(m);
+    const line = L.polyline(pts, { color: '#5b9bff', weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(m);
     const dot = (p: L.LatLngExpression, color: string, title: string) =>
       L.circleMarker(p, { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).bindTooltip(title).addTo(m);
     // Utan GPS: "sudda" den heldragna linjen och rita en streckad i stället.
     for (const [a, b, c, d] of gaps ?? []) {
-      L.polyline([[a, b], [c, d]], { color: '#ffffff', weight: 7, opacity: 1 }).addTo(m);
-      L.polyline([[a, b], [c, d]], { color: '#1f4e79', weight: 4, opacity: 0.9, dashArray: '2 9', lineCap: 'round' })
+      L.polyline([[a, b], [c, d]], { color: '#2a2a2a', weight: 7, opacity: 1 }).addTo(m);
+      L.polyline([[a, b], [c, d]], { color: '#5b9bff', weight: 4, opacity: 0.95, dashArray: '2 9', lineCap: 'round' })
         .bindTooltip('Utan GPS (t.ex. tunnel)').addTo(m);
     }
     for (const s of stops ?? []) {

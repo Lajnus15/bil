@@ -1,4 +1,4 @@
-/** Bakgrundskartan för Leaflet-kartor: följer valet under Mer → Karta och byts direkt när det ändras. */
+/** Bakgrundskartan för Leaflet-kartor (alltid den mörka, se maptiles.ts). */
 import { useEffect } from 'preact/hooks';
 import L from 'leaflet';
 import { activeStyle, STYLES } from './maptiles';

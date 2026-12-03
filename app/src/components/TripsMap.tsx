@@ -78,7 +78,7 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
       L.polyline(pts, { color, weight: 22, opacity: 0 }).on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(t.id); }).addTo(g);
       line.on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(t.id); });
       for (const [a, b, c, d] of r?.gaps ?? t.gaps ?? []) {
-        L.polyline([[a, b], [c, d]], { color: css('--bg'), weight: 6, opacity: 1 }).addTo(g);
+        L.polyline([[a, b], [c, d]], { color: '#2a2a2a', weight: 6, opacity: 1 }).addTo(g);
         L.polyline([[a, b], [c, d]], { color, weight: 3, dashArray: '2 8', lineCap: 'round' }).addTo(g);
       }
       lines.current.set(t.id, line);

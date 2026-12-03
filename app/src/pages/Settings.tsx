@@ -8,7 +8,6 @@ import { download, share } from '../lib/share';
 import { currentPlaces } from '../lib/places';
 import { forgetServer, ServerCard } from '../components/ServerCard';
 import { ImportCard } from '../components/ImportCard';
-import { MapStyleCard } from '../components/MapStyleCard';
 import { BeaconCard } from '../components/BeaconCard';
 import { AppUpdateCard, ServerUpdateCard } from '../components/Updates';
 import { backupTime, dateTime, num0, num1 } from '../lib/format';
@@ -176,7 +175,6 @@ export function Settings() {
       {!isNative && <ImportCard />}
       <VehicleCard />
       <PlacesRow />
-      <MapStyleCard />
       <div id="kort-uppdateringar" class="anchor"><AppUpdateCard /><ServerUpdateCard /></div>
       <div id="kort-server" class="anchor"><ServerCard /></div>
       <DataCard />
