@@ -188,3 +188,28 @@ def test_rebuild_routes_smoother_but_trip_stays_locked(tmp_path):
     assert len(after) > len(before)
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("UPDATE trips SET distance_m = 1")
+
+
+def test_open_trip_from_old_car_unit_is_closed(server):
+    """En resa som bilenheten aldrig hann avsluta stängs av servern vid senaste positionen."""
+    from korjournal.db import open_db
+    from korjournal.trips.detector import TripDetector
+    from korjournal.trips.store import Store
+
+    cfg = server["cfg"]
+    conn = open_db(cfg.db_path)
+    store = Store(conn, cfg)          # som bilenheten: id:n under ID_BASE
+    store.start_session()
+    det = TripDetector(cfg.trip)
+    tr = Track().stand(30).drive(3000)  # bilenheten stängdes av mitt i resan
+    for f in tr.fixes:
+        for ev in det.process(f):
+            store.handle(ev)
+    store.flush()
+    trip_id = store.trip_id
+    assert trip_id is not None and trip_id < phone_ingest.ID_BASE
+    assert conn.execute("SELECT status FROM trips WHERE id = ?", (trip_id,)).fetchone()[0] == "open"
+    assert _close(cfg) == 1
+    t = server["client"].get(f"/api/trips/{trip_id}").json()
+    assert t["status"] == "closed" and t["end_ts"] and abs(t["distance_km"] - 3.0) < 0.1
+    assert _close(cfg) == 0

@@ -266,9 +266,38 @@ def close_stale_all(conn: sqlite3.Connection, cfg: Config, now: datetime | None 
     now = now or utcnow()
     n = 0
     with _lock:
+        n += close_orphaned(conn, cfg, now)
         for (device_id,) in conn.execute("SELECT device_id FROM phone_devices WHERE open_trip_id IS NOT NULL").fetchall():
             if _logger(conn, cfg, device_id).close_stale(conn, now):
                 n += 1
+    return n
+
+
+def close_orphaned(conn: sqlite3.Connection, cfg: Config, now: datetime) -> int:
+    """Stänger öppna resor som ingen telefon loggar, t.ex. den sista resan från den tidigare bilenheten.
+    Resan slutar vid sin senaste position, när inget har hänt på en stund."""
+    from .trips.detector import TripEnded, TripStats
+    from .trips.store import Store
+    rows = conn.execute(
+        """SELECT * FROM trips WHERE status = 'open'
+           AND id NOT IN (SELECT open_trip_id FROM phone_devices WHERE open_trip_id IS NOT NULL)""").fetchall()
+    n = 0
+    for row in rows:
+        last = parse_ts(row["last_ts"] or row["start_ts"])
+        if (now - last).total_seconds() < cfg.trip.stop_timeout_s + CLOSE_AFTER_SESSION_S:
+            continue
+        stats = TripStats(
+            start_ts=parse_ts(row["start_ts"]), start_lat=row["start_lat"], start_lon=row["start_lon"],
+            last_ts=last,
+            last_lat=row["last_lat"] if row["last_lat"] is not None else row["start_lat"],
+            last_lon=row["last_lon"] if row["last_lon"] is not None else row["start_lon"],
+            distance_m=row["distance_m"] or 0.0, gap_distance_m=row["gap_distance_m"] or 0.0,
+            moving_s=row["moving_s"] or 0.0, max_speed=row["max_speed"] or 0.0)
+        store = Store(conn, cfg)
+        store.trip_id = row["id"]
+        store._close_trip(TripEnded(stats, last, stats.last_lat, stats.last_lon, "orphaned"))
+        log.info("Stängde övergiven resa %s (senaste position %s)", row["id"], row["last_ts"])
+        n += 1
     return n
 
 
