@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, Field, ListRow, PageHeader } from '../components/ui';
-import { IconAlert, IconDatabase, IconRoute, IconClock, IconDownload, IconGlobe, IconLogout, IconPin, IconShield, IconSync, IconWifi } from '../components/icons';
+import { IconAlert, IconCar, IconChevronRight, IconDoc, IconDatabase, IconRoute, IconClock, IconDownload, IconGlobe, IconLogout, IconPin, IconShield, IconSync, IconWifi } from '../components/icons';
 import { api, apiBlob, setToken } from '../lib/api';
 import { appVersionLabel } from '../lib/version';
 import { isNative } from '../lib/native';
@@ -42,7 +42,7 @@ function VehicleCard() {
     showToast('Fordonsuppgifter sparade', { tone: 'ok' });
   }
   return (
-    <Card title="Fordon och förare" fold tone={v?.registration ? undefined : 'warn'}
+    <Card title="Fordon och förare" fold icon={<IconCar size={18} />} tone={v?.registration ? undefined : 'warn'}
       summary={v?.registration ? [v.registration, v.description, v.default_driver].filter(Boolean).join(' · ') : 'Ange registreringsnummer'}>
       {v?.registration && <div class="plate" aria-label="Registreringsnummer"><span class="plate-eu">S</span>{v.registration}</div>}
       <div class="form">
@@ -59,18 +59,20 @@ function VehicleCard() {
 function PlacesRow() {
   const n = currentPlaces().length;
   return (
-    <Card class="row-card">
-      <div class="list">
-        <ListRow icon={<IconPin size={18} />} tone="ok" label="Sparade platser" value={n ? `${n} st – hem, kontor och kunder` : 'Inga ännu'} href="#/places" />
-      </div>
-    </Card>
+    <a class="card fold fold-link" href="#/places">
+      <span class="fold-h">
+        <span class="lr-icon"><IconPin size={18} /></span>
+        <span class="fold-title"><h2>Sparade platser</h2><span class="fold-sum">{n ? `${n} st – hem, kontor och kunder` : 'Inga ännu'}</span></span>
+        <IconChevronRight size={18} class="fold-chev" />
+      </span>
+    </a>
   );
 }
 
 function SyncCard() {
   const probs = problemOps.value;
   return (
-    <Card title="Synkronisering" fold open={probs.length > 0} tone={probs.length || online.value === false ? 'warn' : undefined}
+    <Card title="Synkronisering" fold icon={<IconSync size={18} />} open={probs.length > 0} tone={probs.length || online.value === false ? 'warn' : undefined}
       summary={probs.length ? `${probs.length} ändring${probs.length > 1 ? 'ar' : ''} behöver åtgärdas`
         : `${online.value ? 'Ansluten' : online.value === false ? 'Inte ansluten' : '…'} · synkad ${lastSync.value ? dateTime(lastSync.value) : 'aldrig'}${pendingCount.value ? ` · ${pendingCount.value} väntar` : ''}`}>
       <div class="list">
@@ -102,7 +104,7 @@ function backupLabel(name: string | null, count: number) {
 function DataCard() {
   const st = status.value;
   return (
-    <Card title="Data och säkerhetskopior" fold summary={st ? `Säkerhetskopia ${backupLabel(st.last_backup, st.backup_count)}` : 'Ingen kontakt med servern'}>
+    <Card title="Data och säkerhetskopior" fold icon={<IconShield size={18} />} summary={st ? `Säkerhetskopia ${backupLabel(st.last_backup, st.backup_count)}` : 'Ingen kontakt med servern'}>
       {!st ? <p class="muted small">Ingen kontakt med servern.</p> : (
         <div class="list">
           <ListRow icon={<IconShield size={18} />} label="Senaste säkerhetskopia" value={backupLabel(st.last_backup, st.backup_count)} />
@@ -143,7 +145,7 @@ function AboutCard() {
     api<{ version: string }>('health').then((h) => setServer(h.version)).catch(() => setServer(null));
   }, []);
   return (
-    <Card title="Om körjournalen" fold summary={`${isNative ? 'Appen' : 'Webben'} ${appVersionLabel()}${server ? ` · servern ${server}` : ''}`}>
+    <Card title="Om körjournalen" fold icon={<IconDoc size={18} />} summary={`${isNative ? 'Appen' : 'Webben'} ${appVersionLabel()}${server ? ` · servern ${server}` : ''}`}>
       <div class="list">
         <ListRow icon={<IconDownload size={18} />} label={isNative ? 'Appen' : 'Webbgränssnittet'} value={appVersionLabel()} />
         <ListRow icon={<IconGlobe size={18} />} label="Servern" value={server ?? (online.value ? '…' : 'ingen kontakt')} />
@@ -169,23 +171,27 @@ export function Settings() {
     if (!target) return;
     setTimeout(() => {
       const el = document.getElementById(`kort-${target}`);
-      el?.querySelectorAll('details.fold').forEach((d) => { (d as HTMLDetailsElement).open = true; });
+      el?.querySelectorAll('.fold').forEach((d) => d.dispatchEvent(new Event('fold:open')));
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 150);
   }, []);
   return (
     <div class="page">
       <PageHeader title="Mer" subtitle={isNative ? 'Inställningar, beaconen i bilen och appen.' : 'Inställningar och servern.'} />
-      <div class="cols">
-      <div id="kort-beacon" class="anchor"><BeaconCard /></div>
-      <SyncCard />
-      {!isNative && <ImportCard />}
-      <VehicleCard />
-      <PlacesRow />
-      <div id="kort-uppdateringar" class="anchor"><AppUpdateCard /><ServerUpdateCard /></div>
-      <div id="kort-server" class="anchor"><ServerCard /></div>
-      <DataCard />
-      <AboutCard />
+      <div class="cols2">
+        <div class="col">
+          <div id="kort-beacon" class="anchor"><BeaconCard /></div>
+          <SyncCard />
+          {!isNative && <ImportCard />}
+          <VehicleCard />
+          <PlacesRow />
+        </div>
+        <div class="col">
+          <div id="kort-uppdateringar" class="anchor"><AppUpdateCard /><ServerUpdateCard /></div>
+          <div id="kort-server" class="anchor"><ServerCard /></div>
+          <DataCard />
+          <AboutCard />
+        </div>
       </div>
       <button class="btn-ghost danger block logout" onClick={logout}>
         <IconLogout size={18} />Logga ut

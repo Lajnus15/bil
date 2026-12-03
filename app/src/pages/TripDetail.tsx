@@ -182,11 +182,11 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
 
         <Card title="Typ av resa">
           {suggestion && c === 'unclassified' && (
-            <div class={`suggest ${suggestion.classification}`}>
-              <span class="suggest-text">Förslag: <strong>{suggestion.classification === 'business' ? 'Tjänsteresa' : 'Privatresa'}
+            <div class={`csug ${suggestion.classification}`}>
+              <span class="csug-text">Förslag: <strong>{suggestion.classification === 'business' ? 'Tjänsteresa' : 'Privatresa'}
                 {[suggestion.customer, suggestion.purpose].filter(Boolean).length ? ` · ${[suggestion.customer, suggestion.purpose].filter(Boolean).join(', ')}` : ''}</strong>
-                <span class="suggest-basis">{suggestion.basis}</span></span>
-              <button class="suggest-btn" onClick={() => void acceptIt()}><IconCheck size={16} />Godkänn</button>
+                <span class="csug-basis">{suggestion.basis}</span></span>
+              <button class="csug-btn" onClick={() => void acceptIt()}><IconCheck size={16} />Godkänn</button>
             </div>
           )}
           <div class="class-picker">

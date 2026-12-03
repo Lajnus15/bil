@@ -100,11 +100,11 @@ export function TripCard({ trip, quick = true }: { trip: Trip; quick?: boolean }
         </div>
       </a>
       {sugg && (
-        <div class={`suggest ${sugg.classification}`} title={sugg.basis}>
-          <span class="suggest-text">Förslag: <strong>{sugg.classification === 'business' ? 'Tjänst' : 'Privat'}
+        <div class={`csug ${sugg.classification}`} title={sugg.basis}>
+          <span class="csug-text">Förslag: <strong>{sugg.classification === 'business' ? 'Tjänst' : 'Privat'}
             {sugg.classification === 'business' && (sugg.customer || sugg.purpose) ? ` · ${sugg.customer ?? sugg.purpose}` : ''}</strong>
-            <span class="suggest-basis">{sugg.basis}</span></span>
-          <button class="suggest-btn" onClick={() => void accept()}><IconCheck size={16} />Godkänn</button>
+            <span class="csug-basis">{sugg.basis}</span></span>
+          <button class="csug-btn" onClick={() => void accept()}><IconCheck size={16} />Godkänn</button>
         </div>
       )}
       {canQuick && (

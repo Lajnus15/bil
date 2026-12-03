@@ -62,7 +62,7 @@ export function BeaconCard() {
   const ready = p.location && p.background && !!st.address;
 
   return (
-    <Card title="Beacon i bilen" fold open={!ready || serious > 0 || !st.serverConfigured}
+    <Card title="Beacon i bilen" fold icon={<IconBluetooth size={18} />} open={!ready || serious > 0 || !st.serverConfigured}
       tone={!ready || serious > 0 ? 'warn' : undefined}
       summary={!st.address ? 'Ingen beacon kopplad' : serious > 0 ? `${serious} problem hindrar loggningen`
         : !ready ? 'Behörighet saknas' : st.enabled ? modeText(st) : 'Pausad'}>

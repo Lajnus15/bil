@@ -92,26 +92,45 @@ export function PageHeader({ title, subtitle, back }: { title: string; subtitle?
   );
 }
 
-export function Card({ title, children, actions, class: cls = '', fold, summary, open, tone }: {
+export function Card({ title, children, actions, class: cls = '', fold, summary, open, tone, icon }: {
   title?: ComponentChildren; children: ComponentChildren; actions?: ComponentChildren; class?: string;
   /** Hopfällbart kort: bara rubrik och sammanfattning syns tills det öppnas. */
-  fold?: boolean; summary?: ComponentChildren; open?: boolean; tone?: 'warn' | 'ok';
+  fold?: boolean; summary?: ComponentChildren; open?: boolean; tone?: 'warn' | 'ok'; icon?: ComponentChildren;
 }) {
-  if (fold) {
-    return (
-      <details class={`card fold ${cls}`} open={open}>
-        <summary class="fold-h">
-          <span class="fold-title"><h2>{title}</h2>{summary != null && summary !== '' && <span class={`fold-sum ${tone ?? ''}`}>{summary}</span>}</span>
-          <IconChevronRight size={18} class="fold-chev" />
-        </summary>
-        <div class="fold-body">{children}</div>
-      </details>
-    );
-  }
+  if (fold) return <Fold {...{ title, summary, open, tone, icon, cls }}>{children}</Fold>;
   return (
     <section class={`card ${cls}`}>
       {(title || actions) && <header class="card-h">{title && <h2>{title}</h2>}{actions}</header>}
       {children}
+    </section>
+  );
+}
+
+/** Hopfällbart kort med mjuk öppning. Öppnas också av sig självt när ``open`` blir sant (t.ex. när något
+ *  behöver åtgärdas) och av händelsen ``fold:open`` (länkar som #/settings?visa=…). */
+function Fold({ title, summary, open = false, tone, icon, cls, children }: {
+  title?: ComponentChildren; summary?: ComponentChildren; open?: boolean; tone?: 'warn' | 'ok';
+  icon?: ComponentChildren; cls: string; children: ComponentChildren;
+}) {
+  const [isOpen, setOpen] = useState(open);
+  const el = useRef<HTMLElement>(null);
+  useEffect(() => { if (open) setOpen(true); }, [open]);
+  useEffect(() => {
+    const e = el.current;
+    const h = () => setOpen(true);
+    e?.addEventListener('fold:open', h);
+    return () => e?.removeEventListener('fold:open', h);
+  }, []);
+  return (
+    <section ref={el} class={`card fold ${isOpen ? 'open' : ''} ${cls}`}>
+      <button class="fold-h" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+        {icon && <span class={`lr-icon ${tone ?? ''}`}>{icon}</span>}
+        <span class="fold-title"><h2>{title}</h2>{summary != null && summary !== '' && <span class={`fold-sum ${tone ?? ''}`}>{summary}</span>}</span>
+        <IconChevronRight size={18} class="fold-chev" />
+      </button>
+      <div class="fold-wrap" aria-hidden={!isOpen}>
+        <div class="fold-inner"><div class="fold-body">{children}</div></div>
+      </div>
     </section>
   );
 }
