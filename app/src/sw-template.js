@@ -1,6 +1,6 @@
 /* Körjournal service worker – genereras vid bygget (se vite.config.ts).
  *
- * - App-skalet cachas så att appen öppnas även när telefonen inte är ansluten till Pi:n.
+ * - App-skalet cachas så att sidan öppnas även utan kontakt med servern.
  * - /api/* går alltid mot nätet (data cachas av appen själv i IndexedDB).
  * - Kartbitar (OSM, Esri) cachas (cache-first) så att tidigare visade kartor fungerar offline.
  */

@@ -1,4 +1,4 @@
-/** PDF-körjournal skapad i telefonen (A4 liggande), samma upplägg som pi/korjournal/reports/pdf.py. */
+/** PDF-körjournal skapad i telefonen (A4 liggande), samma upplägg som server/korjournal/reports/pdf.py. */
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { MONTHS } from './format';
@@ -54,8 +54,8 @@ export function renderPdf(r: Report): Blob {
   const notes: string[] = [];
   if (r.unclassified_count) notes.push(`Observera: ${r.unclassified_count} resa/resor är inte klassificerade.`);
   if (r.open_trips) notes.push(`${r.open_trips} pågående resa/resor ingår inte.`);
-  if (r.pending_changes) notes.push(`${r.pending_changes} ändring(ar) gjorda i telefonen är ännu inte synkade med bilenheten men ingår i rapporten.`);
-  notes.push(`Skapad i appen ${r.generated} från data synkad med bilenheten ${r.synced ?? '–'}.`);
+  if (r.pending_changes) notes.push(`${r.pending_changes} ändring(ar) gjorda i telefonen är ännu inte synkade med servern men ingår i rapporten.`);
+  notes.push(`Skapad i appen ${r.generated} från data synkad med servern ${r.synced ?? '–'}.`);
   for (const n of notes) { doc.text(n, M, y); y += 3.6; }
   doc.setTextColor(0);
 

@@ -3,7 +3,7 @@
  *  räknar ut resorna. Här finns bara inställningar och status. */
 import { registerPlugin } from '@capacitor/core';
 import { signal } from '@preact/signals';
-import { getPairing, getServer, isNative } from './native';
+import { getServer, isNative } from './native';
 
 export interface BeaconPerms { location: boolean; background: boolean; notifications: boolean; battery: boolean }
 export interface BeaconStatus {
@@ -52,7 +52,3 @@ function deviceLabel() {
   return m ? m[1].trim().slice(0, 40) : 'Telefon';
 }
 
-/** Finns en bilenhet (Raspberry Pi) kopplad? Annars döljs dess inställningar i appen. */
-export function hasCarUnit(): boolean {
-  return !!getPairing();
-}

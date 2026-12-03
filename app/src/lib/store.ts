@@ -1,19 +1,19 @@
 /** Appens tillstånd, synkronisering och utkorg.
  *
  * Alla ändringar sparas först lokalt i utkorgen (IndexedDB) och visas direkt.
- * De skickas till Pi:n när den går att nå. Varje ändring har ett unikt op_id så att
+ * De skickas till servern när den går att nå. Varje ändring har ett unikt op_id så att
  * en ändring som skickats två gånger (t.ex. vid avbrott mitt i svaret) bara verkställs en gång.
  */
 import { signal, computed } from '@preact/signals';
 import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
-import { getServer, isNative, learnNetwork, Pi } from './native';
+import { isNative, Net } from './native';
 import { allAudit, allTrips, clearAudit, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
 import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, TripEditable, Vehicle } from './types';
 
-export const online = signal<boolean | null>(null);      // kontakt med Pi:n
+export const online = signal<boolean | null>(null);      // kontakt med servern
 export const loggedIn = signal<boolean>(!!getToken());
 export const outbox = signal<Op[]>([]);
-/** Lokal kopia av resorna från bilenheten (inkl. delresor i sammanslagna resor, med merged_into). */
+/** Lokal kopia av resorna från servern (inkl. delresor i sammanslagna resor, med merged_into). */
 export const rawTrips = signal<Trip[]>([]);
 /** Resorna som appen visar: sammanslagningar och uppdelningar i utkorgen syns direkt, även utan kontakt. */
 export const trips = computed(() => applyPendingMerges(rawTrips.value, outbox.value));
@@ -22,13 +22,11 @@ export const lastSync = signal<string | null>(null);
 export const syncing = signal(false);
 export const pendingCount = computed(() => outbox.value.filter((o) => o.state === 'pending').length);
 export const problemOps = computed(() => outbox.value.filter((o) => o.state !== 'pending'));
-// Lokal kopia av övriga data – gör att appen fungerar helt utan Pi:n.
+// Lokal kopia av övriga data – gör att appen fungerar utan kontakt med servern.
 export const audit = signal<AuditEntry[]>([]);
 export const odometerReadings = signal<OdometerReading[]>([]);
 export const vehicle = signal<Vehicle | null>(null);
 export const places = signal<Place[]>([]);
-/** Webbgränssnittet körs på servern (huvudlagret), inte på bilenheten – bilenhetens egna funktioner döljs. */
-export const onServerWeb = signal(false);
 
 export async function loadLocal() {
   outbox.value = await outboxAll();
@@ -45,40 +43,24 @@ interface SyncResponse {
   odometer: OdometerReading[]; vehicle: Vehicle; places: Place[];
 }
 
-/** Hämtar ändringar sedan förra synken (första gången: allt, alla år). */
-type Source = 'server' | 'pi';
-const cursorKey = (src: Source) => (src === 'server' ? 'syncCursor:server' : 'syncCursor');
-const auditKey = (src: Source) => (src === 'server' ? 'auditCursor:server' : 'auditCursor');
+// Markörerna heter ":server" sedan tiden då appen även kunde synka med en bilenhet.
+const CURSOR_KEY = 'syncCursor:server';
+const AUDIT_KEY = 'auditCursor:server';
 
-async function pullFrom(src: Source): Promise<SyncResponse> {
-  const since = await kvGet<string>(cursorKey(src));
-  const auditAfter = (await kvGet<number>(auditKey(src))) ?? 0;
+/** Hämtar ändringar sedan förra synken (första gången: allt, alla år). */
+async function pullChanges(): Promise<SyncResponse> {
+  const since = await kvGet<string>(CURSOR_KEY);
+  const auditAfter = (await kvGet<number>(AUDIT_KEY)) ?? 0;
   const q = new URLSearchParams();
   if (since) q.set('since', since);
   q.set('audit_after', String(auditAfter));
-  // Via Bluetooth tar första synken (alla år) längre tid.
-  const res = await api<SyncResponse>(`sync?${q}`, { timeout: since ? 30000 : 120000, target: src });
-  await ingest(res, src);
+  const res = await api<SyncResponse>(`sync?${q}`, { timeout: since ? 30000 : 120000 });
+  await ingest(res);
   return res;
 }
 
-/** Servern (huvudlagret) först när den är parkopplad – annars, eller utan kontakt med den, bilenheten. */
-async function pullChanges() {
-  if (getServer()) {
-    try {
-      return await pullFrom('server');
-    } catch (e) {
-      if (!(e instanceof NetworkError)) throw e;
-    }
-  }
-  return pullFrom('pi');
-}
-
-/** Lägger in ett synksvar lokalt (från appens egen synk eller bakgrundssynkens inkorg). */
-async function ingest(res: SyncResponse, src: Source = 'pi') {
+async function ingest(res: SyncResponse) {
   await mergeTrips(res.trips);
-  // Med en server är dess ändringslogg den gällande; bilenhetens egen logg (andra id:n) hoppas över.
-  if (src === 'pi' && getServer()) res = { ...res, audit: [] };
   await putAudit(res.audit);
   if (res.audit.length) {
     const known = new Set(audit.value.map((a) => a.id));
@@ -90,32 +72,16 @@ async function ingest(res: SyncResponse, src: Source = 'pi') {
   odometerReadings.value = res.odometer;
   vehicle.value = res.vehicle;
   places.value = res.places;
-  // Markörerna flyttas bara framåt (inkorgen kan vara äldre än appens senaste synk).
-  const cur = await kvGet<string>(cursorKey(src));
-  if (!cur || res.cursor > cur) await kvSet(cursorKey(src), res.cursor);
-  const ac = (await kvGet<number>(auditKey(src))) ?? 0;
-  if (res.audit_cursor > ac) await kvSet(auditKey(src), res.audit_cursor);
-  if (isNative) {
-    await Pi.setCursors({ since: await kvGet<string>('syncCursor'), auditAfter: (await kvGet<number>('auditCursor')) ?? 0 })
-      .catch(() => undefined);
-  }
-}
-
-/** Android-appen: tar emot det bakgrundssynken (Bluetooth) hämtat medan appen var stängd. */
-export async function ingestInbox() {
-  if (!isNative) return 0;
-  const { items } = await Pi.takeInbox().catch(() => ({ items: [] as string[] }));
-  for (const raw of items) {
-    try { await ingest(JSON.parse(raw) as SyncResponse); } catch (e) { console.warn('inkorg', e); }
-  }
-  if (items.length) lastSync.value = (await kvGet<string>('lastSync')) ?? lastSync.value;
-  return items.length;
+  const cur = await kvGet<string>(CURSOR_KEY);
+  if (!cur || res.cursor > cur) await kvSet(CURSOR_KEY, res.cursor);
+  const ac = (await kvGet<number>(AUDIT_KEY)) ?? 0;
+  if (res.audit_cursor > ac) await kvSet(AUDIT_KEY, res.audit_cursor);
 }
 
 /** Android-appen: öppna sidan som en notis pekar på. */
 export async function openLaunchRoute() {
   if (!isNative) return;
-  const { route } = await Pi.takeLaunchRoute().catch(() => ({ route: null }));
+  const { route } = await Net.takeLaunchRoute().catch(() => ({ route: null }));
   if (route) location.hash = route;
 }
 
@@ -139,7 +105,7 @@ export function hasPending(tripId: number) {
 }
 
 // ------------------------------------------------------------------ sammanslagning i telefonen
-/** Längsta stopp som går att slå ihop (samma gräns som på bilenheten). */
+/** Längsta stopp som går att slå ihop (samma gräns som på servern). */
 export const MERGE_MAX_STOP_S = 2 * 3600;
 const secsBetween = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 1000;
 
@@ -155,7 +121,7 @@ export function nextMergeable(trip: Trip, list: Trip[]): Trip | null {
   return secsBetween(trip.end_ts, best.start_ts) <= MERGE_MAX_STOP_S ? best : null;
 }
 
-/** Samma beräkning som bilenheten gör (Journal._combine), för en sammanslagning som väntar på synk. */
+/** Samma beräkning som servern gör (Journal._combine), för en sammanslagning som väntar på synk. */
 function combineLocal(a: Trip, b: Trip): Trip {
   const aParts = a.parts ?? [{ id: a.id, start_ts: a.start_ts, end_ts: a.end_ts!, distance_km: a.gps_distance_km }];
   const bParts = b.parts ?? [{ id: b.id, start_ts: b.start_ts, end_ts: b.end_ts!, distance_km: b.gps_distance_km }];
@@ -250,7 +216,7 @@ export async function deleteOdometer(r: OdometerReading) {
 export const saveVehicle = (changes: Record<string, any>) => enqueue('vehicle', { changes });
 export const savePlace = (data: Record<string, any>, id?: number, applyToPast = false) =>
   enqueue('place', { data, id, apply_to_past: applyToPast });
-/** Slå ihop resan med nästa (snabbt stopp) / dela upp igen. Görs på bilenheten vid synk. */
+/** Slå ihop resan med nästa (snabbt stopp) / dela upp igen. Görs på servern vid synk. */
 export const mergeWithNext = (tripId: number) => enqueue('merge', {}, { trip_id: tripId });
 export const unmergeTrip = (tripId: number) => enqueue('unmerge', {}, { trip_id: tripId });
 export const saveGeocode = (tripId: number, which: 'start' | 'end', address: string) =>
@@ -364,14 +330,11 @@ export function sync(full = false): Promise<void> {
     if (!getToken()) { loggedIn.value = false; return; }
     syncing.value = true;
     try {
-      // Telefonens klocka till bilenheten – GPS-hjälpen behöver pålitlig tid för en snabb fix.
-      void api('system/time', { method: 'POST', json: { ts: new Date().toISOString() }, timeout: 8000, target: 'pi' }).catch(() => undefined);
       const flushed = await flushOutbox();
       if (!flushed) return;
       void full;
       await pullChanges();
       status.value = await api<Status>('status');
-      learnNetwork(status.value.network);
       online.value = true;
       lastSync.value = new Date().toISOString();
       await kvSet('lastSync', lastSync.value);
@@ -386,10 +349,10 @@ export function sync(full = false): Promise<void> {
   return syncPromise;
 }
 
-/** Efter parkoppling (eller bortkoppling) av servern: hämta allt på nytt från rätt källa. */
+/** Efter inloggning eller import: hämta allt på nytt från servern. */
 export async function resetServerSync() {
-  await kvSet('syncCursor:server', null);
-  await kvSet('auditCursor:server', 0);
+  await kvSet(CURSOR_KEY, null);
+  await kvSet(AUDIT_KEY, 0);
   await clearAudit();
   audit.value = [];
   void sync(true);
@@ -409,11 +372,11 @@ export async function fetchTripDetail(id: number): Promise<Trip | null> {
 
 // ------------------------------------------------------------------ rutter för kartvyn
 export interface MapRoute { route: [number, number][]; gaps: [number, number, number, number][] }
-/** Detaljerade rutter (hämtade från bilenheten och sparade i telefonen), nyckel `routes:<id>:<antal delar>`. */
+/** Detaljerade rutter (hämtade från servern och sparade i telefonen), nyckel `routes:<id>:<antal delar>`. */
 export const routeCache = signal<Record<string, MapRoute>>({});
 export const routeKey = (t: Trip) => `routes:${t.id}:${t.parts?.length ?? 1}`;
 
-/** Läser sparade rutter för resorna och hämtar saknade från bilenheten när det finns kontakt. */
+/** Läser sparade rutter för resorna och hämtar saknade från servern när det finns kontakt. */
 export async function loadRoutes(list: Trip[], startIso: string, endIso: string) {
   const known = routeCache.value;
   const loaded: Record<string, MapRoute> = {};
@@ -447,11 +410,10 @@ export function startSyncLoop() {
   loopStarted = true;
   // Android: beacon-loggningen får serverns adress och inloggning.
   void import('./beacon').then((b) => b.pushBeaconServer());
-  if (!isNative) void api<{ role?: string }>('health').then((h) => { onServerWeb.value = h.role === 'server'; }).catch(() => undefined);
-  void loadLocal().then(ingestInbox).then(() => { void openLaunchRoute(); return sync(true); });
+  void loadLocal().then(() => { void openLaunchRoute(); return sync(true); });
   setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, 30000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void ingestInbox().then(() => { void openLaunchRoute(); return sync(); });
+    if (document.visibilityState === 'visible') { void openLaunchRoute(); void sync(); }
   });
   window.addEventListener('online', () => void sync());
   window.addEventListener('offline', () => { online.value = false; });
@@ -471,7 +433,7 @@ export function showToast(text: string, opts: Omit<ToastMsg, 'id' | 'text'> = {}
 export async function quickClassify(t: Trip, c: 'business' | 'private') {
   const op = await saveTrip(t, { classification: c });
   const label = c === 'private' ? 'Privatresa' : 'Tjänsteresa';
-  showToast(online.value ? `Sparad som ${label.toLowerCase()}` : `${label} – synkas vid kontakt med bilenheten`, {
+  showToast(online.value ? `Sparad som ${label.toLowerCase()}` : `${label} – synkas vid kontakt med servern`, {
     tone: 'ok',
     action: { label: 'Ångra', run: () => void undoOp(op, t) },
   });

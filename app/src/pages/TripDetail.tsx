@@ -89,7 +89,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     return (
       <div class="page">
         <div class="detail-top floating"><a class="icon-btn glass" href="#/trips"><IconChevronLeft /></a></div>
-        <Empty icon={<IconRoute size={28} />}>Resan finns inte lokalt. {online.value === false && 'Anslut till bilenheten för att hämta den.'}</Empty>
+        <Empty icon={<IconRoute size={28} />}>Resan finns inte lokalt. {online.value === false && 'Den hämtas när appen får kontakt med servern.'}</Empty>
       </div>
     );
   }
@@ -118,7 +118,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     if (!Object.keys(ch).length) return;
     await saveTrip(cached!, ch, reason || undefined);
     setReason('');
-    showToast(online.value ? 'Sparat' : 'Sparat – synkas vid kontakt med bilenheten', { tone: 'ok' });
+    showToast(online.value ? 'Sparat' : 'Sparat – synkas vid kontakt med servern', { tone: 'ok' });
   }
 
   function saveAsPlace() {

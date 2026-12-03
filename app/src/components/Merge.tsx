@@ -1,5 +1,5 @@
 /** Slå ihop resor vid ett snabbt stopp – och dela upp dem igen.
- *  Syns direkt i telefonen (även utan kontakt med bilenheten) och görs på bilenheten vid nästa synk,
+ *  Syns direkt i telefonen (även utan kontakt med servern) och görs på servern vid nästa synk,
  *  där den loggas i ändringshistoriken. */
 import { Card, ListRow } from './ui';
 import { IconPin, IconRoute } from './icons';
@@ -40,7 +40,7 @@ export function StopsCard({ trip, onSplit }: { trip: Trip; onSplit: () => void }
   const pending = pendingMerges(trip.id);
   async function split() {
     if (!confirm(`Dela upp i ${parts} resor igen? Varje resa får tillbaka sina egna uppgifter.`)) return;
-    // Sammanslagningar som inte nått bilenheten än tas bort ur utkorgen; redan synkade delas upp på bilenheten.
+    // Sammanslagningar som inte nått servern än tas bort ur utkorgen; redan synkade delas upp på servern.
     for (const op of pending) await discardOp(op);
     if (rawTrips.value.find((t) => t.id === trip.id)?.parts?.length) onSplit();
     showToast('Resan är uppdelad', { tone: 'ok' });
@@ -53,7 +53,7 @@ export function StopsCard({ trip, onSplit }: { trip: Trip; onSplit: () => void }
             value={`${time(s.start_ts)}–${time(s.end_ts)} · ${place(s.address, s)}`} />
         ))}
       </div>
-      {pending.length > 0 && <p class="pending-note">Sparat i telefonen – skickas till bilenheten vid nästa synk.</p>}
+      {pending.length > 0 && <p class="pending-note">Sparat i telefonen – skickas till servern vid nästa synk.</p>}
       <div class="buttons"><button class="btn-ghost" onClick={split}>Dela upp igen</button></div>
     </Card>
   );

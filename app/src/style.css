@@ -536,7 +536,7 @@ body:has(.login) { padding-bottom: 0; }
 .hist-pending { opacity: 0.75; }
 .hist-pending .h-top span { color: var(--warn); }
 
-/* ---------- Android-appen: parkoppling ---------- */
+/* ---------- Android-appen: inloggning ---------- */
 .login-card.center { align-items: center; text-align: center; }
 .spinner.big { width: 34px; height: 34px; border-width: 3px; color: var(--primary); }
 .pair-head { display: flex; gap: 12px; align-items: center; }
@@ -546,7 +546,7 @@ body:has(.login) { padding-bottom: 0; }
 .manual p { margin: 8px 0 0; }
 .login .notice { margin-bottom: 12px; text-align: left; }
 
-/* ---------- Bluetooth-steg och uppdateringar ---------- */
+/* ---------- Uppdateringar ---------- */
 .steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .step { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; }
 .step-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: var(--bg-2); color: var(--muted); }

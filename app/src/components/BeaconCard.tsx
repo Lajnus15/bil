@@ -53,10 +53,10 @@ export function BeaconCard() {
 
   return (
     <Card title="Beacon i bilen">
-      <p class="hint">Utan bilenhet: lägg en beacon (t.ex. Minew MBM02) i bilen. När telefonen är nära den loggar appen
+      <p class="hint">Lägg en beacon (t.ex. Minew MBM02) i bilen. När telefonen är nära den loggar appen
         körningen med telefonens GPS, även när appen är stängd. Resorna räknas ut på servern.</p>
       {!st.supported && <p class="notice">Kräver Android 12 eller senare.</p>}
-      {!st.serverConfigured && <p class="notice">Anslut servern först (kortet <strong>Server</strong>). Dit skickas telefonens GPS-punkter.</p>}
+      {!st.serverConfigured && <p class="notice">Logga in på servern igen. Dit skickas telefonens GPS-punkter.</p>}
       <div class="list">
         <ListRow icon={<IconSatellite size={18} />} tone={p.location ? 'ok' : 'warn'} label="Plats"
           value={p.location ? 'Tillåten' : 'Tryck för att tillåta'}

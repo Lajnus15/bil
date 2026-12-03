@@ -35,7 +35,7 @@ public final class BeaconStore {
         return id;
     }
 
-    /** Är adressen den kopplade beaconen (och inte bilenheten)? */
+    /** Är adressen den kopplade beaconen? */
     public static boolean isBeacon(Context c, String address) {
         String a = address(c);
         return a != null && address != null && a.equalsIgnoreCase(address);

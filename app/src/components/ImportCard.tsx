@@ -1,4 +1,4 @@
-/** Servern (webben): fyll en tom server från appens *Fullständig säkerhetskopia*. */
+/** Servern (webben): fyll en tom server från en *Fullständig säkerhetskopia*. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Card } from './ui';
 import { IconCheck, IconUpload } from './icons';
@@ -63,16 +63,13 @@ export function ImportCard() {
     <Card title="Körjournalen är importerad">
       <p class="hint"><IconCheck size={16} /> {num0(done.trips)} resor, {num0(done.points)} GPS-punkter, {num0(done.places)} platser,
         {' '}{num0(done.odometer)} mätarställningar och {num0(done.audit)} poster i ändringsloggen.</p>
-      <p class="hint">Koppla nu bilenheten till servern (<code>korjournal-admin server-pair</code>) – den laddar bara upp
-        det som tillkommit sedan kopian togs.</p>
     </Card>
   );
 
   return (
     <Card title="Importera körjournal">
-      <p class="hint">Servern är tom. Ladda ner <b>Fullständig säkerhetskopia</b> i appen (Mer → Bilenheten) medan
-        telefonen har kontakt med bilen, och välj filen här. Resor, platser, mätarställningar och ändringslogg följer med –
-        inloggningar gör det inte.</p>
+      <p class="hint">Servern är tom. Välj en <b>Fullständig säkerhetskopia</b> (zip-fil) från en tidigare körjournal.
+        Resor, platser, mätarställningar och ändringslogg följer med – inloggningar gör det inte.</p>
       <input ref={input} type="file" accept=".zip,application/zip" hidden onChange={(e) => void pick((e.target as HTMLInputElement).files?.[0])} />
       <div class="buttons">
         <button class="btn-primary" disabled={busy !== null} onClick={() => input.current?.click()}>

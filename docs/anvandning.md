@@ -1,6 +1,7 @@
 # Användning
 
-I vardagen behöver du inte göra något när du kör. Bilenheten registrerar varje resa automatiskt. Det enda du gör
+I vardagen behöver du inte göra något när du kör. Telefonen registrerar varje resa automatiskt när den är nära
+beaconen i bilen (se [kom igång](telefon.md)). Det enda du gör
 är att **klassificera resorna**, komplettera tjänsteresor och ibland ange **mätarställning**.
 
 - [Översikt](#översikt)
@@ -10,9 +11,8 @@ I vardagen behöver du inte göra något när du kör. Bilenheten registrerar va
 - [Sparade platser](#sparade-platser)
 - [Mätarställning](#mätarställning)
 - [Rapporter](#rapporter)
-- [Utan anslutning till bilen](#utan-anslutning-till-bilen)
-- [Internet via Bluetooth](#internet-via-bluetooth)
-- [Server](#server)
+- [Utan kontakt med servern](#utan-kontakt-med-servern)
+- [Webbläsaren](#webbläsaren)
 - [Uppdateringar](#uppdateringar)
 - [Säkerhetskopia](#säkerhetskopia)
 
@@ -21,16 +21,15 @@ I vardagen behöver du inte göra något när du kör. Bilenheten registrerar va
 <img src="images/oversikt.png" width="260" align="right" alt="Översikt">
 
 Översikten visar månadens körning med fördelningen tjänst och privat, resor som behöver klassificeras, ett
-diagram över året och bilenhetens status: loggning, GPS och backup.
+diagram över året och status för beaconen, servern och säkerhetskopian.
 
 Uppe till höger syns anslutningen:
 
 | | |
 |---|---|
-| **Ansluten** | Kontakt med bilenheten via surfzonen |
-| **Bluetooth** | Kontakt via Bluetooth |
+| **Ansluten** | Kontakt med servern |
 | **Offline** | Ingen kontakt. Appen visar data från senaste synken |
-| **3 väntar** | Ändringar som skickas nästa gång appen har kontakt med bilen |
+| **3 väntar** | Ändringar som skickas nästa gång appen har kontakt med servern |
 
 Appen finns i ljust och mörkt läge och följer telefonens inställning.
 
@@ -59,7 +58,7 @@ ange mätarställning för resan, rätta adresser, korrigera körsträckan och b
 
 ## Slå ihop resor
 
-Bilenheten delar en resa när bilen stått still i mer än 5 minuter. Var det bara ett snabbt stopp, till exempel
+Servern delar en resa när bilen stått still i mer än 5 minuter. Var det bara ett snabbt stopp, till exempel
 tankning, kan du slå ihop resorna:
 
 1. Öppna den första resan. Startade nästa resa inom 2 timmar visas kortet **Snabbt stopp?**.
@@ -67,8 +66,8 @@ tankning, kan du slå ihop resorna:
 
 Den sammanslagna resan visar total sträcka och körtid, och stoppen listas och syns på kartan. Klassning och syfte
 gäller hela resan. **Dela upp igen** återställer resorna med sina egna uppgifter. Båda ändringarna syns i
-ändringshistoriken. Det fungerar även utan kontakt med bilenheten, till exempel på kontoret: ändringen syns direkt i
-telefonen och skickas till bilenheten vid nästa synk.
+ändringshistoriken. Det fungerar även utan nät: ändringen syns direkt i telefonen och skickas till servern vid nästa
+synk.
 
 **Tunnlar och GPS-tapp.** Tappar GPS:en kontakten under körning, till exempel i en tunnel eller ett garage, fortsätter
 resan. Sträckan utan GPS räknas fågelvägen och ritas streckad på kartan.
@@ -80,7 +79,7 @@ eller **Eget** (två datum). Filtret *Alla / Att göra / Tjänst / Privat* gäll
 
 Kartan visar alla resor i perioden i sina färger: blått för tjänst, grönt för privat och orange för oklassificerat.
 Tryck på en linje för att se resan och öppna den. Sparade platser visas som små prickar. Rutterna sparas i
-telefonen, så kartan fungerar utan kontakt med bilenheten. Kartbilderna kräver mobildata första gången. Utan nät
+telefonen, så kartan fungerar utan kontakt med servern. Kartbilderna kräver mobildata första gången. Utan nät
 visar resekorten en tecknad rutt i stället för kartbilden.
 
 ## Sparade platser
@@ -130,56 +129,29 @@ Fliken **Rapporter**:
 
 Rapporten innehåller allt Skatteverket rekommenderar: registreringsnummer, mätarställning vid årets början och
 slut, varje resa med datum, mätarställning, sträcka, adresser, ärende, kund och förare, en sammanställning per
-månad och en ändringslogg. Den skapas i telefonen och fungerar alltså även utan anslutning till bilen.
+månad och en ändringslogg. Den skapas i telefonen och fungerar alltså även utan nät.
 
 > [!TIP]
 > Kontrollera att alla resor är klassificerade innan du tar fram årsrapporten. Rapportsidan varnar annars.
 
 <br clear="right">
 
-## GPS-frekvens
+## Utan kontakt med servern
 
-Under **Mer → Bilenheten → Uppdateringsfrekvens** väljer du hur många positioner per sekund GPS:en ger under
-körning: **1 Hz**, **2 Hz** (standard) eller **5 Hz**. 2 Hz ger mjukare rutter och en mer exakt högsta hastighet;
-sträckan och körjournalen blir i praktiken desamma. Bilenheten ställer in mottagaren varje gång den kopplas in
-(t.ex. VK-162, som glömmer inställningen utan ström). Raden *GPS-mottagare* visar den frekvens som faktiskt används.
-
-## Utan anslutning till bilen
-
-Telefonen har en komplett kopia av körjournalen, alla år. Utan kontakt med bilen kan du ändå:
+Telefonen har en komplett kopia av körjournalen, alla år. Utan nät kan du ändå:
 
 - titta på resor, sammanställningar och ändringshistorik,
 - klassificera och komplettera resor, slå ihop och dela upp resor och ange mätarställning,
 - lägga till och ändra sparade platser,
 - skapa PDF- och Excel-rapporter.
 
-Ändringarna skickas automatiskt nästa gång appen har kontakt med bilen, via Bluetooth eller surfzonen.
-Översikten visar när datan senast synkades. Nya resor kräver förstås kontakt med bilen, och kartbakgrunden
-hämtas via mobildata.
+Ändringarna skickas automatiskt nästa gång appen når servern. Körningar som loggas utan täckning sparas i telefonen
+och skickas när den får nät; resan syns i appen först därefter.
 
-## Internet via Bluetooth
+## Webbläsaren
 
-Telefonen kan dela sin mobildata till bilenheten via Bluetooth, i stället för via surfzonen. Då kan bilenheten
-uppdatera sig, och appen synkar snabbare än med vanlig Bluetooth-synk. Det drar mindre batteri än surfzonen.
-
-Ställ in det en gång under **Mer → Internet via Bluetooth**:
-
-1. Tryck **Koppla ihop**. Bilenheten blir synlig i två minuter och telefonens Bluetooth-inställningar öppnas.
-   Tryck på **Korjournal** under *Tillgängliga enheter* och bekräfta koden.
-2. Slå på **Bluetooth-internetdelning** i telefonen. Appen öppnar rätt inställning. På Samsung finns den under
-   *Anslutningar → Mobil hotspot och Internetdelning*. Bilenheten ansluter inom en halv minut.
-
-Översikten visar sedan **Bilenhetens internet: Bluetooth**. Surfzonen används fortfarande om den är på,
-men Bluetooth går före.
-
-Många telefoner stänger av Bluetooth-internetdelningen när de startas om. Slå då på den igen. Tryck på
-papperskorgen vid telefonen för att sluta använda internetdelningen.
-
-## Server
-
-Har du en egen server (se [Server](server.md)) kopplar du appen under **Mer → Server**. Appen synkar då mot servern
-varifrån som helst via mobildata, och mot bilenheten när servern inte nås. Anslutningsrutan visar **Server** eller
-**Bluetooth/Ansluten** beroende på vägen, och panelen som öppnas där visar vad som väntar.
+Öppna serverns adress i webbläsaren på datorn och logga in med samma lösenord. Hela körjournalen finns där: resor,
+karta, mätare, rapporter och platser. Se [Server](server.md).
 
 ## Uppdateringar
 
@@ -187,18 +159,16 @@ varifrån som helst via mobildata, och mot bilenheten när servern inte nås. An
 
 - **Uppdatera appen** laddar ner och installerar den nya appen. Första gången frågar Android om Körjournal får
   installera appar: välj **Tillåt**.
-- **Uppdatera bilenheten** gör att bilenheten hämtar den nya versionen via telefonens surfzon eller
-  Bluetooth-internetdelning, installerar och
-  startar om. Låt bilen vara igång någon minut. Misslyckas det återställs den gamla versionen automatiskt.
+- **Uppdatera servern** gör att servern hämtar den nya versionen från GitHub, installerar den och startar om. Det
+  tar någon minut. (Körs servern i Docker uppdaterar du med `docker compose pull && docker compose up -d`.)
 
-En banderoll på översikten visar när en ny version finns. Saknar bilenheten internet, till exempel när telefonen
-är ansluten till bilenhetens eget Wi-Fi, visas **Skicka uppdateringen från telefonen**.
+En banderoll på översikten visar när en ny version finns.
 
 ## Säkerhetskopia
 
-Bilenheten tar säkerhetskopior automatiskt. Under **Mer → Bilenhet → Fullständig säkerhetskopia** laddar du ner
+Servern tar säkerhetskopior varje natt. Under **Mer → Data och säkerhetskopior → Fullständig säkerhetskopia** laddar du ner
 en komplett kopia, med databas, alla data som JSON och kontrollsummor.
 
 > [!IMPORTANT]
-> Spara en säkerhetskopia **utanför bilen** regelbundet, till exempel en gång i månaden och alltid vid
+> Spara en säkerhetskopia **utanför servern** regelbundet, till exempel en gång i månaden och alltid vid
 > årsskiftet. Körjournalen ska kunna visas upp i efterhand.

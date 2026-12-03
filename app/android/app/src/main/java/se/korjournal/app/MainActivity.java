@@ -1,5 +1,7 @@
 package se.korjournal.app;
 
+import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 
@@ -7,15 +9,14 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     public static final String EXTRA_ROUTE = "route";
-    /** Sida att öppna (t.ex. från en notis); hämtas av appen via Pi.takeLaunchRoute(). */
+    /** Sida att öppna (t.ex. från en notis); hämtas av appen via Net.takeLaunchRoute(). */
     static volatile String pendingRoute;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        // Egna plugin: säker kommunikation med bilenheten (Wi-Fi/Bluetooth) och självuppdatering.
-        registerPlugin(PiPlugin.class);
+        // Egna plugin: anrop till servern, självuppdatering, och telefonen som loggare (beacon + GPS).
+        registerPlugin(NetPlugin.class);
         registerPlugin(UpdaterPlugin.class);
-        // Telefonen som loggare: beaconen i bilen och telefonens GPS.
         registerPlugin(BeaconPlugin.class);
         super.onCreate(savedInstanceState);
         takeRoute(getIntent());
@@ -27,19 +28,16 @@ public class MainActivity extends BridgeActivity {
         takeRoute(intent);
     }
 
-    @Override
-    public void onResume() {
-        super.onResume();
-        BackgroundSync.appInForeground = true;
-    }
-
-    @Override
-    public void onPause() {
-        BackgroundSync.appInForeground = false;
-        super.onPause();
-    }
-
     private void takeRoute(Intent i) {
         if (i != null && i.getStringExtra(EXTRA_ROUTE) != null) pendingRoute = i.getStringExtra(EXTRA_ROUTE);
+    }
+
+    /** Öppnar appen (på en viss sida) från en notis. */
+    static PendingIntent openApp(Context c, String route) {
+        Intent i = new Intent(c, MainActivity.class);
+        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (route != null) i.putExtra(EXTRA_ROUTE, route);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getActivity(c, route == null ? 0 : route.hashCode(), i, flags);
     }
 }

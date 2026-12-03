@@ -5,7 +5,7 @@ package se.korjournal.app;
  *
  * Beaconen i bilen sänder hela tiden (den är batteridriven). Att den syns betyder bara att telefonen
  * är nära bilen; farten avgör om bilen kör. Själva resorna (start, stopp, slut, sammanslagning vid
- * korta stopp) beräknas på servern med bilenhetens logik. Här avgörs bara GPS-läget och vilka punkter
+ * korta stopp) beräknas på servern. Här avgörs bara GPS-läget och vilka punkter
  * som skickas:
  *
  * <ul>
@@ -19,7 +19,7 @@ package se.korjournal.app;
  *       förrän telefonen rör sig (rörelsesensorn) eller beaconen dyker upp igen.</li>
  * </ul>
  *
- * En session är en period då beaconen syns, och motsvarar att bilenheten startas. Den avslutas när
+ * En session är en period då beaconen syns. Den avslutas när
  * beaconen varit borta en stund och telefonen inte kör.
  */
 public final class DriveLogic {

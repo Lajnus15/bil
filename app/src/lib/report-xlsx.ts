@@ -107,7 +107,7 @@ export function renderXlsx(r: Report): Blob {
   const info: [string, Cell][] = [
     ['Körjournal', r.period_label], ['Registreringsnummer', r.registration], ['Fordon', r.vehicle], ['Företag', r.company],
     ['Kalenderår', r.year], ['Mätarställning årets början (km)', r.odometer_year_start], ['Mätarställning årets slut (km)', r.odometer_year_end],
-    ['Utskriven', r.generated], ['Synkad med bilenheten', r.synced], ['', ''],
+    ['Utskriven', r.generated], ['Synkad med servern', r.synced], ['', ''],
     ['Tjänsteresor (km)', s.business_km], ['Privatresor (km)', s.private_km], ['Ej klassificerade (km)', s.unclassified_km],
     ['Totalt (km)', s.total_km], ['Antal resor', s.trips],
   ];

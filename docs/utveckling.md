@@ -1,34 +1,36 @@
 # Utveckling
 
-## Bilenheten (Python)
+## Servern (Python)
 
 ```bash
 python3 -m venv .venv
 ```
 
 ```bash
-.venv/bin/pip install -e 'pi[test,ble]'
+.venv/bin/pip install -e 'server[test]'
 ```
 
 ```bash
-.venv/bin/pytest pi
+.venv/bin/pytest server
 ```
 
 Testerna täcker:
 - resedetekteringen med syntetiska GPS-spår,
-- strömavbrott,
-- API, ändringslogg, konflikter och idempotens,
-- synk,
-- rapporter,
-- säkerhetskopior,
-- Bluetooth-kodeken med testvektorer som delas med Java,
-- BLE-anrop mot riktiga API:t,
-- uppdateraren.
+- telefonens uppladdning (idempotens, offline, omstart av servern, stopp och promenader),
+- API, ändringslogg, konflikter och sammanslagning,
+- synk, rapporter, säkerhetskopior och import,
+- uppdateringen av servern.
+
+Android-logiken för när telefonen loggar (`DriveLogic`) testas med JUnit i `app/android`.
 
 ## Köra lokalt med demodata
 
 ```bash
-export KORJOURNAL_CONFIG=$PWD/dev/config.toml KORJOURNAL_DB=$PWD/dev/k.db KORJOURNAL_BACKUP_DIR=$PWD/dev/backups KORJOURNAL_STATUS=$PWD/dev/status.json KORJOURNAL_STATIC=$PWD/app/dist
+mkdir -p dev && printf 'db_path="dev/k.db"\nbackup_dir="dev/backups"\nstatic_dir="app/dist"\n' > dev/config.toml
+```
+
+```bash
+export KORJOURNAL_CONFIG=$PWD/dev/config.toml
 ```
 
 ```bash
@@ -44,14 +46,10 @@ export KORJOURNAL_CONFIG=$PWD/dev/config.toml KORJOURNAL_DB=$PWD/dev/k.db KORJOU
 ```
 
 ```bash
-.venv/bin/korjournal-api --no-tls --port 8080
+.venv/bin/korjournal-api --port 8080
 ```
 
-Öppna http://localhost:8080. GPS-spår kan spelas upp från fil (gpsd-JSON, en TPV per rad):
-
-```bash
-.venv/bin/korjournal-logger --replay spår.jsonl
-```
+Öppna http://localhost:8080.
 
 ## Appen
 
@@ -74,12 +72,12 @@ cd app && npx cap sync android && cd android && ./gradlew testReleaseUnitTest as
 
 ## Release
 
-En push till `main` som ändrar `app/`, `pi/` eller `deploy/` kör [`release.yml`](../.github/workflows/release.yml):
+En push till `main` som ändrar `app/`, `server/` eller `deploy/` kör [`release.yml`](../.github/workflows/release.yml):
 
-1. pytest för bilenheten,
+1. pytest för servern,
 2. bygge av webbappen och `cap sync`,
 3. JUnit och Gradle-bygge av APK:n (signerad),
-4. versionspaket för bilenheten och provinstallation i en ren miljö,
+4. serverns versionspaket och provinstallation i en ren miljö,
 5. `version.json` och publicering till releasen `android-latest`.
 
 Versionen blir `1.1.<körningsnummer>` och `versionCode` blir `1000 + körningsnummer`.

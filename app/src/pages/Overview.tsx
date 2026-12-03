@@ -1,18 +1,16 @@
 import { useEffect } from 'preact/hooks';
-import { viaLabel } from '../components/BtInternet';
 import { Card, CountUp, PageHeader, Skeleton, SyncedLine, useWide } from '../components/ui';
 import { checkUpdates, UpdateBanner, updatesAvailable } from '../components/Updates';
 import { ListRow } from '../components/ui';
-import { IconBluetooth, IconDownload, IconGlobe } from '../components/icons';
-import { isNative, lastTransport, Pi, type BleStatus } from '../lib/native';
-import { useState } from 'preact/hooks';
+import { IconDownload } from '../components/icons';
+import { isNative } from '../lib/native';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
-import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/icons';
-import { ago, backupTime, dateTime, gpsState, km, MONTHS, periodBounds } from '../lib/format';
-import { lastSync, online, onServerWeb, status, trips, withPending } from '../lib/store';
+import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
+import { ago, backupTime, dateTime, km, MONTHS, periodBounds } from '../lib/format';
+import { lastSync, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
-import { beaconStatus, hasCarUnit, refreshBeacon } from '../lib/beacon';
+import { beaconStatus, refreshBeacon } from '../lib/beacon';
 import { modeText } from '../components/BeaconCard';
 
 const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -22,36 +20,24 @@ function greeting() {
   return h < 5 ? 'God natt' : h < 10 ? 'God morgon' : h < 18 ? 'Hej' : 'God kväll';
 }
 
-/** Genvägar till Bluetooth och uppdateringar (finns under Inställningar). */
+/** Genvägar till beaconen och uppdateringar (finns under Mer). */
 function DeviceRows() {
-  const [ble, setBle] = useState<BleStatus | null>(null);
-  useEffect(() => { if (isNative) Pi.bleStatus().then(setBle).catch(() => setBle(null)); }, []);
   useEffect(() => {
     if (!isNative) return;
     void refreshBeacon();
     const t = setInterval(() => { if (document.visibilityState === 'visible') void refreshBeacon(); }, 10000);
     return () => clearInterval(t);
   }, []);
-  const car = hasCarUnit();
   const bc = beaconStatus.value;
   const u = updatesAvailable.value;
-  const net = status.value?.network;
-  const bleText = !isNative ? 'I Android-appen'
-    : !ble ? '…'
-      : !ble.configured ? 'Inte aktiverad – aktivera'
-        : lastTransport.value === 'ble' || lastTransport.value === 'btnet' ? 'Ansluten' : ble.associated ? 'Aktiv, synkar automatiskt' : 'Aktiv';
   return (
     <div class="list device-rows">
-      {isNative && bc && (bc.address || !car) && <ListRow icon={<IconCar size={18} />}
+      {isNative && bc && <ListRow icon={<IconCar size={18} />}
         tone={!bc.address || !bc.permissions.background ? 'warn' : bc.mode === 'drive' ? 'ok' : undefined} label="Beacon i bilen"
         value={!bc.address ? 'Inte kopplad – koppla' : !bc.permissions.background ? 'Plats "Tillåt alltid" saknas' : bc.enabled ? modeText(bc) : 'Pausad'}
         href="#/settings?visa=beacon" />}
-      {!onServerWeb.value && (!isNative || car) && <ListRow icon={<IconBluetooth size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
-        href="#/settings?visa=bluetooth" />}
-      {net && <ListRow icon={<IconGlobe size={18} />} tone={net.via === 'bluetooth' || net.via === 'wifi' ? 'ok' : undefined}
-        label="Bilenhetens internet" value={viaLabel(net)} href="#/settings?visa=internet" />}
-      {!onServerWeb.value && <ListRow icon={<IconDownload size={18} />} tone={u.app || u.pi ? 'warn' : 'ok'} label="Uppdateringar"
-        value={u.app || u.pi ? 'Ny version finns' : 'Sök'} href="#/settings?visa=uppdateringar" />}
+      <ListRow icon={<IconDownload size={18} />} tone={u.app || u.server ? 'warn' : 'ok'} label="Uppdateringar"
+        value={u.app || u.server ? 'Ny version finns' : 'Sök'} href="#/settings?visa=uppdateringar" />
     </div>
   );
 }
@@ -65,8 +51,7 @@ export function Overview() {
   const loading = all.length === 0 && online.value === null;
   const unclassified = all.filter((t) => t.status === 'closed' && withPending(t).classification === 'unclassified');
   const current = all.find((t) => t.status === 'open');
-  const lg = status.value?.logger;
-  useEffect(() => { if (!onServerWeb.value) void checkUpdates(); }, [online.value, onServerWeb.value]);
+  useEffect(() => { void checkUpdates(); }, [online.value]);
 
   const [ms, me] = periodBounds(year, month);
   const mSum = summarize(all, ms, me);
@@ -86,7 +71,7 @@ export function Overview() {
         {online.value === false && lastSync.value && <SyncedLine />}
       </>} />
 
-      {!onServerWeb.value && <UpdateBanner />}
+      <UpdateBanner />
       {loading ? <Skeleton rows={3} /> : (
         <div class="dash"><div class="dash-main">
           <section class="hero">
@@ -119,16 +104,14 @@ export function Overview() {
             <MonthBars months={months} highlight={month} />
           </Card>
 
-          <Card title="Bilenheten">
-            {online.value && lg ? (
+          <Card title="Körjournalen">
+            {online.value ? (
               <div class="chips-row">
-                <span class={`stat-chip ${lg.running ? 'ok' : 'warn'}`}><IconCar size={16} />{lg.running ? 'Loggar' : 'Stoppad'}</span>
-                <span class={`stat-chip ${gpsState(lg).tone}`}><IconSatellite size={16} />{gpsState(lg).text}</span>
-                {gpsState(lg).problem && <p class="gps-problem">GPS:en registrerar inga resor just nu. Dra ur och sätt i GPS-mottagaren. Hjälper det inte: kör <code>sudo korjournal-admin gps-status</code> på bilenheten.</p>}
+                <span class="stat-chip ok"><IconGlobe size={16} />Servern ansluten</span>
                 <span class="stat-chip"><IconShield size={16} />Säkerhetskopia {dateTime(backupTime(status.value?.last_backup ?? null)) || '–'}</span>
               </div>
             ) : (
-              <p class="muted small">Ingen kontakt med bilenheten just nu. Senast synkad {ago(lastSync.value)}.</p>
+              <p class="muted small">Ingen kontakt med servern just nu. Senast synkad {ago(lastSync.value)}.</p>
             )}
             <DeviceRows />
           </Card>

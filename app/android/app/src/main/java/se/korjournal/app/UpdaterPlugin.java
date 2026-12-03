@@ -6,7 +6,6 @@ import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
-import android.util.Base64;
 
 import androidx.core.content.FileProvider;
 
@@ -34,7 +33,6 @@ import java.util.concurrent.Executors;
  * Uppdateringar via GitHub Releases (repot är publikt):
  * - check():         jämför installerad version med version.json
  * - install():       laddar ner nya APK:n, kontrollerar SHA-256 och startar Androids installation
- * - fetchPiBundle(): hämtar bilenhetens versionspaket så att appen kan skicka det till Pi:n
  */
 @CapacitorPlugin(name = "Updater")
 public class UpdaterPlugin extends Plugin {
@@ -63,7 +61,6 @@ public class UpdaterPlugin extends Plugin {
                 ret.put("latestCode", latestCode);
                 ret.put("updateAvailable", latestCode > versionCode());
                 ret.put("notes", m.optString("notes", ""));
-                ret.put("pi", m.optJSONObject("pi") != null ? JSObject.fromJSONObject(m.getJSONObject("pi")) : null);
                 call.resolve(ret);
             } catch (Exception e) {
                 call.reject("Kunde inte kontrollera uppdateringar (kräver mobildata): " + e.getMessage(), "NETWORK");
@@ -111,32 +108,6 @@ public class UpdaterPlugin extends Plugin {
                 call.resolve(ret);
             } catch (Exception e) {
                 call.reject("Kunde inte uppdatera appen: " + e.getMessage(), "ERROR");
-            }
-        });
-    }
-
-    /** Hämtar bilenhetens versionspaket (base64) för uppladdning till Pi:n när den saknar internet. */
-    @PluginMethod
-    public void fetchPiBundle(PluginCall call) {
-        final String url = call.getString("url", MANIFEST_URL);
-        executor.execute(() -> {
-            try {
-                JSONObject m = new JSONObject(new String(get(url, 15000), StandardCharsets.UTF_8));
-                JSONObject pi = m.getJSONObject("pi");
-                byte[] data = get(pi.getString("url"), 60000);
-                MessageDigest md = MessageDigest.getInstance("SHA-256");
-                String sha = hex(md.digest(data));
-                if (!sha.equalsIgnoreCase(pi.getString("sha256"))) {
-                    call.reject("Paketet blev fel vid nedladdning", "CHECKSUM");
-                    return;
-                }
-                JSObject ret = new JSObject();
-                ret.put("version", m.optString("version"));
-                ret.put("sha256", sha);
-                ret.put("base64", Base64.encodeToString(data, Base64.NO_WRAP));
-                call.resolve(ret);
-            } catch (Exception e) {
-                call.reject("Kunde inte hämta bilenhetens uppdatering: " + e.getMessage(), "NETWORK");
             }
         });
     }

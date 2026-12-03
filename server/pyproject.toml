@@ -1,0 +1,32 @@
+[project]
+name = "korjournal"
+version = "1.0.0"
+description = "Digital körjournal – server för resor som loggas av telefonen"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "reportlab>=4.0",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+korjournal-api = "korjournal.api.server:main"
+korjournal-backup = "korjournal.backup:main"
+korjournal-admin = "korjournal.admin:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["korjournal*"]
+
+[tool.setuptools.package-data]
+korjournal = ["migrations/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

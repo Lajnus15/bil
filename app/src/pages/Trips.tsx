@@ -63,7 +63,7 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
     setRange(r);
     try { sessionStorage.setItem(RANGE_KEY, JSON.stringify(r)); } catch { /* privat läge */ }
   }
-  // Kartan: detaljerade rutter för spannet (sparade i telefonen, annars från bilenheten).
+  // Kartan: detaljerade rutter för spannet (sparade i telefonen, annars från servern).
   useEffect(() => { if (view === 'map' || wide) void loadRoutes(list, s, e); }, [view, wide, s, e, list.length]);
 
   const total = list.reduce((a, t) => a + t.distance_km, 0);

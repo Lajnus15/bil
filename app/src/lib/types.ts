@@ -87,31 +87,8 @@ export interface AuditEntry {
 }
 
 export interface Status {
-  logger: null | {
-    running: boolean; age_s: number; has_fix: boolean; satellites: number | null; state: string;
-    receiver?: 'ok' | 'starting' | 'no_receiver' | 'gpsd_down' | null;
-    ttff?: { s: number; assisted: boolean; assist?: string[] | null; time_source?: string | null } | null; device?: { path: string; driver: string | null; rate_hz?: number | null; max_rate_hz?: number | null } | null;
-    gps_time: string | null; position: { lat: number; lon: number; speed: number | null; ts: string } | null;
-    current_trip: { id: number; start_ts: string; distance_m: number } | null;
-  };
   last_backup: string | null; backup_count: number; disk_free_mb: number; disk_total_mb: number;
-  db_size_mb: number; trip_count: number; point_count: number; last_power_loss: string | null;
-  network?: NetworkInfo | null;
-}
-
-/** Bilenhetens nätväg (från netwatch på bilenheten). */
-export interface NetworkInfo {
-  via: 'bluetooth' | 'wifi' | 'ap' | 'none';
-  internet: boolean | null;
-  bt_connected: boolean;
-  addresses: { iface: string; ip: string }[];
-  stale: boolean;
-}
-
-export interface BtPanStatus {
-  paired: { address: string; name: string; paired_at: string | null }[];
-  window_open: boolean; window_left_s: number; error: string | null;
-  network: NetworkInfo | null;
+  db_size_mb: number; trip_count: number; point_count: number;
 }
 
 export type OpKind = 'trip_patch' | 'odometer' | 'vehicle' | 'place' | 'geocode' | 'merge' | 'unmerge';

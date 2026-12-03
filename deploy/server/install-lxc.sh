@@ -1,5 +1,5 @@
 #!/bin/bash
-# Körjournal – server (huvudlager) i en Debian 12-LXC på Proxmox.
+# Körjournal – servern i en Debian 12-LXC på Proxmox.
 #
 #   Installation:  curl -fsSL https://raw.githubusercontent.com/Lajnus15/bil/main/deploy/server/install-lxc.sh | sudo bash
 #   Uppdatering:   sudo bash install-lxc.sh --update  (eller knappen under Mer i webbgränssnittet)
@@ -31,8 +31,8 @@ echo "== Hämtar senaste versionen"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 curl -fsSL "https://github.com/$REPO/releases/download/android-latest/version.json" -o "$TMP/version.json"
-URL=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["pi"]["url"])' "$TMP/version.json")
-SHA=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["pi"]["sha256"])' "$TMP/version.json")
+# "server" (äldre versioner: "pi") pekar på serverpaketet.
+read -r URL SHA < <(python3 -c 'import json,sys;m=json.load(open(sys.argv[1]));b=m.get("server") or m["pi"];print(b["url"],b["sha256"])' "$TMP/version.json")
 curl -fsSL "$URL" -o "$TMP/bundle.tar.gz"
 echo "$SHA  $TMP/bundle.tar.gz" | sha256sum -c --quiet
 mkdir -p "$TMP/b" && tar -xzf "$TMP/bundle.tar.gz" -C "$TMP/b"
@@ -43,7 +43,7 @@ echo "== Användare och kataloger"
 id korjournal >/dev/null 2>&1 || useradd --system --home /var/lib/korjournal --shell /usr/sbin/nologin korjournal
 install -d -o korjournal -g korjournal -m 750 /var/lib/korjournal /var/lib/korjournal/backups /var/lib/korjournal/update
 install -d -m 755 /etc/korjournal "$PREFIX"
-install -m 644 "$TMP/b/deploy/systemd/korjournal.tmpfiles" /etc/tmpfiles.d/korjournal.conf
+install -m 644 "$TMP/b/deploy/server/korjournal.tmpfiles" /etc/tmpfiles.d/korjournal.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/korjournal.conf
 
 echo "== Python-paket"
@@ -62,8 +62,7 @@ install -m 755 "$TMP/b/deploy/server/korjournal-server-update.sh" "$PREFIX/korjo
 if [ ! -f "$CONF" ]; then
   echo "== Konfiguration"
   cat > "$CONF" <<CFG
-# Körjournal – server (huvudlager). Bilenheten laddar upp hit; appen synkar hit.
-role = "server"
+# Körjournal – server. Telefonen laddar upp sina GPS-punkter hit; appen och webben läser härifrån.
 api_host = "$LISTEN"
 api_port = 8080
 static_dir = "$PREFIX/app"
@@ -100,7 +99,6 @@ if [ $UPDATE = 0 ]; then
 Nästa steg (se docs/server.md):
   1. Nå servern med HTTPS utifrån, t.ex. Cloudflare Tunnel (cloudflared): lägg till ett Public Hostname
      som pekar på http://<containerns-ip>:8080 (installera då med --lan). Ingen Cloudflare Access framför.
-  2. På bilenheten:   sudo korjournal-admin server-pair https://<din-adress>
-  3. I appen:         Mer → Server → adress och lösenord.
+  2. I appen:  logga in med serverns adress och lösenordet, och koppla bilens beacon (Mer → Bil).
 TXT
 fi

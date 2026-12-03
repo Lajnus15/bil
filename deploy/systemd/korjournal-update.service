@@ -1,9 +1,0 @@
-[Unit]
-Description=Körjournal – uppdatering av bilenheten
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/opt/korjournal/venv/bin/korjournal-update --from-request
-TimeoutStartSec=20min
-Nice=5

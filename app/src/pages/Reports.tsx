@@ -83,11 +83,11 @@ export function Reports() {
           {item('xlsx', 'Excel', 'För bokföring och analys', <IconFileSheet size={24} />)}
         </div>
         {!lastSync.value ? (
-          <p class="notice"><IconAlert size={18} />Ingen data från bilenheten ännu – anslut en gång för att synka.</p>
+          <p class="notice"><IconAlert size={18} />Ingen data från servern ännu – anslut en gång för att synka.</p>
         ) : (
           <SyncedLine prefix="Skapas i telefonen från data synkad" />
         )}
-        {pendingCount.value > 0 && <p class="muted small">{pendingCount.value === 1 ? '1 ändring' : `${pendingCount.value} ändringar`} som ännu inte synkats med bilenheten kommer med i rapporten.</p>}
+        {pendingCount.value > 0 && <p class="muted small">{pendingCount.value === 1 ? '1 ändring' : `${pendingCount.value} ändringar`} som ännu inte synkats med servern kommer med i rapporten.</p>}
         <p class="muted small">Innehåller registreringsnummer, mätarställningar, varje resa med adresser, syfte och kund, sammanställning per månad och ändringslogg. Välj "År" för årsrapporten.</p>
       </Card>
       </div>

@@ -1,4 +1,4 @@
-/** Panel som öppnas från anslutningsrutan: vad som väntar på att skickas till bilenheten. */
+/** Panel som öppnas från anslutningsrutan: vad som väntar på att skickas till servern. */
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { ListRow } from './ui';
@@ -7,7 +7,6 @@ import { ago, date, num0, time } from '../lib/format';
 import { FIELD_LABEL } from '../lib/report';
 import { lastSync, online, outbox, problemOps, rawTrips, sync, syncing } from '../lib/store';
 import type { Op } from '../lib/types';
-import { getServer, lastSource } from '../lib/native';
 
 export const pendingSheetOpen = signal(false);
 
@@ -78,16 +77,15 @@ export function PendingSheet() {
   const o = online.value;
   return (
     <div class="sheet-backdrop" onClick={close}>
-      <section class="sheet" role="dialog" aria-modal="true" aria-label="Synk med bilenheten" onClick={(e) => e.stopPropagation()}>
+      <section class="sheet" role="dialog" aria-modal="true" aria-label="Synk med servern" onClick={(e) => e.stopPropagation()}>
         <div class="sheet-grip" aria-hidden="true" />
         <header class="sheet-h">
           <h2>{pending.length ? `${pending.length} ${pending.length === 1 ? 'ändring väntar' : 'ändringar väntar'}` : 'Allt är synkat'}</h2>
         </header>
         <div class="list">
           <ListRow icon={o === false ? <IconWifiOff size={18} /> : <IconWifi size={18} />} tone={o === false ? 'warn' : 'ok'}
-            label={o === false ? (getServer() ? 'Ingen kontakt med servern eller bilenheten' : 'Ingen kontakt med bilenheten')
-              : lastSource.value === 'server' ? 'Ansluten via servern' : 'Kontakt med bilenheten'}
-            value={o === false ? 'Ändringarna skickas automatiskt nästa gång appen når bilenheten.' : syncing.value ? 'Synkar…' : 'Ändringar skickas direkt.'} />
+            label={o === false ? 'Ingen kontakt med servern' : 'Ansluten till servern'}
+            value={o === false ? 'Ändringarna skickas automatiskt nästa gång appen når servern.' : syncing.value ? 'Synkar…' : 'Ändringar skickas direkt.'} />
           <ListRow icon={<IconClock size={18} />} label="Senast synkad" value={ago(lastSync.value)} />
         </div>
         {problems.length > 0 && (

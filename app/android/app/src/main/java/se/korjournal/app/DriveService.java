@@ -302,7 +302,7 @@ public class DriveService extends Service {
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setContentIntent(BackgroundSync.openApp(this, "/"))
+                .setContentIntent(MainActivity.openApp(this, "/"))
                 .build();
     }
 

@@ -1,4 +1,4 @@
-/** Rapportmodell byggd lokalt i telefonen (port av pi/korjournal/reports/model.py).
+/** Rapportmodell byggd lokalt i telefonen (port av server/korjournal/reports/model.py).
  *
  * Innehållet utgår från Skatteverkets rekommendationer för körjournal: registreringsnummer,
  * kalenderår, mätarställning vid årets början och slut, och per resa datum, mätarställning,

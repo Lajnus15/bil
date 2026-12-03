@@ -1,7 +1,7 @@
 /** Adressuppslag via OpenStreetMap Nominatim, med telefonens mobildata.
  *
- * Pi:n har ingen internetanslutning; appen slår därför upp adresser för resor som
- * saknar adress (och som inte matchats mot en sparad plats) och sparar dem på Pi:n.
+ * Appen slår upp adresser för resor som saknar adress (och som inte matchats mot en
+ * sparad plats) och sparar dem på servern.
  * Max 1 anrop per sekund enligt Nominatims användarvillkor, och resultat cachas lokalt.
  */
 import { kvGet, kvSet } from './db';

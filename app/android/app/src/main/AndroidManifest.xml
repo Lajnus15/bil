@@ -24,7 +24,7 @@
 
         </activity>
 
-        <!-- Android väcker appen när bilenheten kommer inom Bluetooth-räckvidd (Android 12+). -->
+        <!-- Android väcker appen när beaconen i bilen kommer inom Bluetooth-räckvidd (Android 12+). -->
         <service
             android:name=".CarPresenceService"
             android:exported="true"
@@ -33,12 +33,6 @@
                 <action android:name="android.companion.CompanionDeviceService" />
             </intent-filter>
         </service>
-
-        <!-- Kort förgrundstjänst för bakgrundssynk via Bluetooth. -->
-        <service
-            android:name=".SyncService"
-            android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
 
         <!-- Loggar körningar med telefonens GPS när beaconen i bilen syns. -->
         <service
@@ -67,10 +61,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Bluetooth LE till bilenheten -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <!-- Plats: Bluetooth-sökning före Android 12, och telefonen som loggare (beacon i bilen). -->
+    <!-- Plats: telefonen loggar körningarna med sin GPS när beaconen i bilen syns. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
@@ -78,15 +69,12 @@
     <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
-    <!-- Automatisk synk i bakgrunden när bilenheten är nära -->
+    <!-- Beaconen kopplas med Androids "följeslagarenheter" och väcker appen när den syns -->
     <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
     <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 

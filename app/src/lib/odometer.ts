@@ -1,4 +1,4 @@
-/** Mätarställning beräknad lokalt (port av Journal.estimate_odometers i pi/korjournal/journal.py).
+/** Mätarställning beräknad lokalt (port av Journal.estimate_odometers i server/korjournal/journal.py).
  *
  * Manuellt angivna värden används alltid i första hand och "nollställer" beräkningen; saknas de
  * räknas mätarställningen fram från senast kända värde + körsträcka.

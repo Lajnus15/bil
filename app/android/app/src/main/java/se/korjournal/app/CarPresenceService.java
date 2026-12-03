@@ -2,20 +2,13 @@ package se.korjournal.app;
 
 import android.companion.AssociationInfo;
 import android.companion.CompanionDeviceService;
-import android.content.Intent;
 import android.os.Build;
-import android.util.Log;
-
-import androidx.core.content.ContextCompat;
 
 /**
  * Android väcker den här tjänsten när en kopplad enhet kommer inom eller lämnar Bluetooth-räckvidd
  * (CompanionDeviceManager, Android 12+), även när appen är stängd.
  *
- * <ul>
- *   <li>Beaconen i bilen: telefonen börjar logga körningar ({@link DriveService}).</li>
- *   <li>Bilenheten (Raspberry Pi): en bakgrundssynk via Bluetooth startas.</li>
- * </ul>
+ * Den kopplade enheten är beaconen i bilen: när den syns börjar telefonen logga körningar ({@link DriveService}).
  */
 public class CarPresenceService extends CompanionDeviceService {
 
@@ -41,23 +34,7 @@ public class CarPresenceService extends CompanionDeviceService {
     }
 
     private void event(String address, boolean present) {
-        if (BeaconStore.isBeacon(this, address)) {
-            DriveService.beacon(this, present);
-            return;
-        }
-        if (address == null && BeaconStore.address(this) != null && BleStore.address(this) == null) {
-            DriveService.beacon(this, present);     // okänd adress men bara beaconen är kopplad
-            return;
-        }
-        if (present) syncWithCarUnit();
-    }
-
-    private void syncWithCarUnit() {
-        if (!BackgroundSync.shouldRun(this)) return;
-        try {
-            ContextCompat.startForegroundService(this, new Intent(this, SyncService.class));
-        } catch (Exception e) {
-            Log.w("KorjournalSync", "Kunde inte starta synk: " + e);
-        }
+        // Bara beaconen kopplas; äldre Android-versioner anger ingen adress.
+        if (address == null || BeaconStore.isBeacon(this, address)) DriveService.beacon(this, present);
     }
 }

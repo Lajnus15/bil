@@ -1,32 +1,18 @@
-# Server (huvudlager) på Proxmox
+# Servern på Proxmox
 
-Med en egen server blir den **körjournalens huvudlager**:
+Servern är körjournalens lager. Telefonen skickar sina GPS-punkter hit, servern räknar ut resorna, och appen och
+webbläsaren läser och ändrar körjournalen här.
 
-- Appen synkar mot servern **varifrån som helst** via mobildata, t.ex. på kontoret.
-- Allt finns kvar även om bilenheten eller dess minneskort går sönder.
+- Appen synkar mot servern **varifrån som helst** via mobildata.
 - Du kan hantera resor och rapporter i **webbläsaren på datorn**.
-- Bilenheten fortsätter att logga som vanligt och **buffrar allt** när den saknar nät. När den har internet, via
-  surfzonen eller Bluetooth-internetdelningen, laddar den upp nya resor och hämtar dina ändringar.
+- Servern tar en säkerhetskopia varje natt.
 
 ```mermaid
 flowchart LR
-    PI["Bilenhet<br/>(loggar, buffrar)"] -- "rådata ↑<br/>uppgifter ↓" --> S[("Server<br/>huvudlager")]
-    APP["App"] -- "mobildata<br/>(först)" --> S
-    APP -. "Bluetooth / surfzon<br/>(om servern inte nås)" .-> PI
+    TEL["Telefonen<br/>(loggar med beacon + GPS)"] -- "GPS-punkter" --> S[("Server")]
+    APP["App"] <-- "resor, ändringar" --> S
     WEB["Webbläsare"] --> S
 ```
-
-## Vad som ligger var
-
-| Data | Skapas på | Flyttas |
-|---|---|---|
-| GPS-punkter, resor, starter | Bilenheten | Upp till servern när bilenheten har nät (idempotent, inget dubbleras) |
-| Klassning, syfte, platser, mätare, fordon, sammanslagningar | Appen | Till servern. En kopia hämtas till bilenheten, så att Bluetooth-synk och platsmatchning stämmer |
-| Ändringar gjorda direkt mot bilenheten (ingen mobildata) | Bilenheten | Skickas vidare till servern med samma id och tillämpas en gång |
-| Ändringslogg | Servern | Den gällande loggen |
-
-Ändras samma uppgift både via servern och via bilenheten innan de hunnit synka **vinner servern**. Ändringen via
-bilenheten syns då i `korjournal-admin server-status` som avvisad.
 
 ## 1. Installera servern
 
@@ -69,7 +55,7 @@ Data och konfiguration ligger i volymen `korjournal-data`. Servern svarar på `1
 
 ## 2. Nå servern utifrån med HTTPS
 
-Appen och bilenheten behöver en **HTTPS-adress** med ett giltigt certifikat.
+Appen behöver en **HTTPS-adress** med ett giltigt certifikat.
 
 ### Cloudflare Tunnel (cloudflared)
 
@@ -95,11 +81,11 @@ Om cloudflared redan körs på Proxmox, i en egen container eller på värden:
    `"role":"server"`.
 
 > [!IMPORTANT]
-> - **Lägg inte Cloudflare Access (inloggningssidan i Zero Trust) framför adressen.** Appen och bilenheten kan inte
->   logga in där. Körjournalen har egen inloggning med lösenord och inloggningsspärr. Vill du ändå använda Access för
+> - **Lägg inte Cloudflare Access (inloggningssidan i Zero Trust) framför adressen.** Appen kan inte logga in
+>   där. Körjournalen har egen inloggning med lösenord och inloggningsspärr. Vill du ändå använda Access för
 >   webbläsaren: lägg en *Bypass*-regel för sökvägen `/api/*`.
-> - **Bot Fight Mode / "Super Bot Fight Mode"** kan stoppa bilenheten. Den skickar användaragenten
->   `Korjournal-bilenhet`. Stängs anrop av, tillåt den i en WAF-regel eller stäng av bot-skyddet för hostnamnet.
+> - **Bot Fight Mode / "Super Bot Fight Mode"** kan stoppa telefonens uppladdning i bakgrunden. Stängs anrop av,
+>   tillåt sökvägen `/api/*` i en WAF-regel eller stäng av bot-skyddet för hostnamnet.
 > - Cloudflare cachar inte API-svaren. Lägg ändå gärna en *Cache Rule* med *Bypass cache* för hostnamnet om du har
 >   egna cache-regler för hela domänen.
 
@@ -112,58 +98,18 @@ används besökarens riktiga adress (`CF-Connecting-IP`).
 - **Omvänd proxy** med egen domän (Nginx Proxy Manager, Caddy, Traefik) mot `http://<containerns-ip>:8080`, med
   `--lan`.
 
-## 3. Koppla bilenheten till servern
+## 3. Logga in i appen och koppla beaconen
 
-På bilenheten, när den har internet:
+Installera appen från [Releases](https://github.com/Lajnus15/bil/releases/latest), skriv serverns adress och
+lösenordet och tryck **Logga in**. Koppla sedan beaconen i bilen under **Mer → Beacon i bilen**, se
+[telefon.md](telefon.md).
 
-```bash
-sudo korjournal-admin server-pair https://korjournal.dindoman.se
-```
+### Börja med en kopia av en tidigare körjournal
 
-```bash
-sudo systemctl restart korjournal-api korjournal-uplink
-```
-
-Första gången laddas **hela körjournalen** upp till den tomma servern: resor, GPS-punkter, uppgifter och
-ändringsloggen. Det tar några minuter. Sedan synkar bilenheten var 15:e sekund när den har nät. Kontrollera
-med:
-
-```bash
-sudo korjournal-admin server-status
-```
-
-**Gör steg 3 innan du kopplar appen** (steg 4). Annars är servern tom en stund, och appen visar då inga platser,
-mätarställningar eller ändringslogg tills bilenheten laddat upp. Ingen data försvinner, men det kan se ut så.
-
-### Alternativ: börja med en kopia (utan bilenheten)
-
-Når bilenheten inte internet än kan du fylla servern från en säkerhetskopia:
-
-1. I appen, när telefonen har kontakt med bilen: gå till **Mer → Bilenheten → Fullständig säkerhetskopia** och
-   spara zip-filen. Kopian kommer från bilenheten, så telefonens egen kopia räcker inte, eftersom GPS-punkterna
-   saknas där.
-2. Öppna serverns adress i webbläsaren och logga in. Under **Mer** finns kortet **Importera körjournal** så
-   länge servern är tom. Välj zip-filen där.
-3. Koppla appen (steg 4) och bilenheten (steg 3) när det passar.
-
-Allt behåller sina id:n. När bilenheten kopplas senare laddar den därför bara upp det som tillkommit sedan
-kopian togs, utan dubbletter. Inloggningar och Bluetooth-nycklar följer inte med kopian. Via Cloudflare får
-filen vara högst 100 MB. Det räcker för flera år; en körjournal med 1 200 resor ger cirka 40 MB.
-
-## 4. Koppla appen
-
-Gå till **Mer → Server**, skriv adress och lösenord och tryck **Anslut**. Anslutningsrutan uppe till höger visar
-**Server** när appen synkar via servern. Nås servern inte faller appen automatiskt tillbaka på bilenheten via
-surfzon eller Bluetooth.
-
-Funktioner som gäller själva bilenheten fungerar bara när appen har kontakt med den: uppdateringar,
-Bluetooth-inställningar och GPS-frekvens.
-
-## Utan bilenhet: telefonen loggar
-
-Servern kan även ta emot körningar direkt från telefonen. Då ligger en Bluetooth-beacon i bilen, och telefonen
-använder sin egen GPS. Servern räknar ut resorna med samma logik som bilenheten. Läs mer i
-[telefonen som loggare](telefon.md).
+Har du en **Fullständig säkerhetskopia** (zip-fil) från en tidigare körjournal kan du fylla en tom server med den:
+öppna serverns adress i webbläsaren och logga in. Under **Mer** finns kortet **Importera körjournal** så länge
+servern är tom. Resor, platser, mätarställningar och ändringslogg följer med; inloggningar gör det inte. Via
+Cloudflare får filen vara högst 100 MB, vilket räcker för flera år.
 
 ## Webbgränssnitt
 
@@ -174,8 +120,6 @@ resor, karta, mätare, rapporter och platser.
 
 | Problem | Gör så här |
 |---|---|
-| `server-pair` når inte servern | Har bilenheten internet? Testa `curl https://<adress>/api/health` |
-| Appen visar inte **Server** | Kontrollera adressen under *Mer → Server* och att `https://<adress>/api/health` svarar utifrån |
-| Bilenheten får 403 från Cloudflare | Bot-skydd eller Access stoppar den – se rutan under *Cloudflare Tunnel* |
-| Ändring avvisad (`server-status`) | Någon ändrade samma uppgift via servern. Serverns värde gäller, ändra igen i appen om det behövs |
-| Loggar | Servern: `journalctl -u korjournal-server`. Bilenheten: `journalctl -u korjournal-uplink` |
+| Appen når inte servern | Kontrollera att `https://<adress>/api/health` svarar utifrån, t.ex. från telefonen utan wifi |
+| Telefonens uppladdning får 403 från Cloudflare | Bot-skydd eller Access stoppar den – se rutan under *Cloudflare Tunnel* |
+| Loggar | `journalctl -u korjournal-server` |

@@ -1,15 +1,15 @@
 name: Release
 
 # Bygger och publicerar allt under https://github.com/Lajnus15/bil/releases/latest :
-#   korjournal.apk        – Android-appen
-#   korjournal-pi.tar.gz  – bilenhetens versionspaket (installeras av korjournal-update / bootstrap.sh)
-#   version.json          – version och kontrollsummor (läses av appen och bilenheten)
+#   korjournal.apk            – Android-appen
+#   korjournal-server.tar.gz  – serverns versionspaket (installeras av deploy/server/install-lxc.sh)
+#   version.json              – version och kontrollsummor (läses av appen och servern)
 on:
   push:
     branches: [main]
     paths:
       - 'app/**'
-      - 'pi/**'
+      - 'server/**'
       - 'deploy/**'
       - '.github/workflows/release.yml'
   workflow_dispatch:
@@ -49,10 +49,10 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Testa bilenhetens programvara
+      - name: Testa servern
         run: |
-          python -m pip install --quiet -e 'pi[test]' build
-          python -m pytest -q pi
+          python -m pip install --quiet -e 'server[test]' build
+          python -m pytest -q server
 
       - name: Bygg webbdelen
         working-directory: app
@@ -94,19 +94,22 @@ jobs:
           "$BT/aapt" dump badging korjournal.apk | head -3
           "$BT/apksigner" verify --print-certs korjournal.apk | head -3
 
-      - name: Bygg bilenhetens versionspaket
+      - name: Bygg serverns versionspaket
         run: |
           rm -rf bundle && mkdir -p bundle/wheels
-          python -m build --wheel --outdir bundle/wheels pi
+          python -m build --wheel --outdir bundle/wheels server
           cp -r app/dist bundle/app-dist
-          cp -r deploy bundle/deploy
+          mkdir -p bundle/deploy/systemd
+          cp -r deploy/server bundle/deploy/server
+          # Äldre install-lxc.sh (före 1.1.31) läser tmpfiles härifrån.
+          cp deploy/server/korjournal.tmpfiles bundle/deploy/systemd/korjournal.tmpfiles
           echo "$KJ_VERSION_NAME" > bundle/VERSION
-          tar -czf korjournal-pi.tar.gz -C bundle .
+          tar -czf korjournal-server.tar.gz -C bundle .
           # Provinstallation av paketet i en ren miljö
           python -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet "$(ls bundle/wheels/korjournal-*.whl)[ble]"
-          "$RUNNER_TEMP/venv/bin/korjournal-update" --help >/dev/null
-          "$RUNNER_TEMP/venv/bin/python" -c "import korjournal.ble.gatt, korjournal.ble.service, korjournal.updater"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "$(ls bundle/wheels/korjournal-*.whl)"
+          "$RUNNER_TEMP/venv/bin/korjournal-admin" --help >/dev/null
+          "$RUNNER_TEMP/venv/bin/python" -c "import korjournal.api.app, korjournal.phone_ingest, korjournal.updater"
 
       - name: Skapa version.json
         run: |
@@ -120,8 +123,10 @@ jobs:
               "versionCode": int(os.environ["KJ_VERSION_CODE"]),
               "commit": os.environ["GITHUB_SHA"][:7],
               "apk": {"url": f"{base}/korjournal.apk", "sha256": sha("korjournal.apk")},
-              "pi": {"url": f"{base}/korjournal-pi.tar.gz", "sha256": sha("korjournal-pi.tar.gz")},
+              "server": {"url": f"{base}/korjournal-server.tar.gz", "sha256": sha("korjournal-server.tar.gz")},
           }
+          # Servrar installerade före 1.1.31 läser nyckeln "pi" vid uppdatering.
+          m["pi"] = m["server"]
           json.dump(m, open("version.json", "w"), indent=1)
           print(json.dumps(m, indent=1))
           PY
@@ -131,7 +136,7 @@ jobs:
           name: korjournal-release
           path: |
             korjournal.apk
-            korjournal-pi.tar.gz
+            korjournal-server.tar.gz
             version.json
 
       - name: Publicera under Releases
@@ -143,17 +148,18 @@ jobs:
 
           Telefon: ladda ner korjournal.apk och öppna filen. Finns appen redan: Inställningar → Uppdateringar.
           Kontrollera efter installationen att Inställningar → Om appen visar ${KJ_VERSION_NAME}.
-          Bilenhet: uppdateras från appen, eller installeras med
-          curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/deploy/bootstrap.sh | sudo bash -s -- --ssid \"…\" --psk \"…\"
-          Instruktioner: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/installation.md"
+          Server: uppdateras med knappen under Mer → Uppdatering, eller installeras med
+          curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/deploy/server/install-lxc.sh | sudo bash
+          Instruktioner: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/server.md"
           if gh release view android-latest >/dev/null 2>&1; then
             gh release edit android-latest --title "Körjournal ${KJ_VERSION_NAME}" --notes "$NOTES" --latest
           else
             gh release create android-latest --target "$GITHUB_SHA" --title "Körjournal ${KJ_VERSION_NAME}" --notes "$NOTES" --latest
           fi
-          # version.json sist, så att appen/bilenheten aldrig ser en version vars filer inte finns ännu.
-          gh release upload android-latest korjournal.apk korjournal-pi.tar.gz --clobber
+          # version.json sist, så att appen/servern aldrig ser en version vars filer inte finns ännu.
+          gh release upload android-latest korjournal.apk korjournal-server.tar.gz --clobber
           gh release upload android-latest version.json --clobber
+          gh release delete-asset android-latest korjournal-pi.tar.gz --yes 2>/dev/null || true
 
   server-image:
     # Serveravbilden (Proxmox/Docker) byggs och röktestas – publiceras inte.
