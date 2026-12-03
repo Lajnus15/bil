@@ -40,6 +40,14 @@ export async function putTrips(trips: Trip[]) {
   await tx.done;
 }
 
+export async function deleteTrips(ids: number[]) {
+  if (!ids.length) return;
+  const d = await db();
+  const tx = d.transaction('trips', 'readwrite');
+  for (const id of ids) await tx.store.delete(id);
+  await tx.done;
+}
+
 export async function getTrip(id: number): Promise<Trip | undefined> {
   return (await db()).get('trips', id);
 }

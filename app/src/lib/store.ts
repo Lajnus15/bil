@@ -7,7 +7,7 @@
 import { signal, computed } from '@preact/signals';
 import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
 import { isNative, Net } from './native';
-import { allAudit, allTrips, clearAudit, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
+import { allAudit, allTrips, clearAudit, deleteTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
 import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, TripEditable, Vehicle } from './types';
 
 export const online = signal<boolean | null>(null);      // kontakt med servern
@@ -41,6 +41,8 @@ export async function loadLocal() {
 interface SyncResponse {
   cursor: string; full: boolean; trips: Trip[]; audit: AuditEntry[]; audit_cursor: number;
   odometer: OdometerReading[]; vehicle: Vehicle; places: Place[];
+  /** Alla resor på servern (från 1.1.33). */
+  trip_ids?: number[];
 }
 
 // Markörerna heter ":server" sedan tiden då appen även kunde synka med en bilenhet.
@@ -61,6 +63,16 @@ async function pullChanges(): Promise<SyncResponse> {
 
 async function ingest(res: SyncResponse) {
   await mergeTrips(res.trips);
+  if (res.trip_ids) {
+    // Telefonens kopia ska spegla servern: glöm resor som inte finns där (t.ex. en resa som bara
+    // den tidigare bilenheten kände till och som aldrig avslutades).
+    const keep = new Set(res.trip_ids);
+    const gone = rawTrips.value.filter((t) => !keep.has(t.id)).map((t) => t.id);
+    if (gone.length) {
+      await deleteTrips(gone);
+      rawTrips.value = rawTrips.value.filter((t) => keep.has(t.id));
+    }
+  }
   await putAudit(res.audit);
   if (res.audit.length) {
     const known = new Set(audit.value.map((a) => a.id));

@@ -100,6 +100,7 @@ def test_sync_full_and_incremental(client, cfg):
     assert first["full"] and len(first["trips"]) == 2
     assert first["vehicle"]["id"] == 1 and isinstance(first["places"], list)
     assert first["audit"] == [] and first["audit_cursor"] == 0
+    assert sorted(first["trip_ids"]) == sorted(t["id"] for t in first["trips"])
     assert all(t["route_preview"] for t in first["trips"])
 
     # Via API med standardöverlapp: ändringar strax efter markören kommer med.

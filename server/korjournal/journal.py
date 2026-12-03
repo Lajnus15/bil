@@ -826,6 +826,8 @@ class Journal:
             "trips": self._merge_view([self._trip_dict(r) for r in rows]),
             "audit": audit,
             "audit_cursor": audit[-1]["id"] if audit else int(audit_after or 0),
+            # Alla resor som finns på servern: appen tar bort lokala kopior av resor som inte finns här.
+            "trip_ids": [r[0] for r in self.conn.execute("SELECT id FROM trips")],
             "odometer": self.list_odometer(),
             "vehicle": self.get_vehicle(),
             "places": self.list_places(),
