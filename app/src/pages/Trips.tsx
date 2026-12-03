@@ -94,7 +94,7 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
         </div>
         <div class="trips-split-map">
           <TripsMap trips={list} fill highlight={hover} />
-          <p class="map-credit">Kartor © OpenStreetMap-bidragsgivare</p>
+          <p class="map-credit">Kartor © Esri, HERE, Garmin, © OpenStreetMap-bidragsgivare</p>
         </div>
       </div>
     </div>
@@ -118,7 +118,7 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
         )}
       </div>
       {view === 'map' ? <TripsMap trips={list} filter={f} filters={filterOptions} onFilter={(v) => go({ filter: v as F })} /> : listView}
-      {view === 'list' && list.length > 0 && <p class="map-credit">Kartor © OpenStreetMap-bidragsgivare</p>}
+      {view === 'list' && list.length > 0 && <p class="map-credit">Kartor © Esri, HERE, Garmin, © OpenStreetMap-bidragsgivare</p>}
     </div>
   );
 }

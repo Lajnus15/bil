@@ -182,7 +182,7 @@ export function PeriodStepper({ year, month, onChange, allowYear = true }: {
       <span class="stepper-label">{label}</span>
       <button class="icon-btn" onClick={() => step(1)} disabled={atEnd} aria-label="Nästa"><IconChevronRight /></button>
       {allowYear && (
-        <button class="stepper-mode" onClick={() => onChange(year, month ? null : (year === now.getFullYear() ? now.getMonth() + 1 : 12))}>
+        <button class="chip-btn" onClick={() => onChange(year, month ? null : (year === now.getFullYear() ? now.getMonth() + 1 : 12))}>
           {month ? 'År' : 'Månad'}
         </button>
       )}
