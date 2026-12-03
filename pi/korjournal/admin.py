@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("rtc-setup", help="aktivera klockmodul DS3231 (snabbare GPS-fix på Pi 4)")
     sub.add_parser("gps-status", help="felsök GPS-mottagaren (USB, gpsd, fix)")
     sub.add_parser("fingerprint", help="visa säkerhetskoden (CA-certifikatets fingeravtryck) för parkoppling av appen")
+    sub.add_parser("rebuild-routes", help="räkna om resornas kartrutter från GPS-punkterna (mjukare kurvor)")
     dp = sub.add_parser("demo", help="fyll en (ny) databas med simulerade resor – endast för test")
     dp.add_argument("--days", type=int, default=30)
     dp.add_argument("--classify", action="store_true", help="klassificera en del av resorna")
@@ -90,6 +91,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Databas klar: {cfg.db_path}")
     elif args.cmd == "revoke-tokens":
         print(f"{revoke_all(conn)} enhet(er) utloggade")
+    elif args.cmd == "rebuild-routes":
+        from .routes_rebuild import STATE_KEY, rebuild_routes
+        n = rebuild_routes(conn, cfg.trip.route_simplify_m)
+        conn.execute("INSERT OR REPLACE INTO uplink_state (k, v) VALUES (?, ?)", (STATE_KEY, str(cfg.trip.route_simplify_m)))
+        print(f"{n} resor fick ny rutt (tolerans {cfg.trip.route_simplify_m:g} m)")
     elif args.cmd == "set-vehicle":
         from .journal import Journal
         changes = {k: v for k, v in {"registration": args.registration, "description": args.description,

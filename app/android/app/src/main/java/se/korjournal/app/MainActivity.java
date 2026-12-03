@@ -15,6 +15,8 @@ public class MainActivity extends BridgeActivity {
         // Egna plugin: säker kommunikation med bilenheten (Wi-Fi/Bluetooth) och självuppdatering.
         registerPlugin(PiPlugin.class);
         registerPlugin(UpdaterPlugin.class);
+        // Telefonen som loggare: beaconen i bilen och telefonens GPS.
+        registerPlugin(BeaconPlugin.class);
         super.onCreate(savedInstanceState);
         takeRoute(getIntent());
     }

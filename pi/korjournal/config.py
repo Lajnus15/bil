@@ -37,6 +37,7 @@ class TripConfig:
     idle_record_interval_s: float = 15.0  # lagringsintervall när bilen står still
     min_trip_distance_m: float = 200.0    # kortare "resor" (t.ex. flytt på parkering) kasseras inte men flaggas
     anchor_max_distance_m: float = 2000.0 # sista kända position används som startpunkt om den är så här nära
+    route_simplify_m: float = 3.0         # tolerans när rutten förenklas (lägre = mjukare kurvor, fler punkter)
 
 
 @dataclass

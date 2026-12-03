@@ -7,6 +7,7 @@ privat med ett tryck och tar fram en körjournal enligt Skatteverkets krav.
 [**Ladda ner appen**](https://github.com/Lajnus15/bil/releases/latest) ·
 [Installation](docs/installation.md) ·
 [Användning](docs/anvandning.md) ·
+[Telefonen som loggare](docs/telefon.md) ·
 [Felsökning](docs/felsokning.md)
 
 <p align="center">
@@ -31,6 +32,8 @@ privat med ett tryck och tar fram en körjournal enligt Skatteverkets krav.
   får en notis om resor att klassificera.
 - **Uppdatering med en knapp**, både för appen och för bilenheten.
 - **Inga konton eller moln.** All data lagras i bilen och i din telefon.
+- **Eller helt utan bilenhet:** lägg en Bluetooth-beacon (t.ex. Minew MBM02) i bilen, så loggar telefonen
+  körningen med sin egen GPS och skickar den till din server. Se [telefonen som loggare](docs/telefon.md).
 
 ## Så fungerar det
 

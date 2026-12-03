@@ -12,6 +12,8 @@ import { IconCheck, IconSatellite, IconShield, IconCar } from '../components/ico
 import { ago, backupTime, dateTime, gpsState, km, MONTHS, periodBounds } from '../lib/format';
 import { lastSync, online, onServerWeb, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
+import { beaconStatus, hasCarUnit, refreshBeacon } from '../lib/beacon';
+import { modeText } from '../components/BeaconCard';
 
 const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -24,6 +26,14 @@ function greeting() {
 function DeviceRows() {
   const [ble, setBle] = useState<BleStatus | null>(null);
   useEffect(() => { if (isNative) Pi.bleStatus().then(setBle).catch(() => setBle(null)); }, []);
+  useEffect(() => {
+    if (!isNative) return;
+    void refreshBeacon();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void refreshBeacon(); }, 10000);
+    return () => clearInterval(t);
+  }, []);
+  const car = hasCarUnit();
+  const bc = beaconStatus.value;
   const u = updatesAvailable.value;
   const net = status.value?.network;
   const bleText = !isNative ? 'I Android-appen'
@@ -32,7 +42,11 @@ function DeviceRows() {
         : lastTransport.value === 'ble' || lastTransport.value === 'btnet' ? 'Ansluten' : ble.associated ? 'Aktiv, synkar automatiskt' : 'Aktiv';
   return (
     <div class="list device-rows">
-      {!onServerWeb.value && <ListRow icon={<IconBluetooth size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
+      {isNative && bc && (bc.address || !car) && <ListRow icon={<IconCar size={18} />}
+        tone={!bc.address || !bc.permissions.background ? 'warn' : bc.mode === 'drive' ? 'ok' : undefined} label="Beacon i bilen"
+        value={!bc.address ? 'Inte kopplad – koppla' : !bc.permissions.background ? 'Plats "Tillåt alltid" saknas' : bc.enabled ? modeText(bc) : 'Pausad'}
+        href="#/settings?visa=beacon" />}
+      {!onServerWeb.value && (!isNative || car) && <ListRow icon={<IconBluetooth size={18} />} tone={ble?.configured ? 'ok' : 'warn'} label="Bluetooth" value={bleText}
         href="#/settings?visa=bluetooth" />}
       {net && <ListRow icon={<IconGlobe size={18} />} tone={net.via === 'bluetooth' || net.via === 'wifi' ? 'ok' : undefined}
         label="Bilenhetens internet" value={viaLabel(net)} href="#/settings?visa=internet" />}

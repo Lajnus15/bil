@@ -27,6 +27,15 @@ class Store:
         self._dirty_stats: TripStats | None = None
         self._last_idle_record: datetime | None = None
         self._last_written_ts: datetime | None = None
+        # Telefoner som loggare: deras rader får id från ``id_base`` och uppåt, så att de aldrig krockar
+        # med id:n som en bilenhet laddar upp till servern (de behåller bilenhetens id:n).
+        self.id_base = 0
+
+    def _next_id(self, table: str) -> int | None:
+        if not self.id_base:
+            return None
+        m = self.conn.execute(f"SELECT MAX(id) FROM {table}").fetchone()[0] or 0
+        return max(self.id_base, m + 1)
 
     # ------------------------------------------------------------------ sessioner
     def start_session(self) -> int:
@@ -117,11 +126,11 @@ class Store:
         with transaction(self.conn):
             self._write_points()
             cur = self.conn.execute(
-                """INSERT INTO trips (status, start_ts, start_lat, start_lon, last_ts, last_lat, last_lon,
+                """INSERT INTO trips (id, status, start_ts, start_lat, start_lon, last_ts, last_lat, last_lon,
                        distance_m, gap_distance_m, moving_s, max_speed)
-                   VALUES ('open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (iso(s.start_ts), s.start_lat, s.start_lon, iso(s.last_ts), s.last_lat, s.last_lon,
-                 s.distance_m, s.gap_distance_m, s.moving_s, s.max_speed),
+                   VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (self._next_id("trips"), iso(s.start_ts), s.start_lat, s.start_lon, iso(s.last_ts), s.last_lat,
+                 s.last_lon, s.distance_m, s.gap_distance_m, s.moving_s, s.max_speed),
             )
             self.trip_id = cur.lastrowid
             log_event(self.conn, "trip_start", f"resa {self.trip_id}")
@@ -140,13 +149,14 @@ class Store:
         self._points = pts
         if not pts:
             return
+        first = self._next_id("gps_points")
         self.conn.executemany(
-            """INSERT INTO gps_points (session_id, ts, lat, lon, speed, heading, alt, hdop, fix_mode, after_gap, synthetic)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            """INSERT INTO gps_points (id, session_id, ts, lat, lon, speed, heading, alt, hdop, fix_mode, after_gap, synthetic)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
-                (self.session_id, iso(p.ts), p.lat, p.lon, p.speed, p.heading, p.alt, p.hdop, p.mode,
-                 int(p.after_gap), int(p.synthetic))
-                for p in self._points
+                (first + i if first is not None else None, self.session_id, iso(p.ts), p.lat, p.lon, p.speed,
+                 p.heading, p.alt, p.hdop, p.mode, int(p.after_gap), int(p.synthetic))
+                for i, p in enumerate(self._points)
             ],
         )
         self._points = []
@@ -168,17 +178,19 @@ class Store:
                 self._update_stats(self._dirty_stats)
             self._dirty_stats = None
 
+    def route_points(self, start_ts: str, end_ts: str) -> list:
+        return self.conn.execute(
+            "SELECT lat, lon FROM gps_points WHERE ts >= ? AND ts <= ? ORDER BY ts", (start_ts, end_ts)).fetchall()
+
     def _close_trip(self, ev: TripEnded) -> None:
         trip_id = self.trip_id
         if trip_id is None:
             return
         s = ev.stats
         row = self.conn.execute("SELECT start_ts FROM trips WHERE id = ?", (trip_id,)).fetchone()
-        pts = self.conn.execute(
-            "SELECT lat, lon FROM gps_points WHERE ts >= ? AND ts <= ? ORDER BY ts",
-            (row["start_ts"], iso(ev.end_ts)),
-        ).fetchall()
-        route = simplify([(p["lat"], p["lon"]) for p in pts] or [(s.start_lat, s.start_lon), (ev.end_lat, ev.end_lon)])
+        pts = self.route_points(row["start_ts"], iso(ev.end_ts))
+        route = simplify([(p["lat"], p["lon"]) for p in pts] or [(s.start_lat, s.start_lon), (ev.end_lat, ev.end_lon)],
+                         self.cfg.trip.route_simplify_m)
         places = self.conn.execute("SELECT * FROM places WHERE active = 1").fetchall()
         sp = match_place(s.start_lat, s.start_lon, places)
         ep = match_place(ev.end_lat, ev.end_lon, places)

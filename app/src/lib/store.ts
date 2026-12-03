@@ -445,6 +445,8 @@ let loopStarted = false;
 export function startSyncLoop() {
   if (loopStarted) { void sync(true); return; }
   loopStarted = true;
+  // Android: beacon-loggningen får serverns adress och inloggning.
+  void import('./beacon').then((b) => b.pushBeaconServer());
   if (!isNative) void api<{ role?: string }>('health').then((h) => { onServerWeb.value = h.role === 'server'; }).catch(() => undefined);
   void loadLocal().then(ingestInbox).then(() => { void openLaunchRoute(); return sync(true); });
   setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, 30000);

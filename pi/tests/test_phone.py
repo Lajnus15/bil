@@ -1,0 +1,205 @@
+"""Telefonen som loggare: punkter från appen → servern detekterar resor med bilenhetens logik."""
+
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from korjournal import phone_ingest
+from korjournal.api.app import create_app
+from korjournal.db import connect, utcnow
+from korjournal.logger.gps_reader import FileSource
+from korjournal.logger.service import LoggerService
+
+from test_uplink import _cfg, _login
+from tracks import Track
+
+
+def _pts(track: Track, seq0: int = 0, acc: float = 5.0) -> list:
+    return [[seq0 + i, int(f.ts.timestamp() * 1000), f.lat, f.lon, f.speed, None, None, acc]
+            for i, f in enumerate(track.fixes)]
+
+
+class Phone:
+    def __init__(self, client: TestClient, device_id="tel-1"):
+        self.c, self.device_id, self.n = client, device_id, 0
+
+    def send(self, key, points, *, start=None, end=False, chunk=300):
+        res = None
+        for i in range(0, max(len(points), 1), chunk):
+            part = points[i:i + chunk]
+            last = i + chunk >= len(points)
+            res = self.c.post("/api/phone/points", json={
+                "device_id": self.device_id, "label": "Testtelefon",
+                "sessions": [{"key": key, "start": start or (points[0][1] if points else None),
+                              "points": part, "end": end and last}]})
+            assert res.status_code == 200, res.text
+        return res.json()
+
+    def session(self, track: Track, end=True):
+        self.n += 1
+        pts = _pts(track)
+        return self.send(f"s{self.n}", pts, end=end)
+
+
+@pytest.fixture
+def server(tmp_path):
+    phone_ingest.reset_cache()
+    cfg = _cfg(tmp_path / "server", "server")
+    return {"cfg": cfg, "client": _login(cfg), "tmp": tmp_path}
+
+
+def _trips(client):
+    return sorted(client.get("/api/trips").json(), key=lambda t: t["start_ts"])
+
+
+def _close(cfg, minutes=20):
+    conn = connect(cfg.db_path)
+    try:
+        return phone_ingest.close_stale_all(conn, cfg, now=utcnow() + timedelta(minutes=minutes))
+    finally:
+        conn.close()
+
+
+def test_requires_login_and_server(tmp_path):
+    cfg = _cfg(tmp_path / "s", "server")
+    assert TestClient(create_app(cfg)).post("/api/phone/points", json={}).status_code == 401
+    vcfg = _cfg(tmp_path / "v", "vehicle")
+    assert _login(vcfg).post("/api/phone/points", json={"device_id": "x", "sessions": []}).status_code == 404
+
+
+def test_trip_same_as_vehicle_unit(server, tmp_path):
+    tr = Track().stand(60).drive(4000).stand(400)
+    Phone(server["client"]).session(tr)
+    trips = _trips(server["client"])
+    assert len(trips) == 1
+    t = trips[0]
+    assert t["id"] >= phone_ingest.ID_BASE
+    assert t["status"] == "closed"
+
+    # Samma spår genom bilenhetens loggtjänst ger samma resa.
+    vcfg = _cfg(tmp_path / "bil", "vehicle")
+    tr.to_jsonl(tmp_path / "t.jsonl")
+    LoggerService(vcfg, FileSource(str(tmp_path / "t.jsonl"))).run()
+    v = _trips(_login(vcfg))[0]
+    for k in ("start_ts", "end_ts"):
+        assert t[k] == v[k]
+    assert abs(t["distance_km"] - v["distance_km"]) < 0.01
+    detail = server["client"].get(f"/api/trips/{t['id']}").json()
+    assert len(detail["route"]) >= 2
+
+
+def test_resend_is_idempotent(server):
+    tr = Track().stand(60).drive(3000).stand(400)
+    pts = _pts(tr)
+    ph = Phone(server["client"])
+    ph.send("a", pts[:2000])
+    ph.send("a", pts[:2000])         # omsändning (svaret kom aldrig fram)
+    ph.send("a", pts, end=True)
+    conn = connect(server["cfg"].db_path)
+    n = conn.execute("SELECT COUNT(*) FROM gps_points").fetchone()[0]
+    assert n == conn.execute("SELECT COUNT(DISTINCT ts) FROM gps_points").fetchone()[0]
+    assert len(_trips(server["client"])) == 1
+
+
+def test_beacon_at_home_without_moving_gives_no_trip(server):
+    tr = Track().stand(3600, jitter_m=4)
+    Phone(server["client"]).session(tr)
+    _close(server["cfg"])
+    assert _trips(server["client"]) == []
+
+
+def test_short_stop_one_trip_long_stop_two(server):
+    tr = Track().stand(30).drive(3000).stand(180).drive(2000).stand(400)
+    ph = Phone(server["client"])
+    ph.session(tr)
+    assert len(_trips(server["client"])) == 1
+
+    tr2 = Track(t=tr.t + timedelta(hours=3), lat=tr.lat, lon=tr.lon).stand(30).drive(3000).stand(420).drive(2000).stand(400)
+    ph.session(tr2)
+    assert len(_trips(server["client"])) == 3
+
+
+def test_stop_where_phone_leaves_car(server):
+    """Telefonen lämnar bilen mitt i ett stopp (sessionen slutar) och kommer tillbaka efter 3 min."""
+    tr = Track().stand(30).drive(3000).stand(60)
+    ph = Phone(server["client"])
+    ph.session(tr)
+    tr2 = Track(t=tr.t + timedelta(minutes=3), lat=tr.lat, lon=tr.lon).stand(10).drive(2000).stand(400)
+    ph.session(tr2)
+    trips = _trips(server["client"])
+    assert len(trips) == 1 and trips[0]["status"] == "closed"
+
+    # Kommer inte tillbaka: resan stängs av servern när sessionen är slut och tiden gått.
+    tr3 = Track(t=tr2.t + timedelta(hours=2), lat=tr2.lat, lon=tr2.lon).stand(10).drive(2000).stand(60)
+    ph.session(tr3)
+    assert _trips(server["client"])[-1]["status"] == "open"
+    assert _close(server["cfg"], minutes=2) == 0      # telefonen hördes nyss av
+    assert _close(server["cfg"]) == 1
+    last = _trips(server["client"])[-1]
+    assert last["status"] == "closed"
+
+
+def test_server_restart_mid_trip(server):
+    tr = Track().stand(30).drive(6000).stand(400)
+    pts = _pts(tr)
+    ph = Phone(server["client"])
+    ph.send("a", pts[:250])
+    phone_ingest.reset_cache()       # servern startas om
+    ph.send("a", pts, end=True)
+    trips = _trips(server["client"])
+    assert len(trips) == 1 and abs(trips[0]["distance_km"] - 6.0) < 0.2
+
+
+def test_offline_upload_later_in_one_go(server):
+    tr = Track().stand(30).drive(3000).stand(400)
+    tr2 = Track(t=tr.t + timedelta(hours=1), lat=tr.lat, lon=tr.lon).stand(30).drive(2000).stand(400)
+    c = server["client"]
+    res = c.post("/api/phone/points", json={"device_id": "tel-1", "sessions": [
+        {"key": "x1", "start": _pts(tr)[0][1], "points": _pts(tr), "end": True},
+        {"key": "x2", "start": _pts(tr2)[0][1], "points": _pts(tr2), "end": True},
+    ]}).json()
+    assert res["acks"] == {"x1": len(tr.fixes) - 1, "x2": len(tr2.fixes) - 1}
+    assert len(_trips(c)) == 2
+    st = c.get("/api/phone/status").json()["devices"][0]
+    assert st["label"] is None and st["current_trip"] is None
+
+
+def test_ids_never_collide_with_vehicle_unit_uplink(server):
+    Phone(server["client"]).session(Track().stand(30).drive(3000).stand(400))
+    conn = connect(server["cfg"].db_path)
+    for table in ("boot_sessions", "gps_points", "trips", "system_events"):
+        lo = conn.execute(f"SELECT MIN(id) FROM {table} WHERE id >= ?", (phone_ingest.ID_BASE,)).fetchone()[0]
+        assert lo is not None, table
+
+
+def test_rebuild_routes_smoother_but_trip_stays_locked(tmp_path):
+    import json
+    import sqlite3
+
+    from korjournal.routes_rebuild import rebuild_if_needed
+
+    vcfg = _cfg(tmp_path / "bil", "vehicle")
+    vcfg.trip.route_simplify_m = 10.0
+    import math
+    from datetime import timedelta as td
+    tr = Track().stand(30)
+    lat0, lon0 = tr.lat, tr.lon
+    for i in range(1, 181):                       # en halvcirkel (rondell/kurva) med 150 m radie
+        a = math.pi * i / 180
+        tr.lat = lat0 + 150 * math.sin(a) / 111320
+        tr.lon = lon0 + 150 * (1 - math.cos(a)) / (111320 * math.cos(math.radians(lat0)))
+        tr.t += td(seconds=1)
+        tr._emit(2.6)
+    tr.drive(1000).stand(400)
+    tr.to_jsonl(tmp_path / "t.jsonl")
+    LoggerService(vcfg, FileSource(str(tmp_path / "t.jsonl"))).run()
+    conn = connect(vcfg.db_path)
+    before = json.loads(conn.execute("SELECT route_polyline FROM trips").fetchone()[0])
+    assert rebuild_if_needed(conn, 0.5) == 1
+    assert rebuild_if_needed(conn, 0.5) is None           # bara en gång per tolerans
+    after = json.loads(conn.execute("SELECT route_polyline FROM trips").fetchone()[0])
+    assert len(after) > len(before)
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE trips SET distance_m = 1")

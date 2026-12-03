@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import L from 'leaflet';
 import { useBaseMap } from '../lib/basemap';
+import { smoothRoute } from '../lib/smooth';
 import 'leaflet/dist/leaflet.css';
 
 /** Karta med körvägen. Kartbilder hämtas från OpenStreetMap via telefonens mobildata
@@ -29,11 +30,11 @@ export function RouteMap({ route, start, end, gaps, stops }: {
     const m = map.current;
     if (!m) return;
     m.eachLayer((l) => { if (!(l instanceof L.TileLayer)) m.removeLayer(l); });
-    const pts: L.LatLngExpression[] = route && route.length ? route : [];
+    const pts: L.LatLngExpression[] = route && route.length ? smoothRoute(route) : [];
     if (start.lat != null && start.lon != null && !pts.length) pts.push([start.lat, start.lon]);
     if (end.lat != null && end.lon != null && pts.length < 2) pts.push([end.lat, end.lon]);
     if (!pts.length) { m.setView([62, 15], 4); return; }
-    const line = L.polyline(pts, { color: '#1f4e79', weight: 5, opacity: 0.85 }).addTo(m);
+    const line = L.polyline(pts, { color: '#1f4e79', weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(m);
     const dot = (p: L.LatLngExpression, color: string, title: string) =>
       L.circleMarker(p, { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).bindTooltip(title).addTo(m);
     // Utan GPS: "sudda" den heldragna linjen och rita en streckad i stället.

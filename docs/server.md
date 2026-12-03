@@ -159,6 +159,12 @@ surfzon eller Bluetooth.
 Funktioner som gäller själva bilenheten fungerar bara när appen har kontakt med den: uppdateringar,
 Bluetooth-inställningar och GPS-frekvens.
 
+## Utan bilenhet: telefonen loggar
+
+Servern kan även ta emot körningar direkt från telefonen. Då ligger en Bluetooth-beacon i bilen, och telefonen
+använder sin egen GPS. Servern räknar ut resorna med samma logik som bilenheten. Läs mer i
+[telefonen som loggare](telefon.md).
+
 ## Webbgränssnitt
 
 Öppna serverns adress i webbläsaren på datorn och logga in med samma lösenord. Hela körjournalen finns där:

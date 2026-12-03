@@ -11,6 +11,8 @@ import { BtInternetCard } from '../components/BtInternet';
 import { ServerCard } from '../components/ServerCard';
 import { ImportCard } from '../components/ImportCard';
 import { MapStyleCard } from '../components/MapStyleCard';
+import { BeaconCard } from '../components/BeaconCard';
+import { hasCarUnit } from '../lib/beacon';
 import { ServerUpdateCard, UpdatesCard } from '../components/Updates';
 import { shareToken } from '../lib/native';
 import { backupTime, dateTime, gpsState, num0, num1 } from '../lib/format';
@@ -217,13 +219,14 @@ function AboutCard() {
     <Card title="Om appen">
       <div class="list">
         <ListRow icon={<IconDownload size={18} />} label="Appen" value={appVersionLabel()} />
-        <ListRow icon={<IconCar size={18} />} label="Bilenheten" value={pi ?? (online.value ? '…' : 'ingen kontakt')} />
+        {(!isNative || hasCarUnit()) && <ListRow icon={<IconCar size={18} />} label="Bilenheten" value={pi ?? (online.value ? '…' : 'ingen kontakt')} />}
       </div>
     </Card>
   );
 }
 
 export function Settings() {
+  const car = hasCarUnit();
   // #/settings?visa=bluetooth eller ?visa=uppdateringar → scrolla till kortet.
   useEffect(() => {
     const target = new URLSearchParams(location.hash.split('?')[1] ?? '').get('visa');
@@ -234,8 +237,8 @@ export function Settings() {
       <PageHeader title="Mer" subtitle="Inställningar, bilenheten och appen." />
       {!onServerWeb.value && <>
         <div id="kort-uppdateringar" class="anchor"><UpdatesCard /></div>
-        <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>
-        <div id="kort-internet" class="anchor"><BtInternetCard /></div>
+        {(!isNative || car) && <div id="kort-bluetooth" class="anchor"><BluetoothCard /></div>}
+        {(!isNative || car) && <div id="kort-internet" class="anchor"><BtInternetCard /></div>}
       </>}
       <div class="cols">
       {onServerWeb.value && <Card title="Server"><p class="hint">Du använder körjournalen på servern (huvudlagret). Bilenhetens
@@ -244,11 +247,12 @@ export function Settings() {
       {onServerWeb.value && <div id="kort-uppdateringar" class="anchor"><ServerUpdateCard /></div>}
       <SyncCard />
       <div id="kort-server" class="anchor"><ServerCard /></div>
+      <div id="kort-beacon" class="anchor"><BeaconCard /></div>
       <VehicleCard />
       <PlacesRow />
       <MapStyleCard />
-      <DeviceCard />
-      <PairingCard />
+      {(!isNative || car) && <DeviceCard />}
+      {car && <PairingCard />}
       <AboutCard />
       </div>
       <button class="btn-ghost danger block logout" onClick={() => { if (confirm('Logga ut från appen? Osynkade ändringar finns kvar i telefonen.')) { setToken(null); void shareToken(null); loggedIn.value = false; } }}>

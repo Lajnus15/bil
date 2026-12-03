@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import L from 'leaflet';
 import { useBaseMap } from '../lib/basemap';
+import { smoothRoute } from '../lib/smooth';
 import 'leaflet/dist/leaflet.css';
 import { TripCard } from './TripCard';
 import { km } from '../lib/format';
@@ -68,7 +69,8 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     }
     for (const t of [...trips].reverse()) {
       const r = routeCache.value[routeKey(t)];
-      const pts = (r?.route?.length ? r.route : t.route ?? t.route_preview) ?? [];
+      const raw = (r?.route?.length ? r.route : t.route ?? t.route_preview) ?? [];
+      const pts = smoothRoute(raw as [number, number][]);
       if (pts.length < 2) continue;
       const color = css(TONE[t.classification] ?? '--muted');
       const line = L.polyline(pts, { color, weight: 4, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(g);

@@ -2,10 +2,12 @@
 import { useState } from 'preact/hooks';
 import { Card, Field, ListRow } from './ui';
 import { IconClock, IconDatabase, IconGlobe } from './icons';
-import { getServer, isNative, lastSource, Pi, saveServer, serverAuthProblem } from '../lib/native';
+import { getPairing, getServer, isNative, lastSource, Pi, saveServer, serverAuthProblem, type ServerConf } from '../lib/native';
+import { setToken } from '../lib/api';
+import { pushBeaconServer } from '../lib/beacon';
 import { ago } from '../lib/format';
 import { clearAudit, kvSet } from '../lib/db';
-import { lastSync, resetServerSync, showToast, sync } from '../lib/store';
+import { lastSync, loggedIn, resetServerSync, showToast, sync } from '../lib/store';
 
 function normalize(u: string) {
   let s = u.trim().replace(/\/+$/, '');
@@ -23,6 +25,22 @@ async function call(url: string, path: string, method = 'GET', json?: unknown) {
   return { status: res.status, data };
 }
 
+/** Ansluter till servern med lösenord och sparar adress och inloggning. Kastar Error med begriplig text. */
+export async function connectServer(rawUrl: string, pw: string): Promise<ServerConf> {
+  const u = normalize(rawUrl);
+  if (!u.startsWith('https://')) throw new Error('Servern måste nås med https://');
+  const h = await call(u, '/api/health').catch(() => { throw new Error('Ingen kontakt med servern – kontrollera adressen och att den nås via internet.'); });
+  if (h.status !== 200 || h.data?.role !== 'server') throw new Error('Adressen svarar men är ingen körjournalserver.');
+  const l = await call(u, '/api/auth/login', 'POST', { password: pw, label: 'app' });
+  if (l.status === 429) throw new Error('För många felaktiga försök – vänta en kvart.');
+  if (l.status !== 200 || !l.data?.token) throw new Error('Fel lösenord.');
+  const s = { url: u, token: l.data.token, pairedAt: new Date().toISOString() };
+  saveServer(s);
+  serverAuthProblem.value = false;
+  void pushBeaconServer();
+  return s;
+}
+
 export function ServerCard() {
   const [server, setServer] = useState(getServer());
   const [url, setUrl] = useState(server?.url ?? '');
@@ -34,19 +52,12 @@ export function ServerCard() {
   async function connect() {
     setBusy(true);
     setErr(null);
-    const u = normalize(url);
     try {
-      if (!u.startsWith('https://')) throw new Error('Servern måste nås med https://');
-      const h = await call(u, '/api/health').catch(() => { throw new Error('Ingen kontakt med servern – kontrollera adressen och att den nås via internet.'); });
-      if (h.status !== 200 || h.data?.role !== 'server') throw new Error('Adressen svarar men är ingen körjournalserver.');
-      const l = await call(u, '/api/auth/login', 'POST', { password: pw, label: 'app' });
-      if (l.status === 429) throw new Error('För många felaktiga försök – vänta en kvart.');
-      if (l.status !== 200 || !l.data?.token) throw new Error('Fel lösenord.');
-      const s = { url: u, token: l.data.token, pairedAt: new Date().toISOString() };
-      saveServer(s);
+      const s = await connectServer(url, pw);
+      // Utan bilenhet är serverns inloggning appens inloggning.
+      if (!getPairing()) setToken(s.token);
       setServer(s);
       setPw('');
-      serverAuthProblem.value = false;
       await resetServerSync();
       showToast('Ansluten till servern – körjournalen hämtas', { tone: 'ok' });
     } catch (e: any) {
@@ -60,6 +71,13 @@ export function ServerCard() {
     if (!confirm('Koppla från servern? Appen synkar då bara med bilenheten igen. Inget raderas på servern.')) return;
     saveServer(null);
     setServer(null);
+    void pushBeaconServer();
+    if (!getPairing()) {
+      // Ingen bilenhet att falla tillbaka på: appen loggas ut.
+      setToken(null);
+      loggedIn.value = false;
+      return;
+    }
     // Bilenhetens ändringslogg blir den som visas igen: hämta om den från början.
     await kvSet('syncCursor', null);
     await kvSet('auditCursor', 0);

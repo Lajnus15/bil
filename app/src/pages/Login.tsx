@@ -5,8 +5,50 @@ import { BluetoothSetup } from '../components/Bluetooth';
 import { appVersionLabel } from '../lib/version';
 import { loggedIn } from '../lib/store';
 import { IconShield, IconWifiOff } from '../components/icons';
+import { connectServer } from '../components/ServerCard';
+import { resetServerSync } from '../lib/store';
 
-type Step = 'search' | 'confirm' | 'notfound' | 'password' | 'bluetooth';
+/** Utan bilenhet (telefonen loggar med en beacon i bilen): appen ansluts direkt till servern. */
+function ServerLogin({ onBack }: { onBack: () => void }) {
+  const [url, setUrl] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function submit(e: Event) {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    try {
+      const s = await connectServer(url, pw);
+      setToken(s.token);
+      await resetServerSync();
+      loggedIn.value = true;
+    } catch (e: any) {
+      setErr(e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} class="card login-card">
+      <p class="small muted">Utan bilenhet loggar telefonen körningarna själv med en beacon i bilen. Resorna sparas på din server.</p>
+      <label class="field">
+        <span class="field-label">Serverns adress</span>
+        <input value={url} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} placeholder="korjournal.exempel.se"
+          inputMode="url" autoCapitalize="none" autoCorrect="off" />
+      </label>
+      <label class="field">
+        <span class="field-label">Lösenord</span>
+        <input type="password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} autoComplete="current-password" />
+      </label>
+      {err && <p class="error small">{err}</p>}
+      <button class="btn-primary block" disabled={busy || !url.trim() || !pw}>{busy ? 'Ansluter…' : 'Anslut'}</button>
+      <button type="button" class="btn-ghost block" onClick={onBack}>Tillbaka till bilenheten</button>
+    </form>
+  );
+}
+
+type Step = 'search' | 'confirm' | 'notfound' | 'password' | 'bluetooth' | 'server';
 
 /** Android-appen: hitta bilenheten och parkoppla (lita på dess certifikat). */
 function Pairing({ onPaired }: { onPaired: () => void }) {
@@ -137,12 +179,16 @@ export function Login() {
       <div class="login-inner">
         <img src="icon.svg" alt="" width={76} height={76} class="login-logo" />
         <h1>Körjournal</h1>
-        <p class="muted">{step === 'password' ? 'Automatisk körjournal för företagsbilen.' : step === 'bluetooth' ? 'Inloggad! Ett sista steg.' : 'Anslut appen till bilenheten.'}</p>
+        <p class="muted">{step === 'password' ? 'Automatisk körjournal för företagsbilen.' : step === 'bluetooth' ? 'Inloggad! Ett sista steg.' : step === 'server' ? 'Anslut appen till servern.' : 'Anslut appen till bilenheten.'}</p>
         {certProblem.value && step !== 'password' && (
           <p class="notice">Bilenhetens certifikat har ändrats (t.ex. efter ominstallation). Parkoppla igen.</p>
         )}
         {step === 'bluetooth' ? <BluetoothSetup onDone={() => { loggedIn.value = true; }} />
-          : step !== 'password' ? <Pairing onPaired={() => setStep('password')} /> : (
+          : step === 'server' ? <ServerLogin onBack={() => setStep('search')} />
+          : step !== 'password' ? <>
+            <Pairing onPaired={() => setStep('password')} />
+            {!certProblem.value && <button class="btn-ghost block" onClick={() => setStep('server')}>Ingen bilenhet? Anslut till servern</button>}
+          </> : (
           <form onSubmit={submit} class="card login-card">
             <label class="field">
               <span class="field-label">Lösenord</span>

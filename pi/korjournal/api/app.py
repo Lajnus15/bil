@@ -175,6 +175,8 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     # ------------------------------------------------------------------ server som huvudlager
     from .uplink_routes import ForwardRecorder, register_uplink
     register_uplink(app, cfg, get_conn, auth, check_password)
+    from .phone_routes import register_phone
+    register_phone(app, cfg, get_conn, auth)
     if cfg.role == "vehicle" and cfg.server_url:
         # Ändringar som appen gör direkt mot bilenheten skickas vidare till servern (korjournal-uplink).
         app.add_middleware(ForwardRecorder, db_path=cfg.db_path)

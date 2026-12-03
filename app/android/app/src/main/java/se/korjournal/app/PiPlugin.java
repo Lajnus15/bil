@@ -367,7 +367,11 @@ public class PiPlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= 33) {
             try {
                 CompanionDeviceManager cdm = getContext().getSystemService(CompanionDeviceManager.class);
-                for (AssociationInfo a : cdm.getMyAssociations()) cdm.disassociate(a.getId());
+                for (AssociationInfo a : cdm.getMyAssociations()) {
+                    // Beaconen i bilen (telefonen som loggare) ska vara kvar.
+                    String mac = a.getDeviceMacAddress() != null ? a.getDeviceMacAddress().toString() : null;
+                    if (!BeaconStore.isBeacon(getContext(), mac)) cdm.disassociate(a.getId());
+                }
             } catch (Exception ignored) { }
         }
         BleStore.clear(getContext());
@@ -476,9 +480,16 @@ public class PiPlugin extends Plugin {
         try {
             CompanionDeviceManager cdm = (CompanionDeviceManager) getContext().getSystemService(Context.COMPANION_DEVICE_SERVICE);
             if (cdm == null) return false;
-            if (Build.VERSION.SDK_INT >= 33) return !cdm.getMyAssociations().isEmpty();
+            if (Build.VERSION.SDK_INT >= 33) {
+                for (AssociationInfo a : cdm.getMyAssociations()) {
+                    String mac = a.getDeviceMacAddress() != null ? a.getDeviceMacAddress().toString() : null;
+                    if (!BeaconStore.isBeacon(getContext(), mac)) return true;
+                }
+                return false;
+            }
             @SuppressWarnings("deprecation") java.util.List<String> a = cdm.getAssociations();
-            return !a.isEmpty();
+            for (String mac : a) if (!BeaconStore.isBeacon(getContext(), mac)) return true;
+            return false;
         } catch (Exception e) {
             return false;
         }
