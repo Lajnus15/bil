@@ -47,6 +47,18 @@ Nya resor är **Ej klassificerade**. Under *Resor → Att göra*, eller direkt p
 
 Råkade du välja fel? Tryck **Ångra** i rutan som visas längst ner.
 
+**Förslag.** När du har kört samma sträcka förut (mellan samma platser, åt något håll) föreslår appen hur resan
+ska klassas: *Förslag: Tjänst · Acme AB – 5 av 5 liknande resor var tjänsteresor*. Tryck **Godkänn** så sparas
+klassificeringen, och för tjänsteresor även syfte, kund och besöksadress från de tidigare resorna. Förslaget
+kräver minst två liknande resor där minst 75 % klassats likadant. Nyare resor väger tyngre. Slutar resan vid en
+sparad kundplats med förvald kund föreslås en tjänsteresa dit även utan tidigare resor. Förslaget sparar aldrig
+något av sig självt.
+
+**Notis efter resan.** Med telefonen som loggare kommer en notis några minuter efter att du parkerat:
+*Ny resa 12,4 km · Kontoret → Acme AB*, med knapparna **Tjänst** och **Privat**, eller **✓ förslaget** när det
+finns ett. Du klassar resan direkt i notisen utan att öppna appen. Notisen kan stängas av under
+**Mer → Beacon i bilen → Notis efter resan**.
+
 Resans sida visar rutten på karta, tid, sträcka och hastighet. Under *Mätarställning och korrigeringar* kan du
 ange mätarställning för resan, rätta adresser, korrigera körsträckan och byta förare.
 

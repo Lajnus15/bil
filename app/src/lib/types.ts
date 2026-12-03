@@ -2,6 +2,16 @@ export type Classification = 'unclassified' | 'business' | 'private';
 
 export interface LatLon { lat: number | null; lon: number | null }
 
+/** Förslag på klassificering utifrån tidigare liknande resor (servern, från 1.1.34). */
+export interface Suggestion {
+  classification: 'business' | 'private';
+  purpose: string | null;
+  customer: string | null;
+  visit_address: string | null;
+  confidence: number | null;
+  basis: string;
+}
+
 export interface Trip {
   id: number;
   status: 'open' | 'closed';
@@ -46,6 +56,7 @@ export interface Trip {
   /** Sammanslagen resa: delarna och stoppen mellan dem. */
   parts?: { id: number; start_ts: string; end_ts: string; distance_km: number }[] | null;
   stops?: { start_ts: string; end_ts: string; lat: number; lon: number; address: string | null; place: string | null }[] | null;
+  suggestion?: Suggestion | null;
   /** Sträckor utan GPS (t.ex. tunnel): [lat1, lon1, lat2, lon2]. */
   gaps?: [number, number, number, number][] | null;
 }

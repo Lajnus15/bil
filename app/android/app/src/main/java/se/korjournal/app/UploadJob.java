@@ -9,6 +9,7 @@ public class UploadJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
             boolean ok = PhoneUploader.upload(this);
+            if (ok) TripNotifier.check(this);
             jobFinished(params, !ok && PhoneUploader.configured(this));
         }, "korjournal-upload").start();
         return true;

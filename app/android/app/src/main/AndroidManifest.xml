@@ -46,6 +46,21 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Notisen efter en resa: hämtar nya resor, och knapparna Tjänst/Privat. -->
+        <service
+            android:name=".TripCheckJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".TripActionReceiver"
+            android:exported="false" />
+
+        <!-- Kontroll av loggningen (behörigheter, Bluetooth, uppladdning) två gånger per dygn. -->
+        <service
+            android:name=".HealthJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -76,6 +91,8 @@
     <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Kontrollen av loggningen fortsätter efter omstart av telefonen -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
     <!-- Uppdatering av appen inifrån appen -->

@@ -174,6 +174,10 @@ public class DriveService extends Service {
         if (o.modeChanged || appliedMode != logic.mode) {
             Log.i(TAG, "Läge: " + logic.mode);
             if (o.modeChanged && logic.mode == DriveLogic.Mode.LISTEN) uploadAsync(false);
+            // Bilen har stannat: servern avslutar resan efter några minuters stillastående – visa notisen då.
+            if (appliedMode == DriveLogic.Mode.DRIVE && logic.mode != DriveLogic.Mode.DRIVE) {
+                TripNotifier.scheduleCheck(this, 7 * 60_000, 0);
+            }
             applyMode();
             updateNotification();
         }
@@ -250,6 +254,8 @@ public class DriveService extends Service {
     }
 
     private void shutdown() {
+        // Beaconen har försvunnit: servern avslutar resan när bilen stått still en stund – visa notisen då.
+        TripNotifier.scheduleCheck(this, 16 * 60_000, 0);
         try { lm.removeUpdates(listener); } catch (Exception ignored) { }
         disarmMotion();
         handler.removeCallbacks(tick);

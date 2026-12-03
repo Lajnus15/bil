@@ -5,7 +5,7 @@ import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, Icon
 import { date, dateTime, duration, km, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
-import { audit, fetchTripDetail, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending } from '../lib/store';
+import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending } from '../lib/store';
 import { MergeCard, StopsCard } from '../components/Merge';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
@@ -113,6 +113,17 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     if (c === 'business') setTimeout(() => purposeRef.current?.focus(), 250);
   }
 
+  const suggestion = suggestionFor(trip);
+
+  async function acceptIt() {
+    if (!suggestion) return;
+    const ch = suggestionChanges(trip!, suggestion);
+    const next = { ...form!, ...Object.fromEntries(Object.entries(ch).map(([k, v]) => [k, v ?? ''])) } as Form;
+    setForm(next);
+    await acceptSuggestion(cached!, suggestion);
+    if (suggestion.classification === 'business' && !next.purpose) setTimeout(() => purposeRef.current?.focus(), 250);
+  }
+
   async function save(f: Form = form!) {
     const ch = diff(trip!, f);
     if (!Object.keys(ch).length) return;
@@ -170,6 +181,14 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
         <MergeCard trip={trip} onMerge={() => void mergeWithNext(trip.id)} />
 
         <Card title="Typ av resa">
+          {suggestion && c === 'unclassified' && (
+            <div class={`suggest ${suggestion.classification}`}>
+              <span class="suggest-text">Förslag: <strong>{suggestion.classification === 'business' ? 'Tjänsteresa' : 'Privatresa'}
+                {[suggestion.customer, suggestion.purpose].filter(Boolean).length ? ` · ${[suggestion.customer, suggestion.purpose].filter(Boolean).join(', ')}` : ''}</strong>
+                <span class="suggest-basis">{suggestion.basis}</span></span>
+              <button class="suggest-btn" onClick={() => void acceptIt()}><IconCheck size={16} />Godkänn</button>
+            </div>
+          )}
           <div class="class-picker">
             <button class={`class-opt business ${c === 'business' ? 'on' : ''}`} onClick={() => classify('business')}>
               <IconBriefcase size={22} /><span>Tjänst</span>{c === 'business' && <IconCheck size={18} class="opt-check" />}

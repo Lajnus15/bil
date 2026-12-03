@@ -172,7 +172,16 @@ class Journal:
         sql = self._TRIP_SQL + " WHERE " + " AND ".join(where)
         sql += " ORDER BY t.start_ts DESC LIMIT ? OFFSET ?"
         rows = self.conn.execute(sql, args + [limit, offset]).fetchall()
-        return self._merge_view([self._trip_dict(r) for r in rows])
+        return self._with_suggestions(self._merge_view([self._trip_dict(r) for r in rows]))
+
+    def _with_suggestions(self, trips: list[dict]) -> list[dict]:
+        """Förslag på klassificering för oklassade, avslutade resor (se ``suggest``)."""
+        from .suggest import suggestions
+        ids = [t["id"] for t in trips if t["status"] == "closed" and t["classification"] == "unclassified"]
+        found = suggestions(self.conn, ids) if ids else {}
+        for t in trips:
+            t["suggestion"] = found.get(t["id"])
+        return trips
 
     def get_trip(self, trip_id: int, include_route: bool = True) -> dict:
         r = self.conn.execute(self._TRIP_SQL + " WHERE t.id = ?", (trip_id,)).fetchone()
@@ -183,7 +192,7 @@ class Journal:
             # Öppen resa: rutt från rådata.
             pts = self.trip_points(trip_id)
             trip["route"] = [[p["lat"], p["lon"]] for p in pts[:: max(1, len(pts) // 500)]]
-        trip = self._merge_view([trip], include_route)[0]
+        trip = self._with_suggestions(self._merge_view([trip], include_route))[0]
         if include_route:
             trip["gaps"] = self._gaps(trip["start_ts"], trip["end_ts"])
         est = self.estimate_odometers(int(trip["start_ts"][:4]))
@@ -804,6 +813,7 @@ class Journal:
         GPS-tid (last_ts) och serverns klocka kan skilja något; dubbletter är ofarliga.
         """
         from datetime import timedelta, timezone
+        from .suggest import suggestions
 
         now = datetime.now(timezone.utc)
         cursor = iso(now)
@@ -828,6 +838,8 @@ class Journal:
             "audit_cursor": audit[-1]["id"] if audit else int(audit_after or 0),
             # Alla resor som finns på servern: appen tar bort lokala kopior av resor som inte finns här.
             "trip_ids": [r[0] for r in self.conn.execute("SELECT id FROM trips")],
+            # Förslag för alla oklassade resor, alltid kompletta (de ändras när andra resor klassas).
+            "suggestions": {str(k): v for k, v in suggestions(self.conn).items()},
             "odometer": self.list_odometer(),
             "vehicle": self.get_vehicle(),
             "places": self.list_places(),

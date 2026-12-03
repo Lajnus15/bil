@@ -74,11 +74,27 @@ bågar. Därför ser rondeller och kurvor mjuka ut. Sträckan beräknas alltid f
 korjournal-admin rebuild-routes
 ```
 
+## Kontroll av loggningen
+
+Android kan tyst stoppa loggningen: en behörighet tas bort när appen inte öppnats på ett tag, Bluetooth eller
+platstjänster stängs av, eller inloggningen mot servern går ut. Appen kontrollerar därför loggningen:
+
+- **Översikten** visar *Loggningen kan ha stannat* med en knapp per problem som öppnar rätt inställning.
+- **Mer → Beacon i bilen → Kontroll av loggningen** visar även mindre allvarliga saker, t.ex. att Android kan
+  pausa appen när den inte används (stäng av *Pausa appaktivitet om den inte används*) eller att beaconen inte
+  setts på en vecka (batteriet kan vara slut).
+- Två gånger per dygn kontrolleras samma sak i bakgrunden. Hindrar något loggningen kommer en notis, högst en gång
+  per dygn för samma problem.
+
+Kontrollen varnar bland annat när beaconen har synts men inget kommit fram till servern sedan dess, när punkter
+väntat på uppladdning i flera timmar och när kopplingen till beaconen försvunnit.
+
 ## Felsökning
 
 | Problem | Gör så här |
 |---|---|
-| Ingen resa loggas | Kontrollera under **Mer → Beacon i bilen** att alla rader är gröna, särskilt *Plats när appen är stängd* och *Batterioptimering* |
+| Ingen resa loggas | Kontrollera under **Mer → Beacon i bilen** att alla rader är gröna, särskilt *Plats när appen är stängd* och *Batterioptimering*, och åtgärda det som står under *Kontroll av loggningen* |
+| Ingen notis efter resan | Notiser måste vara tillåtna, och *Notis efter resan* påslaget. Notisen kommer när servern avslutat resan, några minuter efter att bilen stannat |
 | Beaconen syns inte i listan | Väck den: håll knappen intryckt någon sekund, eller byt batteri. Ha den nära telefonen |
 | Samsung, Xiaomi, Huawei m.fl. stoppar appen | Tillverkarens egna batterisparlägen: sätt Körjournal som *Aldrig vilande* eller *Utan begränsningar* i telefonens batteriinställningar |
 | *Punkter väntar på nät* | Telefonen har inte nått servern. De skickas automatiskt när den får nät; tryck på raden för att försöka direkt |

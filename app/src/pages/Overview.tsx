@@ -10,14 +10,32 @@ import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
 import { ago, backupTime, dateTime, km, MONTHS, periodBounds } from '../lib/format';
 import { lastSync, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
-import { beaconStatus, refreshBeacon } from '../lib/beacon';
-import { modeText } from '../components/BeaconCard';
+import { beaconStatus, fixProblem, refreshBeacon, seriousProblems } from '../lib/beacon';
+import { FIX, modeText } from '../components/BeaconCard';
+import { IconAlert } from '../components/icons';
+import { showToast } from '../lib/store';
 
 const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function greeting() {
   const h = new Date().getHours();
   return h < 5 ? 'God natt' : h < 10 ? 'God morgon' : h < 18 ? 'Hej' : 'God kväll';
+}
+
+/** Varning när något hindrar telefonen från att logga (borttagen behörighet, Bluetooth av, uppladdning som inte går fram). */
+function LoggingWarning() {
+  const list = seriousProblems(beaconStatus.value);
+  if (!isNative || !list.length || !beaconStatus.value?.address) return null;
+  const fix = (code: Parameters<typeof fixProblem>[0]) =>
+    fixProblem(code).catch((e: any) => { if (e?.code !== 'CANCELLED') showToast(e?.message ?? String(e), { tone: 'warn' }); });
+  return (
+    <Card title={<span class="warn-title"><IconAlert size={18} />Loggningen kan ha stannat</span>}>
+      <div class="list">
+        {list.map((p) => <ListRow key={p.code} tone="warn" icon={<IconAlert size={18} />} label={p.text}
+          value={FIX[p.code]} onClick={FIX[p.code] ? () => void fix(p.code) : () => { location.hash = '#/settings?visa=beacon'; }} />)}
+      </div>
+    </Card>
+  );
 }
 
 /** Genvägar till beaconen och uppdateringar (finns under Mer). */
@@ -33,7 +51,7 @@ function DeviceRows() {
   return (
     <div class="list device-rows">
       {isNative && bc && <ListRow icon={<IconCar size={18} />}
-        tone={!bc.address || !bc.permissions.background ? 'warn' : bc.mode === 'drive' ? 'ok' : undefined} label="Beacon i bilen"
+        tone={!bc.address || !bc.permissions.background || seriousProblems(bc).length ? 'warn' : bc.mode === 'drive' ? 'ok' : undefined} label="Beacon i bilen"
         value={!bc.address ? 'Inte kopplad – koppla' : !bc.permissions.background ? 'Plats "Tillåt alltid" saknas' : bc.enabled ? modeText(bc) : 'Pausad'}
         href="#/settings?visa=beacon" />}
       <ListRow icon={<IconDownload size={18} />} tone={u.app || u.server ? 'warn' : 'ok'} label="Uppdateringar"
@@ -80,6 +98,8 @@ export function Overview() {
             <div class="hero-sub">{mSum.trips} resor · {km(mSum.business_km)} i tjänsten</div>
             <SplitBar data={{ business: mSum.business_km, private: mSum.private_km, unclassified: mSum.unclassified_km }} />
           </section>
+
+          <LoggingWarning />
 
           {current && (
             <Card title={<span class="live"><span class="live-dot" />Pågående resa</span>}>

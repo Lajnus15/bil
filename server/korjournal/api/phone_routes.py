@@ -1,6 +1,7 @@
 """Telefonen som loggare (beacon i bilen): mottagning av telefonens GPS-punkter på servern.
 
 * ``POST /api/phone/points`` – punkter i sessioner från appen (inloggad), idempotent per löpnummer.
+* ``GET  /api/phone/trips``  – nyss avslutade resor från telefonen med förslag (notisen efter en resa).
 * ``GET  /api/phone/status`` – telefonernas läge och pågående resa (webben och appen).
 """
 
@@ -34,6 +35,10 @@ def register_phone(app, cfg, get_conn, auth) -> None:
             return await run_in_threadpool(phone_ingest.ingest, conn, cfg, body)
         except (ValueError, KeyError, TypeError) as exc:
             raise HTTPException(422, str(exc)) from None
+
+    @app.get("/api/phone/trips", dependencies=auth)
+    def phone_trips(device_id: str, after_id: int | None = None, conn: sqlite3.Connection = Depends(get_conn)):
+        return phone_ingest.recent_trips(conn, device_id, after_id, cfg.timezone)
 
     @app.get("/api/phone/status", dependencies=auth)
     def phone_status(conn: sqlite3.Connection = Depends(get_conn)):

@@ -25,6 +25,7 @@ import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -59,6 +60,8 @@ public class BeaconPlugin extends Plugin {
                 });
         associateLauncher = getBridge().registerForActivityResult(
                 new ActivityResultContracts.StartIntentSenderForResult(), this::onAssociateResult);
+        HealthCheck.schedule(getContext());
+        executor.execute(() -> TripNotifier.init(getContext()));
     }
 
     // ------------------------------------------------------------------ status
@@ -93,6 +96,16 @@ public class BeaconPlugin extends Plugin {
             ret.put("lastUpload", BeaconStore.lastUpload(c));
             ret.put("lastError", BeaconStore.lastError(c));
             ret.put("pendingPoints", DriveDb.get(c).pendingPoints());
+            ret.put("tripNotifications", TripNotifier.enabled(c));
+            JSArray problems = new JSArray();
+            for (HealthCheck.Problem p : HealthCheck.problems(c)) {
+                JSObject o = new JSObject();
+                o.put("code", p.code);
+                o.put("text", p.text);
+                o.put("serious", p.serious);
+                problems.put(o);
+            }
+            ret.put("problems", problems);
             DriveLogic l = DriveService.live;
             ret.put("mode", l == null ? "off" : l.mode.name().toLowerCase());
             if (l != null && l.mode == DriveLogic.Mode.DRIVE) {
@@ -132,6 +145,45 @@ public class BeaconPlugin extends Plugin {
             ret.put("error", BeaconStore.lastError(getContext()));
             call.resolve(ret);
         });
+    }
+
+    /** Notisen efter varje resa (med knapparna Tjänst/Privat). */
+    @PluginMethod
+    public void setTripNotifications(PluginCall call) {
+        TripNotifier.setEnabled(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", true)));
+        call.resolve();
+    }
+
+    /** Resan har klassats i appen: ta bort notisen om den. */
+    @PluginMethod
+    public void dismissTrip(PluginCall call) {
+        Long id = call.getLong("id");
+        if (id != null) TripNotifier.dismiss(getContext(), id);
+        call.resolve();
+    }
+
+    /** Öppnar inställningen som åtgärdar ett problem från kontrollen av loggningen. */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        String what = call.getString("what", "app");
+        Uri pkg = Uri.parse("package:" + getContext().getPackageName());
+        Intent i;
+        switch (what) {
+            case "autorevoke": i = new Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, pkg); break;
+            case "bluetooth": i = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS); break;
+            case "gps": i = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS); break;
+            case "notifications":
+                i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+                break;
+            default: i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg);
+        }
+        try {
+            getActivity().startActivity(i);
+        } catch (Exception e) {
+            try { getActivity().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)); } catch (Exception ignored) { }
+        }
+        call.resolve();
     }
 
     // ------------------------------------------------------------------ behörigheter

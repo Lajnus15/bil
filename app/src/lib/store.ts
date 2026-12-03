@@ -8,7 +8,8 @@ import { signal, computed } from '@preact/signals';
 import { api, ApiError, clientId, getToken, NetworkError, uuid } from './api';
 import { isNative, Net } from './native';
 import { allAudit, allTrips, clearAudit, deleteTrips, kvGet, kvSet, outboxAll, outboxDelete, outboxPut, putAudit, putTrips } from './db';
-import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Trip, TripEditable, Vehicle } from './types';
+import type { AuditEntry, OdometerReading, Op, OpKind, Place, Status, Suggestion, Trip, TripEditable, Vehicle } from './types';
+import { Beacon } from './beacon';
 
 export const online = signal<boolean | null>(null);      // kontakt med servern
 export const loggedIn = signal<boolean>(!!getToken());
@@ -27,6 +28,8 @@ export const audit = signal<AuditEntry[]>([]);
 export const odometerReadings = signal<OdometerReading[]>([]);
 export const vehicle = signal<Vehicle | null>(null);
 export const places = signal<Place[]>([]);
+/** Förslag på klassificering för oklassade resor (trip-id → förslag), alltid kompletta från servern. */
+export const suggestions = signal<Record<string, Suggestion>>({});
 
 export async function loadLocal() {
   outbox.value = await outboxAll();
@@ -36,6 +39,7 @@ export async function loadLocal() {
   odometerReadings.value = (await kvGet<OdometerReading[]>('odometer:all')) ?? [];
   vehicle.value = (await kvGet<Vehicle>('vehicle')) ?? null;
   places.value = (await kvGet<Place[]>('places')) ?? [];
+  suggestions.value = (await kvGet<Record<string, Suggestion>>('suggestions')) ?? {};
 }
 
 interface SyncResponse {
@@ -43,6 +47,8 @@ interface SyncResponse {
   odometer: OdometerReading[]; vehicle: Vehicle; places: Place[];
   /** Alla resor på servern (från 1.1.33). */
   trip_ids?: number[];
+  /** Förslag för alla oklassade resor (från 1.1.34). */
+  suggestions?: Record<string, Suggestion>;
 }
 
 // Markörerna heter ":server" sedan tiden då appen även kunde synka med en bilenhet.
@@ -81,6 +87,10 @@ async function ingest(res: SyncResponse) {
   await kvSet('odometer:all', res.odometer);
   await kvSet('vehicle', res.vehicle);
   await kvSet('places', res.places);
+  if (res.suggestions) {
+    await kvSet('suggestions', res.suggestions);
+    suggestions.value = res.suggestions;
+  }
   odometerReadings.value = res.odometer;
   vehicle.value = res.vehicle;
   places.value = res.places;
@@ -199,6 +209,10 @@ async function enqueue(kind: OpKind, payload: Record<string, any>, extra: Partia
 }
 
 export function saveTrip(t: Trip, changes: Partial<TripEditable>, reason?: string) {
+  // Resan är klassad: notisen om den i telefonen behövs inte längre.
+  if (isNative && changes.classification && changes.classification !== 'unclassified') {
+    Beacon.dismissTrip({ id: t.id }).catch(() => undefined);
+  }
   // Basrevision = senaste kända serverversion; servern slår ihop ändringar i olika fält.
   return enqueue('trip_patch', { changes, reason: reason || null }, { trip_id: t.id, base_revision: t.revision });
 }
@@ -439,6 +453,34 @@ export function showToast(text: string, opts: Omit<ToastMsg, 'id' | 'text'> = {}
   clearTimeout(toastTimer);
   toast.value = { id: Date.now(), text, ...opts };
   toastTimer = setTimeout(() => { toast.value = null; }, opts.action ? 5000 : 2600);
+}
+
+/** Förslaget för en oklassad, avslutad resa (eller null). */
+export function suggestionFor(t: Trip): Suggestion | null {
+  if (t.status !== 'closed' || t.classification !== 'unclassified') return null;
+  return suggestions.value[String(t.id)] ?? t.suggestion ?? null;
+}
+
+/** Ändringarna som ett godkänt förslag ger: klassificering, och kund/ärende/adress där de saknas. */
+export function suggestionChanges(t: Trip, s: Suggestion): Partial<TripEditable> {
+  const ch: Partial<TripEditable> = { classification: s.classification };
+  if (s.classification === 'business') {
+    if (s.purpose && !t.purpose) ch.purpose = s.purpose;
+    if (s.customer && !t.customer) ch.customer = s.customer;
+    if (s.visit_address && !t.visit_address) ch.visit_address = s.visit_address;
+  }
+  return ch;
+}
+
+/** Godkänn förslaget med ett tryck (kan ångras). */
+export async function acceptSuggestion(t: Trip, s: Suggestion) {
+  const op = await saveTrip(t, suggestionChanges(t, s));
+  const label = s.classification === 'private' ? 'Privatresa' : 'Tjänsteresa' + (s.customer ? ` · ${s.customer}` : '');
+  showToast(online.value ? `Sparad: ${label}` : `${label} – synkas vid kontakt med servern`, {
+    tone: 'ok',
+    action: { label: 'Ångra', run: () => void undoOp(op, t) },
+  });
+  return op;
 }
 
 /** Snabbklassificering från listan, med möjlighet att ångra. */

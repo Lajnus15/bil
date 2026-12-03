@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, ListRow } from './ui';
 import { IconAlert, IconBell, IconBluetooth, IconCar, IconClock, IconPower, IconSatellite, IconUpload } from './icons';
-import { Beacon, beaconStatus, pushBeaconServer, refreshBeacon, type BeaconStatus } from '../lib/beacon';
+import { Beacon, beaconStatus, fixProblem, pushBeaconServer, refreshBeacon, type BeaconStatus } from '../lib/beacon';
 import { isNative } from '../lib/native';
 import { ago } from '../lib/format';
 import { showToast } from '../lib/store';
@@ -12,6 +12,13 @@ const MODE: Record<BeaconStatus['mode'], string> = {
   listen: 'Nära bilen – loggar när bilen rullar',
   rest: 'Nära bilen – vilar tills telefonen rör sig',
   drive: 'Resa pågår',
+};
+
+/** Knapptext för att åtgärda ett problem (saknas = inget att trycka på). */
+export const FIX: Partial<Record<string, string>> = {
+  location: 'Tryck för att tillåta', background: 'Tryck och välj "Tillåt alltid"', notifications: 'Tryck för att tillåta',
+  battery: 'Tryck och välj "Tillåt"', autorevoke: 'Tryck och stäng av "Pausa appaktivitet"', bluetooth: 'Tryck för att slå på',
+  gps: 'Tryck för att slå på', beacon: 'Tryck för att koppla beaconen igen', upload: 'Tryck för att försöka igen',
 };
 
 export function modeText(st: BeaconStatus) {
@@ -49,6 +56,8 @@ export function BeaconCard() {
   }
 
   const p = st.permissions;
+  // Problem som raderna ovan inte redan visar (behörigheterna har egna rader).
+  const extra = (st.problems ?? []).filter((x) => !['location', 'background', 'notifications', 'battery'].includes(x.code));
   const ready = p.location && p.background && !!st.address;
 
   return (
@@ -82,7 +91,22 @@ export function BeaconCard() {
               st.lastUpload ? `Allt skickat · ${ago(new Date(st.lastUpload).toISOString())}` : 'Inget att skicka än'}
             onClick={() => void run(async () => { const r = await Beacon.uploadNow(); if (!r.ok && r.error) throw new Error(r.error); }, 'Skickat')} />
         </>}
+        {st.address && st.tripNotifications !== undefined && (
+          <ListRow icon={<IconBell size={18} />} label="Notis efter resan"
+            value={st.tripNotifications ? 'På – klassa resan direkt med Tjänst eller Privat i notisen' : 'Av – tryck för att slå på'}
+            onClick={() => void run(() => Beacon.setTripNotifications({ enabled: !st.tripNotifications }),
+              st.tripNotifications ? 'Notisen efter resan är avstängd' : 'Notisen efter resan är på')} />
+        )}
       </div>
+      {extra.length > 0 && <>
+        <h3 class="sub-head">Kontroll av loggningen</h3>
+        <div class="list">
+          {extra.map((pr) => (
+            <ListRow key={pr.code} icon={<IconAlert size={18} />} tone={pr.serious ? 'warn' : undefined} label={pr.text}
+              value={FIX[pr.code]} onClick={FIX[pr.code] ? () => void run(() => fixProblem(pr.code)) : undefined} />
+          ))}
+        </div>
+      </>}
       {st.address && !ready && <p class="gps-problem"><IconAlert size={16} /> Loggningen startar inte automatiskt förrän plats är tillåten "alltid".</p>}
       {st.address && <>
         <p class="small muted">Tips: sänk beaconens sändstyrka i Minews app <em>BeaconSET+</em> (t.ex. −8 dBm eller lägre), så att den

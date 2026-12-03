@@ -6,10 +6,17 @@ import { signal } from '@preact/signals';
 import { getServer, isNative } from './native';
 
 export interface BeaconPerms { location: boolean; background: boolean; notifications: boolean; battery: boolean }
+export type ProblemCode = 'location' | 'background' | 'notifications' | 'battery' | 'autorevoke' | 'bluetooth' | 'gps'
+  | 'beacon' | 'upload' | 'silent';
+export interface BeaconProblem { code: ProblemCode; text: string; serious: boolean }
 export interface BeaconStatus {
   supported: boolean; address: string | null; name: string | null; enabled: boolean; serverConfigured: boolean;
   permissions: BeaconPerms; lastSeen: number; lastUpload: number; lastError: string | null; pendingPoints: number;
   mode: 'off' | 'listen' | 'drive' | 'rest';
+  /** Notisen efter varje resa (från 1.1.34). */
+  tripNotifications?: boolean;
+  /** Det som hindrar loggningen (kontrollen av loggningen, från 1.1.34). */
+  problems?: BeaconProblem[];
   drive?: { start: number; distanceM: number };
 }
 
@@ -24,6 +31,9 @@ interface BeaconPluginApi {
   openAppSettings(): Promise<void>;
   associate(): Promise<{ address: string; name: string | null; observing: boolean }>;
   disassociate(): Promise<void>;
+  setTripNotifications(o: { enabled: boolean }): Promise<void>;
+  dismissTrip(o: { id: number }): Promise<void>;
+  openSettings(o: { what: string }): Promise<void>;
 }
 
 export const Beacon = registerPlugin<BeaconPluginApi>('Beacon');
@@ -52,3 +62,31 @@ function deviceLabel() {
   return m ? m[1].trim().slice(0, 40) : 'Telefon';
 }
 
+
+/** Åtgärdar ett problem från kontrollen av loggningen: frågar om behörighet eller öppnar rätt inställning. */
+export async function fixProblem(code: ProblemCode): Promise<void> {
+  const st = beaconStatus.value;
+  switch (code) {
+    case 'location': await Beacon.requestPermissions(); break;
+    case 'background': await (st?.permissions.location ? Beacon.requestBackgroundLocation() : Beacon.requestPermissions()); break;
+    case 'notifications':
+      // Har notiser nekats två gånger frågar Android inte igen – då öppnas inställningen.
+      if (!(await Beacon.requestPermissions()).notifications) await Beacon.openSettings({ what: 'notifications' });
+      break;
+    case 'battery': await Beacon.requestBatteryExemption(); break;
+    case 'autorevoke': case 'bluetooth': case 'gps': await Beacon.openSettings({ what: code }); break;
+    case 'beacon': await Beacon.associate(); break;
+    case 'upload': {
+      const r = await Beacon.uploadNow();
+      if (!r.ok && r.error) throw new Error(r.error);
+      break;
+    }
+    default: location.hash = '#/settings?visa=beacon';
+  }
+  await refreshBeacon();
+}
+
+/** Problem som stoppar loggningen (visas i översikten). */
+export function seriousProblems(st: BeaconStatus | null): BeaconProblem[] {
+  return st?.problems?.filter((p) => p.serious) ?? [];
+}

@@ -313,6 +313,34 @@ def status(conn: sqlite3.Connection) -> list[dict]:
             for r in rows]
 
 
+def recent_trips(conn: sqlite3.Connection, device_id: str, after_id: int | None, tz: str = "Europe/Stockholm") -> dict:
+    """Resor från telefonen som avslutats efter ``after_id``, med förslag – för notisen efter en resa.
+
+    Utan ``after_id`` (första gången) skickas inga resor, bara högsta id:t, så att telefonen inte
+    visar notiser för gamla resor."""
+    from .journal import Journal
+    dev = conn.execute("SELECT open_trip_id FROM phone_devices WHERE device_id = ?", (device_id,)).fetchone()
+    max_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM trips WHERE status = 'closed'").fetchone()[0]
+    out = {"max_id": max_id, "open_trip_id": dev["open_trip_id"] if dev else None, "trips": []}
+    if after_id is None:
+        return out
+    rows = conn.execute(
+        """SELECT t.id FROM trips t
+           WHERE t.status = 'closed' AND t.id > ? AND t.closed_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days')
+             AND NOT EXISTS (SELECT 1 FROM trip_merges m WHERE m.trip_id = t.id AND m.removed_at IS NULL)
+             AND EXISTS (SELECT 1 FROM gps_points p JOIN phone_sessions s ON s.boot_session_id = p.session_id
+                         AND s.device_id = ? WHERE p.ts >= t.start_ts AND p.ts <= t.end_ts)
+           ORDER BY t.id LIMIT 10""", (int(after_id), device_id)).fetchall()
+    j = Journal(conn, tz)
+    for (tid,) in rows:
+        t = j.get_trip(tid, include_route=False)
+        out["trips"].append({k: t.get(k) for k in (
+            "id", "start_ts", "end_ts", "distance_km", "duration_s", "start_place", "end_place",
+            "start_address", "end_address", "classification", "purpose", "customer", "visit_address",
+            "revision", "suggestion")})
+    return out
+
+
 def reset_cache() -> None:
     """Tester: glöm detektorerna i minnet (som en omstart av servern)."""
     with _lock:

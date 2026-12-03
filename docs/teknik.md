@@ -53,6 +53,21 @@ flowchart TB
   laddas upp i omgångar (`UploadJob` försöker igen när nätet kommer tillbaka).
 - Servern tar emot punkterna **idempotent**: redan mottagna löpnummer hoppas över, så omsändningar dubblerar inget.
   Högst en punkt per 0,2 s sparas. En bakgrundstråd stänger resor när telefonen varit tyst en stund.
+- **Notis efter resan:** när bilen stannat eller beaconen försvunnit schemalägger telefonen `TripCheckJob`, som
+  frågar `GET /api/phone/trips?device_id=…&after_id=…` (försöker igen var 5:e minut så länge resan är öppen).
+  Knapparna i notisen hanteras av `TripActionReceiver`, som skickar `PATCH /api/trips/{id}` med eget `op_id` och
+  resans revision.
+- **Kontroll av loggningen:** `HealthCheck` samlar problem (behörigheter, Bluetooth, platstjänster, koppling till
+  beaconen, uppladdning, auto-återkallning av behörigheter). De visas i appen via `Beacon.status()` och av
+  `HealthJob` (två gånger per dygn) som notis.
+
+## Förslag på klassificering
+
+`server/korjournal/suggest.py` jämför en oklassad resa med klassade resor de senaste två åren. En resa är liknande
+om start och slut är samma sparade plats eller ligger inom 250 m, åt samma håll (vikt 1) eller omvänt (0,7).
+Vikten halveras var 90:e dag och halveras igen om veckodagstypen (vardag/helg) skiljer. Förslaget kräver minst två
+liknande resor och 75 % av vikten. Syfte, kund och besöksadress tas från den vanligaste kombinationen bland
+tjänsteresorna åt samma håll. Förslagen ingår i `/api/trips` och, kompletta, i `/api/sync` (`suggestions`).
 
 ## Resedetektering
 

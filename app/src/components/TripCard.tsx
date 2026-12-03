@@ -1,10 +1,10 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Trip } from '../lib/types';
 import { km, place, time } from '../lib/format';
-import { hasPending, quickClassify, withPending } from '../lib/store';
+import { acceptSuggestion, hasPending, quickClassify, suggestionFor, withPending } from '../lib/store';
 import { RouteThumb } from './RouteThumb';
 import { Badge } from './ui';
-import { IconBriefcase, IconSync, IconUser } from './icons';
+import { IconBriefcase, IconCheck, IconSync, IconUser } from './icons';
 
 const THRESHOLD = 80;
 
@@ -17,6 +17,17 @@ export function TripCard({ trip, quick = true }: { trip: Trip; quick?: boolean }
   const [leaving, setLeaving] = useState<null | 'business' | 'private'>(null);
   const start = useRef<{ x: number; y: number; id: number; locked: boolean | null } | null>(null);
   const moved = useRef(false);
+
+  const sugg = canQuick ? suggestionFor(t) : null;
+
+  async function accept() {
+    if (!sugg) return;
+    setLeaving(sugg.classification);
+    await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220));
+    await acceptSuggestion(trip, sugg);
+    if (sugg.classification === 'business' && !sugg.purpose && !t.purpose) location.hash = `#/trips/${trip.id}?focus=purpose`;
+    setLeaving(null);
+  }
 
   async function classify(c: 'business' | 'private') {
     setLeaving(c);
@@ -88,6 +99,14 @@ export function TripCard({ trip, quick = true }: { trip: Trip; quick?: boolean }
           )}
         </div>
       </a>
+      {sugg && (
+        <div class={`suggest ${sugg.classification}`} title={sugg.basis}>
+          <span class="suggest-text">Förslag: <strong>{sugg.classification === 'business' ? 'Tjänst' : 'Privat'}
+            {sugg.classification === 'business' && (sugg.customer || sugg.purpose) ? ` · ${sugg.customer ?? sugg.purpose}` : ''}</strong>
+            <span class="suggest-basis">{sugg.basis}</span></span>
+          <button class="suggest-btn" onClick={() => void accept()}><IconCheck size={16} />Godkänn</button>
+        </div>
+      )}
       {canQuick && (
         <div class="quick">
           <button class="quick-btn business" onClick={() => classify('business')}><IconBriefcase size={18} />Tjänst</button>

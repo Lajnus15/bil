@@ -9,6 +9,7 @@
 
 ## Inga resor loggas
 
+1. Står det *Loggningen kan ha stannat* på översikten? Tryck på raderna där; de öppnar rätt inställning.
 1. Öppna **Mer → Beacon i bilen**. Alla rader ska vara gröna, särskilt *Plats när appen är stängd* (**Tillåt
    alltid**) och *Batterioptimering*.
 2. Samsung, Xiaomi, Huawei med flera har egna batterisparlägen. Sätt Körjournal som *Aldrig vilande* eller *Utan
