@@ -42,7 +42,8 @@ function VehicleCard() {
     showToast('Fordonsuppgifter sparade', { tone: 'ok' });
   }
   return (
-    <Card title="Fordon och förare">
+    <Card title="Fordon och förare" fold tone={v?.registration ? undefined : 'warn'}
+      summary={v?.registration ? [v.registration, v.description, v.default_driver].filter(Boolean).join(' · ') : 'Ange registreringsnummer'}>
       {v?.registration && <div class="plate" aria-label="Registreringsnummer"><span class="plate-eu">S</span>{v.registration}</div>}
       <div class="form">
         <Field label="Registreringsnummer"><input value={f.registration} onInput={set('registration')} autoCapitalize="characters" placeholder="ABC 123" /></Field>
@@ -58,10 +59,9 @@ function VehicleCard() {
 function PlacesRow() {
   const n = currentPlaces().length;
   return (
-    <Card title="Sparade platser">
-      <p class="hint">Resor till och från hem, kontor och kunder får adress, kund och syfte automatiskt.</p>
+    <Card class="row-card">
       <div class="list">
-        <ListRow icon={<IconPin size={18} />} tone="ok" label="Hantera platser" value={n ? `${n} st` : 'Inga ännu'} href="#/places" />
+        <ListRow icon={<IconPin size={18} />} tone="ok" label="Sparade platser" value={n ? `${n} st – hem, kontor och kunder` : 'Inga ännu'} href="#/places" />
       </div>
     </Card>
   );
@@ -70,7 +70,9 @@ function PlacesRow() {
 function SyncCard() {
   const probs = problemOps.value;
   return (
-    <Card title="Synkronisering">
+    <Card title="Synkronisering" fold open={probs.length > 0} tone={probs.length || online.value === false ? 'warn' : undefined}
+      summary={probs.length ? `${probs.length} ändring${probs.length > 1 ? 'ar' : ''} behöver åtgärdas`
+        : `${online.value ? 'Ansluten' : online.value === false ? 'Inte ansluten' : '…'} · synkad ${lastSync.value ? dateTime(lastSync.value) : 'aldrig'}${pendingCount.value ? ` · ${pendingCount.value} väntar` : ''}`}>
       <div class="list">
         <ListRow icon={<IconWifi size={18} />} label="Anslutning" value={online.value ? 'Ansluten' : online.value === false ? 'Inte ansluten' : '…'} />
         <ListRow icon={<IconClock size={18} />} label="Senast synkad" value={lastSync.value ? dateTime(lastSync.value) : 'aldrig'} />
@@ -100,7 +102,7 @@ function backupLabel(name: string | null, count: number) {
 function DataCard() {
   const st = status.value;
   return (
-    <Card title="Data och säkerhetskopior">
+    <Card title="Data och säkerhetskopior" fold summary={st ? `Säkerhetskopia ${backupLabel(st.last_backup, st.backup_count)}` : 'Ingen kontakt med servern'}>
       {!st ? <p class="muted small">Ingen kontakt med servern.</p> : (
         <div class="list">
           <ListRow icon={<IconShield size={18} />} label="Senaste säkerhetskopia" value={backupLabel(st.last_backup, st.backup_count)} />
@@ -141,7 +143,7 @@ function AboutCard() {
     api<{ version: string }>('health').then((h) => setServer(h.version)).catch(() => setServer(null));
   }, []);
   return (
-    <Card title="Om körjournalen">
+    <Card title="Om körjournalen" fold summary={`${isNative ? 'Appen' : 'Webben'} ${appVersionLabel()}${server ? ` · servern ${server}` : ''}`}>
       <div class="list">
         <ListRow icon={<IconDownload size={18} />} label={isNative ? 'Appen' : 'Webbgränssnittet'} value={appVersionLabel()} />
         <ListRow icon={<IconGlobe size={18} />} label="Servern" value={server ?? (online.value ? '…' : 'ingen kontakt')} />
@@ -164,7 +166,12 @@ export function Settings() {
   // #/settings?visa=beacon eller ?visa=uppdateringar → scrolla till kortet.
   useEffect(() => {
     const target = new URLSearchParams(location.hash.split('?')[1] ?? '').get('visa');
-    if (target) setTimeout(() => document.getElementById(`kort-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    if (!target) return;
+    setTimeout(() => {
+      const el = document.getElementById(`kort-${target}`);
+      el?.querySelectorAll('details.fold').forEach((d) => { (d as HTMLDetailsElement).open = true; });
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
   }, []);
   return (
     <div class="page">

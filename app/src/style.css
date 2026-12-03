@@ -390,6 +390,20 @@ textarea { resize: vertical; min-height: 72px; }
 .class-opt.business.on { border-color: var(--c-business); background: var(--business-soft); color: var(--c-business); }
 .class-opt.private.on { border-color: var(--c-private); background: var(--private-soft); color: var(--ok); }
 .opt-check { position: absolute; top: 12px; right: 12px; }
+/* Hopfällbara kort (Mer): rubrik + kort sammanfattning, innehållet visas när kortet öppnas. */
+.fold { padding: 0; }
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: var(--r-card); -webkit-tap-highlight-color: transparent; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.fold-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fold-sum { color: var(--muted); font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold-sum.warn { color: var(--warn); font-weight: 600; }
+.fold-sum.ok { color: var(--ok); }
+.fold-chev { flex: none; color: var(--muted); transition: transform 0.2s; }
+.fold[open] > summary .fold-chev { transform: rotate(90deg); }
+.fold[open] > summary .fold-sum { display: none; }
+.fold-body { padding: 0 18px 18px; }
+.row-card { padding: 6px 8px; }
 .disclosure > summary { list-style: none; cursor: pointer; font-weight: 650; display: flex; justify-content: space-between; align-items: center; }
 .disclosure > summary::-webkit-details-marker { display: none; }
 .disclosure > summary > span { display: inline-flex; align-items: center; gap: 8px; }

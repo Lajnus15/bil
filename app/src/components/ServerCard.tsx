@@ -47,7 +47,8 @@ export function ServerCard() {
   const server = getServer();
   if (!isNative || !server) return null;
   return (
-    <Card title="Server">
+    <Card title="Server" fold tone={online.value === false ? 'warn' : undefined}
+      summary={`${server.url.replace(/^https:\/\//, '')}${online.value === false ? ' · ingen kontakt' : ''}`}>
       <div class="list">
         <ListRow icon={<IconGlobe size={18} />} tone="ok" label="Adress" value={server.url.replace(/^https:\/\//, '')} />
         <ListRow icon={<IconDatabase size={18} />} tone={online.value === false ? 'warn' : 'ok'} label="Senaste synk"

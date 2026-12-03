@@ -58,10 +58,14 @@ export function BeaconCard() {
   const p = st.permissions;
   // Problem som raderna ovan inte redan visar (behörigheterna har egna rader).
   const extra = (st.problems ?? []).filter((x) => !['location', 'background', 'notifications', 'battery'].includes(x.code));
+  const serious = (st.problems ?? []).filter((x) => x.serious).length;
   const ready = p.location && p.background && !!st.address;
 
   return (
-    <Card title="Beacon i bilen">
+    <Card title="Beacon i bilen" fold open={!ready || serious > 0 || !st.serverConfigured}
+      tone={!ready || serious > 0 ? 'warn' : undefined}
+      summary={!st.address ? 'Ingen beacon kopplad' : serious > 0 ? `${serious} problem hindrar loggningen`
+        : !ready ? 'Behörighet saknas' : st.enabled ? modeText(st) : 'Pausad'}>
       <p class="hint">Lägg en beacon (t.ex. Minew MBM02) i bilen. När telefonen är nära den loggar appen
         körningen med telefonens GPS, även när appen är stängd. Resorna räknas ut på servern.</p>
       {!st.supported && <p class="notice">Kräver Android 12 eller senare.</p>}

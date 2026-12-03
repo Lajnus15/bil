@@ -65,7 +65,8 @@ export function AppUpdateCard() {
   }
 
   return (
-    <Card title="Appen">
+    <Card title="Uppdatering av appen" fold open={!!app?.updateAvailable} tone={app?.updateAvailable ? 'warn' : 'ok'}
+      summary={app ? (app.updateAvailable ? `Ny version ${app.latestName}` : `Version ${app.currentName} – senaste`) : appErr ?? 'Kontrollerar…'}>
       <div class="list">
         <ListRow icon={<IconDownload size={18} />} tone={app?.updateAvailable ? 'warn' : 'ok'}
           label={<><strong>Appen</strong><span class="lr-sub">{app ? `Version ${app.currentName}${app.updateAvailable ? ` → ${app.latestName}` : ' – senaste'}` : appErr ?? 'Kontrollerar…'}</span></>}
@@ -145,7 +146,8 @@ export function ServerUpdateCard() {
 
   const state = v?.status?.state;
   return (
-    <Card title="Servern">
+    <Card title="Uppdatering av servern" fold open={!!v?.update_available || busy} tone={v?.update_available ? 'warn' : v ? 'ok' : undefined}
+      summary={!v ? 'Kontrollerar…' : v.update_available ? `Ny version ${v.latest}` : `Version ${v.installed} – senaste`}>
       <div class="list">
         <ListRow icon={<IconDownload size={18} />} tone={v?.update_available ? 'warn' : 'ok'}
           label={<><strong>Servern</strong><span class="lr-sub">{

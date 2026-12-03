@@ -92,7 +92,22 @@ export function PageHeader({ title, subtitle, back }: { title: string; subtitle?
   );
 }
 
-export function Card({ title, children, actions, class: cls = '' }: { title?: ComponentChildren; children: ComponentChildren; actions?: ComponentChildren; class?: string }) {
+export function Card({ title, children, actions, class: cls = '', fold, summary, open, tone }: {
+  title?: ComponentChildren; children: ComponentChildren; actions?: ComponentChildren; class?: string;
+  /** Hopfällbart kort: bara rubrik och sammanfattning syns tills det öppnas. */
+  fold?: boolean; summary?: ComponentChildren; open?: boolean; tone?: 'warn' | 'ok';
+}) {
+  if (fold) {
+    return (
+      <details class={`card fold ${cls}`} open={open}>
+        <summary class="fold-h">
+          <span class="fold-title"><h2>{title}</h2>{summary != null && summary !== '' && <span class={`fold-sum ${tone ?? ''}`}>{summary}</span>}</span>
+          <IconChevronRight size={18} class="fold-chev" />
+        </summary>
+        <div class="fold-body">{children}</div>
+      </details>
+    );
+  }
   return (
     <section class={`card ${cls}`}>
       {(title || actions) && <header class="card-h">{title && <h2>{title}</h2>}{actions}</header>}
