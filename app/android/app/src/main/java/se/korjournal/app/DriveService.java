@@ -108,7 +108,10 @@ public class DriveService extends Service {
         boolean present = intent == null || intent.getBooleanExtra(EXTRA_PRESENT, true);
         handler.post(() -> {
             apply(logic.beacon(present, System.currentTimeMillis()));
-            if (present) BeaconStore.setLastSeen(this, System.currentTimeMillis());
+            if (present) {
+                BeaconStore.setLastSeen(this, System.currentTimeMillis());
+                handler.post(() -> BeaconScanner.maybeRead(this));   // batterinivån, högst var 6:e timme
+            }
         });
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, TICK_MS);

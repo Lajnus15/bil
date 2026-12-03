@@ -60,6 +60,11 @@ flowchart TB
 - **Kontroll av loggningen:** `HealthCheck` samlar problem (behörigheter, Bluetooth, platstjänster, koppling till
   beaconen, uppladdning, auto-återkallning av behörigheter). De visas i appen via `Beacon.status()` och av
   `HealthJob` (två gånger per dygn) som notis.
+- **Påminnelser:** `HealthJob` hämtar också `GET /api/reminders` (oklassade resor i avslutade månader, saknad
+  mätarställning vid årsskiftet) och visar notiser via `Reminders`, högst var tredje dag för samma påminnelse.
+- **Beaconens batteri:** `BeaconScanner` lyssnar upp till 20 s på beaconens sändningar (filter på adressen) när den
+  dyker upp, högst var 6:e timme. `BeaconBattery` tolkar Minews ramar (tjänstedata 0xFFE1, `A1 <typ> <batteri %>`)
+  och Eddystone-TLM (0xFEAA, spänning i mV).
 
 ## Förslag på klassificering
 

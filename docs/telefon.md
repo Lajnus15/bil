@@ -59,6 +59,13 @@ Installera Minews app **BeaconSET+** på telefonen, anslut till beaconen och än
 | Sändstyrka (Tx power) | −8 dBm eller lägre | Beaconen syns bara i och precis vid bilen, inte från huset |
 | Sändintervall | 500–1000 ms | Telefonen märker snabbt att du satt dig i bilen; batteriet räcker ändå i flera år |
 | Lösenord för anslutning | Byt från standardlösenordet | Så att ingen annan kan ändra beaconen |
+| Info-ram (eller Eddystone-TLM) | På, i en av beaconens sändplatser (slots) | Så att appen kan läsa beaconens batterinivå |
+
+**Batteriet.** Appen läser beaconens batterinivå när beaconen dyker upp, högst var sjätte timme. Den visas under
+**Mer → Beacon i bilen → Beaconens batteri**, där du också kan läsa den direkt när du är vid bilen. Under 20 %
+visas en varning, under 10 % även en notis. Appen behöver behörigheten *Enheter i närheten* för att läsa
+batteriet. Beaconen måste också sända Minews info-ram eller en Eddystone-TLM-ram. iBeacon-ramen innehåller ingen
+batteriuppgift.
 
 Lägg beaconen där den inte flyttas, t.ex. i mittkonsolen eller handskfacket. Den behöver ingen ström från bilen.
 
@@ -87,7 +94,7 @@ platstjänster stängs av, eller inloggningen mot servern går ut. Appen kontrol
   per dygn för samma problem.
 
 Kontrollen varnar bland annat när beaconen har synts men inget kommit fram till servern sedan dess, när punkter
-väntat på uppladdning i flera timmar och när kopplingen till beaconen försvunnit.
+väntat på uppladdning i flera timmar, när kopplingen till beaconen försvunnit och när beaconens batteri börjar ta slut.
 
 ## Felsökning
 

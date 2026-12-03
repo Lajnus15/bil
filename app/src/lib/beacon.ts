@@ -5,9 +5,9 @@ import { registerPlugin } from '@capacitor/core';
 import { signal } from '@preact/signals';
 import { getServer, isNative } from './native';
 
-export interface BeaconPerms { location: boolean; background: boolean; notifications: boolean; battery: boolean }
+export interface BeaconPerms { location: boolean; background: boolean; notifications: boolean; battery: boolean; nearby?: boolean }
 export type ProblemCode = 'location' | 'background' | 'notifications' | 'battery' | 'autorevoke' | 'bluetooth' | 'gps'
-  | 'beacon' | 'upload' | 'silent';
+  | 'beacon' | 'upload' | 'silent' | 'beaconbattery';
 export interface BeaconProblem { code: ProblemCode; text: string; serious: boolean }
 export interface BeaconStatus {
   supported: boolean; address: string | null; name: string | null; enabled: boolean; serverConfigured: boolean;
@@ -17,6 +17,10 @@ export interface BeaconStatus {
   tripNotifications?: boolean;
   /** Det som hindrar loggningen (kontrollen av loggningen, från 1.1.34). */
   problems?: BeaconProblem[];
+  /** Påminnelser om oklassade resor och mätarställning (från 1.1.41). */
+  reminders?: boolean;
+  /** Beaconens batteri: percent/millivolts -1 = okänt; at = när det lästes; missingAt = hördes utan batteriuppgift. */
+  beaconBattery?: { percent: number; millivolts: number; at: number; missingAt: number };
   drive?: { start: number; distanceM: number };
 }
 
@@ -32,6 +36,8 @@ interface BeaconPluginApi {
   associate(): Promise<{ address: string; name: string | null; observing: boolean }>;
   disassociate(): Promise<void>;
   setTripNotifications(o: { enabled: boolean }): Promise<void>;
+  setReminders(o: { enabled: boolean }): Promise<void>;
+  readBattery(): Promise<{ found: boolean; percent: number }>;
   dismissTrip(o: { id: number }): Promise<void>;
   openSettings(o: { what: string }): Promise<void>;
 }

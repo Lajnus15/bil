@@ -126,6 +126,11 @@ Fliken **Mätare**:
 - Har du skrivit fel trycker du på **papperskorgen** bredvid avläsningen. Borttagningen går att ångra och
   sparas i ändringsloggen.
 
+**Påminnelser.** De sista dagarna i december påminner appen dig om att läsa av mätaren. Saknas mätarställningen
+vid årsskiftet visas en påminnelse på översikten i januari och februari. Med telefonen kommer dessutom en notis,
+och en notis när en avslutad månad har oklassade resor (*"3 resor i november är inte klassade"*). Samma påminnelse
+upprepas högst var tredje dag. Stäng av dem under **Mer → Beacon i bilen → Påminnelser**.
+
 GPS-sträckan används aldrig som officiell mätarställning. Saknas mätarställning för en resa räknar appen fram den
 från senast kända värde och körd sträcka. Sådana värden markeras med `*` i rapporten.
 

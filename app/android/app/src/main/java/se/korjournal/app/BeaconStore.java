@@ -44,6 +44,7 @@ public final class BeaconStore {
     public static void setBeacon(Context c, String address, String name) {
         SharedPreferences.Editor e = prefs(c).edit();
         if (address == null) e.remove("address").remove("name"); else e.putString("address", address).putString("name", name);
+        e.remove("batteryPct").remove("batteryMv").remove("batteryAt").remove("batteryMissingAt");   // ny beacon
         e.apply();
     }
 
@@ -56,6 +57,22 @@ public final class BeaconStore {
         if (token == null) e.remove("token"); else e.putString("token", token);
         if (label != null) e.putString("label", label);
         e.apply();
+    }
+
+    /** Beaconens batteri: procent (-1 = okänt), spänning i mV (-1 = okänd), när det lästes, och när
+     *  beaconen senast hördes utan batteriuppgift (den sänder då ingen info-/TLM-ram). */
+    public static int batteryPercent(Context c) { return prefs(c).getInt("batteryPct", -1); }
+    public static int batteryMillivolts(Context c) { return prefs(c).getInt("batteryMv", -1); }
+    public static long batteryAt(Context c) { return prefs(c).getLong("batteryAt", 0); }
+    public static long batteryMissingAt(Context c) { return prefs(c).getLong("batteryMissingAt", 0); }
+
+    public static void setBattery(Context c, int percent, int millivolts) {
+        prefs(c).edit().putInt("batteryPct", percent).putInt("batteryMv", millivolts)
+                .putLong("batteryAt", System.currentTimeMillis()).remove("batteryMissingAt").apply();
+    }
+
+    public static void setBatteryMissing(Context c) {
+        prefs(c).edit().putLong("batteryMissingAt", System.currentTimeMillis()).apply();
     }
 
     public static void setUploadResult(Context c, long when, String error) {

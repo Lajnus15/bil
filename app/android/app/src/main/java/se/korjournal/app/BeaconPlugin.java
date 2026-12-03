@@ -77,6 +77,7 @@ public class BeaconPlugin extends Plugin {
         o.put("background", Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION));
         o.put("notifications", Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS));
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        o.put("nearby", Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_SCAN));
         o.put("battery", Build.VERSION.SDK_INT < 23 || (pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName())));
         return o;
     }
@@ -97,6 +98,13 @@ public class BeaconPlugin extends Plugin {
             ret.put("lastError", BeaconStore.lastError(c));
             ret.put("pendingPoints", DriveDb.get(c).pendingPoints());
             ret.put("tripNotifications", TripNotifier.enabled(c));
+            ret.put("reminders", Reminders.enabled(c));
+            JSObject bat = new JSObject();
+            bat.put("percent", BeaconStore.batteryPercent(c));
+            bat.put("millivolts", BeaconStore.batteryMillivolts(c));
+            bat.put("at", BeaconStore.batteryAt(c));
+            bat.put("missingAt", BeaconStore.batteryMissingAt(c));
+            ret.put("beaconBattery", bat);
             JSArray problems = new JSArray();
             for (HealthCheck.Problem p : HealthCheck.problems(c)) {
                 JSObject o = new JSObject();
@@ -154,6 +162,28 @@ public class BeaconPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Läser beaconens batterinivå nu (beaconen måste vara i närheten). */
+    @PluginMethod
+    public void readBattery(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_SCAN)) {
+            call.reject("Tillåt \"Enheter i närheten\" först", "NEEDS_NEARBY");
+            return;
+        }
+        BeaconScanner.read(getContext(), found -> {
+            JSObject ret = new JSObject();
+            ret.put("found", found);
+            ret.put("percent", BeaconStore.batteryPercent(getContext()));
+            call.resolve(ret);
+        });
+    }
+
+    /** Påminnelser om oklassade resor och mätarställning vid årsskiftet. */
+    @PluginMethod
+    public void setReminders(PluginCall call) {
+        Reminders.setEnabled(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", true)));
+        call.resolve();
+    }
+
     /** Resan har klassats i appen: ta bort notisen om den. */
     @PluginMethod
     public void dismissTrip(PluginCall call) {
@@ -195,6 +225,7 @@ public class BeaconPlugin extends Plugin {
         perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
         perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (Build.VERSION.SDK_INT >= 31) perms.add(Manifest.permission.BLUETOOTH_SCAN);   // beaconens batteri
         permissionCall = call;
         permissionLauncher.launch(perms.toArray(new String[0]));
     }

@@ -1,7 +1,7 @@
 /** Mer → Beacon i bilen: telefonen loggar körningar med sin GPS när beaconen (t.ex. Minew MBM02) syns. */
 import { useEffect, useState } from 'preact/hooks';
 import { Card, ListRow } from './ui';
-import { IconAlert, IconBell, IconBluetooth, IconCar, IconClock, IconPower, IconSatellite, IconUpload } from './icons';
+import { IconAlert, IconBattery, IconBell, IconBluetooth, IconCar, IconClock, IconPower, IconSatellite, IconUpload } from './icons';
 import { Beacon, beaconStatus, fixProblem, pushBeaconServer, refreshBeacon, type BeaconStatus } from '../lib/beacon';
 import { isNative } from '../lib/native';
 import { ago } from '../lib/format';
@@ -18,8 +18,24 @@ const MODE: Record<BeaconStatus['mode'], string> = {
 export const FIX: Partial<Record<string, string>> = {
   location: 'Tryck för att tillåta', background: 'Tryck och välj "Tillåt alltid"', notifications: 'Tryck för att tillåta',
   battery: 'Tryck och välj "Tillåt"', autorevoke: 'Tryck och stäng av "Pausa appaktivitet"', bluetooth: 'Tryck för att slå på',
-  gps: 'Tryck för att slå på', beacon: 'Tryck för att koppla beaconen igen', upload: 'Tryck för att försöka igen',
+  gps: 'Tryck för att slå på', beaconbattery: 'Tryck för att se beaconen', beacon: 'Tryck för att koppla beaconen igen', upload: 'Tryck för att försöka igen',
 };
+
+function batText(st: BeaconStatus): string {
+  const b = st.beaconBattery!;
+  if (st.permissions.nearby === false) return 'Tryck och tillåt "Enheter i närheten" för att läsa batteriet';
+  if (b.percent >= 0) {
+    const v = b.millivolts > 0 ? ` · ${(b.millivolts / 1000).toFixed(2).replace('.', ',')} V` : '';
+    return `${b.percent} %${v} · ${ago(new Date(b.at).toISOString())}`;
+  }
+  if (b.missingAt) return 'Sänder ingen batterinivå – slå på info- eller TLM-ramen i BeaconSET+';
+  return 'Läses nästa gång du är vid bilen – eller tryck här nära bilen';
+}
+
+function batTone(st: BeaconStatus): 'ok' | 'warn' | undefined {
+  const p = st.beaconBattery?.percent ?? -1;
+  return p < 0 ? undefined : p <= 20 ? 'warn' : 'ok';
+}
 
 export function modeText(st: BeaconStatus) {
   if (st.mode === 'drive' && st.drive) {
@@ -57,7 +73,7 @@ export function BeaconCard() {
 
   const p = st.permissions;
   // Problem som raderna ovan inte redan visar (behörigheterna har egna rader).
-  const extra = (st.problems ?? []).filter((x) => !['location', 'background', 'notifications', 'battery'].includes(x.code));
+  const extra = (st.problems ?? []).filter((x) => !['location', 'background', 'notifications', 'battery', 'beaconbattery'].includes(x.code));
   const serious = (st.problems ?? []).filter((x) => x.serious).length;
   const ready = p.location && p.background && !!st.address;
 
@@ -95,11 +111,25 @@ export function BeaconCard() {
               st.lastUpload ? `Allt skickat · ${ago(new Date(st.lastUpload).toISOString())}` : 'Inget att skicka än'}
             onClick={() => void run(async () => { const r = await Beacon.uploadNow(); if (!r.ok && r.error) throw new Error(r.error); }, 'Skickat')} />
         </>}
+        {st.address && st.beaconBattery && (
+          <ListRow icon={<IconBattery size={18} />} tone={batTone(st)} label="Beaconens batteri" value={batText(st)}
+            onClick={() => void run(async () => {
+              if (p.nearby === false) { await Beacon.requestPermissions(); return; }
+              const r = await Beacon.readBattery();
+              if (!r.found) throw new Error('Ingen batteriuppgift – är beaconen nära, och är info- eller TLM-ramen påslagen?');
+            }, undefined)} />
+        )}
         {st.address && st.tripNotifications !== undefined && (
           <ListRow icon={<IconBell size={18} />} label="Notis efter resan"
             value={st.tripNotifications ? 'På – klassa resan direkt med Tjänst eller Privat i notisen' : 'Av – tryck för att slå på'}
             onClick={() => void run(() => Beacon.setTripNotifications({ enabled: !st.tripNotifications }),
               st.tripNotifications ? 'Notisen efter resan är avstängd' : 'Notisen efter resan är på')} />
+        )}
+        {st.reminders !== undefined && (
+          <ListRow icon={<IconClock size={18} />} label="Påminnelser"
+            value={st.reminders ? 'På – oklassade resor och mätarställning vid årsskiftet' : 'Av – tryck för att slå på'}
+            onClick={() => void run(() => Beacon.setReminders({ enabled: !st.reminders }),
+              st.reminders ? 'Påminnelserna är avstängda' : 'Påminnelserna är på')} />
         )}
       </div>
       {extra.length > 0 && <>

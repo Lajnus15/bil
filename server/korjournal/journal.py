@@ -800,6 +800,45 @@ class Journal:
         ).fetchone()[0]
         return result
 
+    # ------------------------------------------------------------------ påminnelser
+    def reminders(self, today: date | None = None) -> dict:
+        """Det som saknas för en komplett körjournal: oklassade resor i avslutade månader och
+        mätarställningar vid årsskiftet. Telefonen visar påminnelser utifrån detta."""
+        today = today or datetime.now(self.tz).date()
+        month_start = datetime.combine(today.replace(day=1), time(0), self.tz)
+        rows = self.conn.execute(
+            f"""SELECT t.start_ts FROM trips t LEFT JOIN trip_details d ON d.trip_id = t.id
+                WHERE t.status = 'closed' AND COALESCE(d.classification, 'unclassified') = 'unclassified'
+                  AND t.start_ts < ? AND NOT EXISTS (SELECT 1 FROM trip_merges m WHERE m.trip_id = t.id
+                  AND m.removed_at IS NULL)""", (iso(month_start),)).fetchall()
+        months: dict[tuple[int, int], int] = {}
+        for (ts,) in rows:
+            d = self.local(ts)
+            months[(d.year, d.month)] = months.get((d.year, d.month), 0) + 1
+        unclassified = [{"year": y, "month": m, "count": n} for (y, m), n in sorted(months.items())]
+
+        have = {(r["year"], r["kind"]) for r in self.conn.execute(
+            "SELECT year, kind FROM odometer_readings WHERE kind IN ('year_start', 'year_end')")}
+
+        def has_trips(year: int) -> bool:
+            a, b = self.period_bounds(year)
+            return self.conn.execute("SELECT 1 FROM trips WHERE start_ts >= ? AND start_ts < ? LIMIT 1",
+                                     (a, b)).fetchone() is not None
+
+        missing = []
+        if has_trips(today.year - 1) and (today.year - 1, "year_end") not in have:
+            missing.append({"year": today.year - 1, "kind": "year_end"})
+        if has_trips(today.year) and (today.year, "year_start") not in have:
+            missing.append({"year": today.year, "kind": "year_start"})
+        return {
+            "today": today.isoformat(),
+            "unclassified": unclassified,
+            "unclassified_total": sum(u["count"] for u in unclassified),
+            "odometer_missing": missing,
+            # Sista dagarna i december: läs av mätaren vid årsskiftet.
+            "year_change": today.month == 12 and today.day >= 28,
+        }
+
     # ------------------------------------------------------------------ synk till appen
     _CHANGED_AT = """MAX(COALESCE(t.closed_at, ''), COALESCE(t.last_ts, ''), COALESCE(t.created_at, ''),
                          COALESCE(d.updated_at, ''), COALESCE(gs.created_at, ''), COALESCE(ge.created_at, ''),

@@ -108,6 +108,11 @@ public final class HealthCheck {
         } else if (pending > 0 && up > 0 && now - up > 6 * HOUR) {
             out.add(new Problem("upload", pending + " punkter har väntat på uppladdning i " + ago(now - up), true));
         }
+        int bat = BeaconStore.batteryPercent(c);
+        if (bat >= 0 && bat <= 20 && now - BeaconStore.batteryAt(c) < 30 * DAY) {
+            out.add(new Problem("beaconbattery", "Beaconens batteri är " + (bat <= 10 ? "nästan slut" : "lågt") + " (" + bat
+                    + " %) – byt batteri" + (bat <= 10 ? " nu" : " snart"), bat <= 10));
+        }
         if (seen > 0 && now - seen > 7 * DAY) {
             out.add(new Problem("silent", "Beaconen har inte setts på " + ago(now - seen) + " – har bilen inte körts, eller är beaconens batteri slut?", false));
         }

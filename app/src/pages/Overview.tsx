@@ -8,11 +8,11 @@ import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
 import { ago, backupTime, dateTime, km, MONTHS, periodBounds } from '../lib/format';
-import { lastSync, online, status, trips, withPending } from '../lib/store';
+import { lastSync, odometerReadings, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 import { beaconStatus, fixProblem, refreshBeacon, seriousProblems } from '../lib/beacon';
 import { FIX, modeText } from '../components/BeaconCard';
-import { IconAlert } from '../components/icons';
+import { IconAlert, IconGauge } from '../components/icons';
 import { showToast } from '../lib/store';
 
 const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -33,6 +33,34 @@ function LoggingWarning() {
       <div class="list">
         {list.map((p) => <ListRow key={p.code} tone="warn" icon={<IconAlert size={18} />} label={p.text}
           value={FIX[p.code]} onClick={FIX[p.code] ? () => void fix(p.code) : () => { location.hash = '#/settings?visa=beacon'; }} />)}
+      </div>
+    </Card>
+  );
+}
+
+/** Mätarställningen vid årsskiftet krävs i körjournalen: påminnelse i januari–februari om den saknas,
+ *  och de sista dagarna i december om att läsa av mätaren. */
+function OdometerReminder() {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth() + 1;
+  const have = new Set(odometerReadings.value.map((r) => `${r.year}:${r.kind}`));
+  const hasTrips = (year: number) => trips.value.some((t) => t.start_ts.startsWith(String(year)));
+  let text: string | null = null, title = 'Mätarställning saknas';
+  if (m === 12 && now.getDate() >= 28) {
+    title = 'Årsskifte';
+    text = 'Läs av mätaren vid årsskiftet och ange den som årets slut och nästa års början';
+  } else if (m <= 2) {
+    const missing = [
+      hasTrips(y - 1) && !have.has(`${y - 1}:year_end`) ? `slutet av ${y - 1}` : null,
+      hasTrips(y) && !have.has(`${y}:year_start`) ? `början av ${y}` : null,
+    ].filter(Boolean);
+    if (missing.length) text = `Mätarställningen vid ${missing.join(' och ')} saknas`;
+  }
+  if (!text) return null;
+  return (
+    <Card title={<span class="warn-title"><IconGauge size={18} />{title}</span>}>
+      <div class="list">
+        <ListRow icon={<IconGauge size={18} />} tone="warn" label={text} value="Tryck för att ange under Mätare" href="#/odometer" />
       </div>
     </Card>
   );
@@ -100,6 +128,7 @@ export function Overview() {
           </section>
 
           <LoggingWarning />
+          <OdometerReminder />
 
           {current && (
             <Card title={<span class="live"><span class="live-dot" />Pågående resa</span>}>

@@ -89,6 +89,8 @@
     <!-- Beaconen kopplas med Androids "följeslagarenheter" och väcker appen när den syns -->
     <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
     <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <!-- Beaconens batterinivå läses ur dess sändningar (Android 12+: "Enheter i närheten") -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Kontrollen av loggningen fortsätter efter omstart av telefonen -->

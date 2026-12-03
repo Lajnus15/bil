@@ -327,6 +327,10 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         return j.save_place({"active": False}, place_id)
 
     # ------------------------------------------------------------------ sammanställning, rapporter
+    @app.get("/api/reminders", dependencies=auth)
+    def reminders(j: Journal = Depends(journal)):
+        return j.reminders()
+
     @app.get("/api/summary", dependencies=auth)
     def summary(year: int, month: int | None = Query(None, ge=1, le=12), j: Journal = Depends(journal)):
         return j.summary(year, month)
