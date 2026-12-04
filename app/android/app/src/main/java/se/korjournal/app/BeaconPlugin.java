@@ -105,9 +105,6 @@ public class BeaconPlugin extends Plugin {
             bat.put("at", BeaconStore.batteryAt(c));
             bat.put("missingAt", BeaconStore.batteryMissingAt(c));
             ret.put("beaconBattery", bat);
-            try {
-                ret.put("car", JSObject.fromJSONObject(se.korjournal.app.car.CarDataStore.snapshot(c)));
-            } catch (Exception ignored) { }
             JSArray problems = new JSArray();
             for (HealthCheck.Problem p : HealthCheck.problems(c)) {
                 JSObject o = new JSObject();

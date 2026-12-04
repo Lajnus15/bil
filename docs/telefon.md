@@ -108,17 +108,3 @@ väntat på uppladdning i flera timmar, när kopplingen till beaconen försvunni
 | *Inloggningen mot servern har gått ut* | Logga ut under **Mer** och logga in igen |
 | Resan börjar för tidigt eller slutar för sent | Beaconen syns för långt bort. Sänk sändstyrkan, se ovan |
 | Promenad efter parkering hamnar i resan | Samma orsak: beaconen syns långt från bilen. Sänk sändstyrkan |
-
-## Android Auto (test)
-
-Körjournalen syns på bilens skärm i Android Auto som en testvy, **Körjournal – bilens data**. Den visar vad bilen
-delar: mätarställning, hastighet, bränsle och räckvidd, modell och drivmedel. Det senast lästa syns också i appen
-under *Mer → Beacon i bilen → Bilens data via Android Auto*. Raden "Bilen delar inte detta" betyder att bilen inte
-skickar uppgiften till Android Auto.
-
-Appen finns inte på Google Play, så Android Auto visar den bara med *Okända källor* påslaget:
-
-1. Android Auto-inställningarna i telefonen → tryck tio gånger på *Version* → bekräfta utvecklarläget.
-2. Menyn (⋮) → *Utvecklarinställningar* → slå på *Okända källor*.
-3. Koppla in telefonen i bilen och öppna **Körjournal** bland apparna på bilens skärm.
-4. Tryck **Tillåt** (bara när bilen står still) och godkänn på telefonen.
