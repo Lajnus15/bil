@@ -33,7 +33,8 @@ export function SplitBar({ data, compact = false }: { data: Split; compact?: boo
   );
 }
 
-const W = 320, H = 150, PAD_L = 4, PAD_B = 20, PAD_T = 8, GAP = 2, R = 4;
+// PAD_R: plats till höger för skalans siffror, så att staplarna aldrig täcker dem.
+const W = 320, H = 150, PAD_L = 4, PAD_R = 26, PAD_B = 20, PAD_T = 8, GAP = 2, R = 4;
 
 function niceMax(v: number) {
   if (v <= 0) return 100;
@@ -54,7 +55,7 @@ export function MonthBars({ months, highlight }: { months: (Split & { month: num
   const totals = months.map((m) => m.business + m.private + m.unclassified);
   const max = niceMax(Math.max(...totals, 1));
   const plotH = H - PAD_B - PAD_T;
-  const colW = (W - PAD_L) / 12;
+  const colW = (W - PAD_L - PAD_R) / 12;
   const barW = Math.min(16, colW - 8);
   const y = (v: number) => PAD_T + plotH - (v / max) * plotH;
   const active = sel ?? null;
@@ -69,11 +70,12 @@ export function MonthBars({ months, highlight }: { months: (Split & { month: num
         <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg" role="img" aria-label="Kilometer per månad, tjänst och privat">
           {[0.5, 1].map((f) => (
             <g key={f}>
-              <line x1={PAD_L} x2={W} y1={y(max * f)} y2={y(max * f)} class="grid" />
-              <text x={W} y={y(max * f) - 3} class="axis" text-anchor="end">{Math.round(max * f)} km</text>
+              <line x1={PAD_L} x2={W - PAD_R} y1={y(max * f)} y2={y(max * f)} class="grid" />
+              <text x={W} y={y(max * f) + 3} class="axis" text-anchor="end">{Math.round(max * f)}</text>
             </g>
           ))}
-          <line x1={PAD_L} x2={W} y1={y(0)} y2={y(0)} class="baseline" />
+          <line x1={PAD_L} x2={W - PAD_R} y1={y(0)} y2={y(0)} class="baseline" />
+          <text x={W} y={y(0) + 3} class="axis" text-anchor="end">km</text>
           {months.map((m, i) => {
             const cx = PAD_L + colW * i + colW / 2;
             const x = cx - barW / 2;
