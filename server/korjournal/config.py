@@ -54,6 +54,7 @@ class Config:
     api_port: int = 8080
     password_hash: str = ""               # skapas med `korjournal-admin set-password`
     static_dir: str = "/opt/korjournal/app"
+    tolls_file: str = ""                  # egna taxor/betalstationer för trängselskatt (annars de inbyggda)
     trip: TripConfig = field(default_factory=TripConfig)
 
 

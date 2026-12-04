@@ -29,7 +29,7 @@ build-backend = "setuptools.build_meta"
 include = ["korjournal*"]
 
 [tool.setuptools.package-data]
-korjournal = ["migrations/*.sql"]
+korjournal = ["migrations/*.sql", "tolls_data.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Badge, Card, Empty, Field, StatusPill } from '../components/ui';
+import { Badge, Card, Empty, Field, ListRow, StatusPill } from '../components/ui';
 import { RouteMap } from '../components/RouteMap';
-import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconUser } from '../components/icons';
-import { date, dateTime, duration, km, num0, place, time } from '../lib/format';
+import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconToll, IconUser } from '../components/icons';
+import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
 import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending } from '../lib/store';
@@ -16,6 +16,32 @@ const FIELD_LABEL: Record<string, string> = {
   distance_km_override: 'Korrigerad sträcka', merged_into: 'Ingår i resa', merged_with: 'Sammanslagen med resa',
 };
 const VALUE_LABEL: Record<string, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
+
+const TOLL_NOTE: Record<string, string> = {
+  flerpassageregeln: 'ingår i en dyrare passage inom 60 min', dagsmax: 'dagens maxbelopp är nått',
+  'skattefri dag': 'skattefri dag', 'utanför skattetid': 'utanför skattetiden', Backaundantaget: 'Backaundantaget',
+};
+
+/** Trängselskatt: passagerna och vad de kostar (beräknas på servern när resan avslutats). */
+function TollCard({ trip }: { trip: Trip }) {
+  const list = trip.tolls ?? [];
+  if (!list.length && !trip.toll_sek) return null;
+  return (
+    <Card title="Trängselskatt" actions={<span class="card-total">{kr(trip.toll_sek ?? 0)}</span>}>
+      {list.length > 0 && (
+        <div class="list">
+          {list.map((p) => {
+            const note = p.note ? TOLL_NOTE[p.note] ?? p.note : null;
+            const cost = p.charged < p.amount ? `${kr(p.charged)} (taxa ${kr(p.amount)})` : kr(p.charged);
+            return <ListRow key={p.ts + p.station} icon={<IconToll size={18} />} label={p.station}
+              value={`${time(p.ts)} · ${p.city_label} · ${cost}${note ? ` · ${note}` : ''}`} />;
+          })}
+        </div>
+      )}
+      <p class="muted small">Uppskattat från rutten och Transportstyrelsens taxor (tid, säsong, dagsmax). Transportstyrelsens beslut gäller.</p>
+    </Card>
+  );
+}
 
 type Form = Record<keyof TripEditable, string>;
 
@@ -176,6 +202,8 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           <div class="tile"><IconSpeed size={18} /><strong>{num0(trip.avg_speed_kmh)}<small> km/h</small></strong><span>Snitt · max {num0(trip.max_speed_kmh)}</span></div>
         </div>
         {trip.gap_distance_km > 0.05 && <p class="muted small center">{km(trip.gap_distance_km)} kördes utan GPS-täckning (t.ex. tunnel) – streckat på kartan.</p>}
+
+        <TollCard trip={trip} />
 
         {trip.stops?.length ? <StopsCard trip={trip} onSplit={() => void unmergeTrip(trip.id)} /> : null}
         <MergeCard trip={trip} onMerge={() => void mergeWithNext(trip.id)} />

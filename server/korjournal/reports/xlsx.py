@@ -15,7 +15,7 @@ BOLD = Font(bold=True)
 
 TRIP_COLS = [
     ("Resa-ID", 8), ("Datum", 11), ("Starttid", 8), ("Sluttid", 8), ("Mätarställning start", 12),
-    ("Mätarställning slut", 12), ("Mätarställning beräknad", 10), ("Km", 8), ("GPS-km", 8),
+    ("Mätarställning slut", 12), ("Mätarställning beräknad", 10), ("Km", 8), ("GPS-km", 8), ("Trängselskatt (kr)", 10),
     ("Startadress", 36), ("Slutadress", 36), ("Typ", 12), ("Syfte/ärende", 30), ("Kund/företag", 24),
     ("Kontaktperson", 18), ("Besöksadress", 28), ("Förare", 14), ("Anteckningar", 30),
 ]
@@ -35,7 +35,7 @@ def _trip_sheet(ws, rows):
     _header(ws, TRIP_COLS)
     for r in rows:
         ws.append([r.trip_id, r.date, r.start_time, r.end_time, r.odometer_start, r.odometer_end,
-                   "ja" if r.odometer_estimated else "", r.distance_km, r.gps_distance_km, r.start_address,
+                   "ja" if r.odometer_estimated else "", r.distance_km, r.gps_distance_km, r.toll_sek, r.start_address,
                    r.end_address, r.classification, r.purpose, r.customer, r.contact, r.visit_address,
                    r.driver, r.notes])
     for row in ws.iter_rows(min_row=2):
@@ -67,6 +67,11 @@ def render_xlsx(r: Report) -> bytes:
         ("Ej klassificerade (km)", r.summary["unclassified_km"]),
         ("Totalt (km)", r.summary["total_km"]),
         ("Antal resor", r.summary["trips"]),
+        (None, None),
+        ("Trängselskatt tjänsteresor (kr)", r.summary["business_toll"]),
+        ("Trängselskatt privatresor (kr)", r.summary["private_toll"]),
+        ("Trängselskatt ej klassificerade (kr)", r.summary["unclassified_toll"]),
+        ("Trängselskatt totalt (kr)", r.summary["total_toll"]),
     ]
     odo = r.summary.get("odometer") or {}
     if odo.get("odometer_km") is not None:
@@ -82,14 +87,14 @@ def render_xlsx(r: Report) -> bytes:
     if r.months:
         ws.append([])
         start = ws.max_row + 1
-        cols = [("Månad", 14), ("Tjänst km", 12), ("Privat km", 12), ("Ej klass. km", 12), ("Totalt km", 12), ("Resor", 8)]
+        cols = [("Månad", 14), ("Tjänst km", 12), ("Privat km", 12), ("Ej klass. km", 12), ("Totalt km", 12), ("Resor", 8), ("Trängselskatt kr", 14)]
         for i, (name, _) in enumerate(cols, 1):
             c = ws.cell(row=start, column=i, value=name)
             c.font = BOLD
             c.fill = HEAD_FILL
         for m in r.months:
             ws.append([MONTHS[m["month"] - 1].capitalize(), m["business_km"], m["private_km"],
-                       m["unclassified_km"], m["total_km"], m["trips"]])
+                       m["unclassified_km"], m["total_km"], m["trips"], m["total_toll"]])
 
     if r.month is None:
         _trip_sheet(wb.create_sheet("Alla resor"), r.rows)

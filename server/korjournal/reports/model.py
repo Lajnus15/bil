@@ -39,6 +39,7 @@ class ReportRow:
     distance_km: float
     gps_distance_km: float
     distance_corrected: bool
+    toll_sek: float
     start_address: str
     end_address: str
     classification: str
@@ -100,6 +101,7 @@ def build_report(j: Journal, year: int, month: int | None = None) -> Report:
             distance_km=round(t["distance_km"], 1),
             gps_distance_km=round(t["gps_distance_km"], 1),
             distance_corrected=t["distance_km_override"] is not None,
+            toll_sek=t.get("toll_sek") or 0,
             start_address=_addr(t, "start"),
             end_address=_addr(t, "end"),
             classification=CLASS_LABEL[t["classification"]],
@@ -142,6 +144,10 @@ def build_report(j: Journal, year: int, month: int | None = None) -> Report:
         unclassified_count=sum(1 for t in closed if t["classification"] == "unclassified"),
         open_trips=len(trips) - len(closed),
     )
+
+
+def fmt_kr(v: float | None) -> str:
+    return fmt_km(round(v), 0) if v else ""
 
 
 def fmt_km(v: float | None, decimals: int = 1) -> str:

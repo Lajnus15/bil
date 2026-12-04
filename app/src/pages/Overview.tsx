@@ -7,7 +7,7 @@ import { isNative } from '../lib/native';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
-import { ago, backupTime, dateTime, km, MONTHS, periodBounds } from '../lib/format';
+import { ago, backupTime, dateTime, km, kr, MONTHS, periodBounds } from '../lib/format';
 import { lastSync, odometerReadings, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 import { beaconStatus, fixProblem, refreshBeacon, seriousProblems } from '../lib/beacon';
@@ -123,7 +123,7 @@ export function Overview() {
           <section class="hero">
             <div class="hero-label">{monthName}</div>
             <div class="hero-value"><CountUp value={mSum.total_km} format={(v) => nf1.format(v)} /><span class="hero-unit">km</span></div>
-            <div class="hero-sub">{mSum.trips} resor · {km(mSum.business_km)} i tjänsten</div>
+            <div class="hero-sub">{mSum.trips} resor · {km(mSum.business_km)} i tjänsten{mSum.total_toll > 0 && <> · {kr(mSum.total_toll)} trängselskatt</>}</div>
             <SplitBar data={{ business: mSum.business_km, private: mSum.private_km, unclassified: mSum.unclassified_km }} />
           </section>
 
@@ -151,6 +151,9 @@ export function Overview() {
           </div><div class="dash-side">
           <Card title={`År ${year}`} actions={<span class="card-total">{km(ySum.total_km)}</span>}>
             <MonthBars months={months} highlight={month} />
+            {ySum.total_toll > 0 && (
+              <p class="muted small">Trängselskatt {kr(ySum.total_toll)} i år, varav {kr(ySum.business_toll)} i tjänsten.</p>
+            )}
           </Card>
 
           <Card title="Körjournalen">

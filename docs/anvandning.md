@@ -134,6 +134,17 @@ upprepas högst var tredje dag. Stäng av dem under **Mer → Beacon i bilen →
 GPS-sträckan används aldrig som officiell mätarställning. Saknas mätarställning för en resa räknar appen fram den
 från senast kända värde och körd sträcka. Sådana värden markeras med `*` i rapporten.
 
+## Trängselskatt
+
+Kör du genom en betalstation i Stockholm eller Göteborg räknar servern ut trängselskatten när resan är avslutad.
+Resans sida visar kortet **Trängselskatt** med varje passage: station, tid och belopp. Beloppet följer
+Transportstyrelsens taxor för klockslaget och säsongen. Skattefria dagar (helger, helgdagar, juli m.m.),
+Göteborgs 60-minutersregel och dagens maxbelopp räknas in, även över flera resor samma dag. Översikten och
+rapporterna visar summan, uppdelad på tjänst och privat.
+
+> [!NOTE]
+> Beloppet är en uppskattning från GPS-rutten. Det är Transportstyrelsens beslut som gäller.
+
 ## Rapporter
 
 <img src="images/rapporter.png" width="260" align="right" alt="Rapporter">

@@ -33,10 +33,11 @@ def _rebuild_routes_once(cfg) -> None:
 
 
 def _start_phone_closer(cfg) -> None:
-    """Stänger telefonresor som är öppna när telefonen slutat logga (en gång i minuten)."""
+    """Stänger telefonresor som är öppna när telefonen slutat logga och räknar trängselskatt för
+    avslutade resor (en gång i minuten)."""
     import threading
 
-    from .. import phone_ingest
+    from .. import phone_ingest, tolls
     from ..db import connect
 
     def loop():
@@ -45,6 +46,7 @@ def _start_phone_closer(cfg) -> None:
                 conn = connect(cfg.db_path)
                 try:
                     phone_ingest.close_stale_all(conn, cfg)
+                    tolls.process_pending(conn, cfg.timezone, tolls.load_data(cfg.tolls_file))
                 finally:
                     conn.close()
             except Exception:  # noqa: BLE001 – får aldrig stoppa servern

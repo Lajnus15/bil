@@ -86,6 +86,28 @@ Vikten halveras var 90:e dag och halveras igen om veckodagstypen (vardag/helg) s
 liknande resor och 75 % av vikten. Syfte, kund och besöksadress tas från den vanligaste kombinationen bland
 tjänsteresorna åt samma håll. Förslagen ingår i `/api/trips` och, kompletta, i `/api/sync` (`suggestions`).
 
+## Trängselskatt
+
+`server/korjournal/tolls.py` söker igenom varje avslutad resa (serverns bakgrundstråd, en gång i minuten) efter
+passager av betalstationer i Stockholm och Göteborg. Stationerna (`tolls_data.json`) kommer från OpenStreetMap
+(`highway=toll_gantry`) med vägens riktning vid stationen. En passage räknas när ett GPS-segment går inom 30 m från
+stationen (60 m över ett GPS-bortfall, t.ex. i tunnel) i ungefär vägens riktning (högst 50° avvikelse), så att en
+gata som korsar under en motorväg med betalstation inte räknas. Träffar i samma stad inom två minuter är en passage.
+
+Beloppen följer Transportstyrelsens taxor (i datafilen):
+
+* **Stockholm**: 11–45 kr beroende på klockslag, lägre i lågsäsong (1 dec–28 feb och midsommarafton–14 aug) och
+  på Essingeleden. Högst 135 kr per dag (105 kr i lågsäsong). Ingen skatt i juli utom de fem första vardagarna.
+* **Göteborg**: 9–22 kr. Flera passager inom 60 minuter beskattas en gång, med det högsta beloppet. Högst 60 kr per
+  dag. Ingen skatt i juli. Backaundantaget: stationerna vid Backa beskattas bara vid genomfart.
+* Båda: ingen skatt på helger, helgdagar och vissa dagar före helgdag (beräknas för varje år, se testerna).
+
+Dagsmax fördelas på passagerna i tidsordning, även över flera resor samma dag; tabellen `toll_passages` har både
+taxan (`amount`) och det som tas ut (`charged`). Resorna får `toll_sek` (i listor, synk och rapporter) och detaljvyn
+`tolls` (passagerna). Ny stationsdata eller nya taxor får en ny `version` i datafilen; då söks alla resor igenom igen.
+Stationerna uppdateras med `python -m korjournal.tolls` (hämtar från Overpass). Egna taxor/stationer kan anges med `tolls_file` i konfigurationen. Beräkningen är en uppskattning – Transportstyrelsens
+beslut gäller.
+
 ## Resedetektering
 
 Resedetekteringen är en ren tillståndsmaskin (`server/korjournal/trips/detector.py`) utan I/O, så den kan testas

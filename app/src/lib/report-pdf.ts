@@ -2,7 +2,7 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { MONTHS } from './format';
-import { fmtKm, type Report } from './report';
+import { fmtKm, fmtKr, type Report } from './report';
 
 const GRID = { lineColor: [153, 153, 153] as [number, number, number], lineWidth: 0.2 };
 const HEAD = { fillColor: [232, 237, 242] as [number, number, number], textColor: 20, fontStyle: 'bold' as const };
@@ -37,14 +37,14 @@ export function renderPdf(r: Report): Blob {
   doc.text('Sammanställning', M, lastY(doc) + 8);
   const s = r.summary;
   autoTable(doc, {
-    startY: lastY(doc) + 10, theme: 'grid', margin: { left: M }, tableWidth: 95,
+    startY: lastY(doc) + 10, theme: 'grid', margin: { left: M }, tableWidth: 120,
     styles: { ...BASE, fontSize: 8 }, headStyles: HEAD, columnStyles: { 0: { fontStyle: 'bold' } },
-    head: [['', 'Antal resor', 'Kilometer']],
+    head: [['', 'Antal resor', 'Kilometer', 'Trängselskatt kr']],
     body: [
-      ['Tjänsteresor', s.business_trips, fmtKm(s.business_km)],
-      ['Privatresor', s.private_trips, fmtKm(s.private_km)],
-      ['Ej klassificerade', s.unclassified_trips, fmtKm(s.unclassified_km)],
-      ['Totalt', s.trips, fmtKm(s.total_km)],
+      ['Tjänsteresor', s.business_trips, fmtKm(s.business_km), fmtKr(s.business_toll)],
+      ['Privatresor', s.private_trips, fmtKm(s.private_km), fmtKr(s.private_toll)],
+      ['Ej klassificerade', s.unclassified_trips, fmtKm(s.unclassified_km), fmtKr(s.unclassified_toll)],
+      ['Totalt', s.trips, fmtKm(s.total_km), fmtKr(s.total_toll)],
     ],
   });
   let y = lastY(doc) + 4;
@@ -64,11 +64,11 @@ export function renderPdf(r: Report): Blob {
     doc.setFontSize(11);
     doc.text('Per månad', M, y + 5);
     autoTable(doc, {
-      startY: y + 7, theme: 'grid', margin: { left: M }, tableWidth: 140,
+      startY: y + 7, theme: 'grid', margin: { left: M }, tableWidth: 165,
       styles: { ...BASE, fontSize: 8 }, headStyles: HEAD,
-      head: [['Månad', 'Tjänst km', 'Privat km', 'Ej klass. km', 'Totalt km', 'Resor']],
+      head: [['Månad', 'Tjänst km', 'Privat km', 'Ej klass. km', 'Totalt km', 'Resor', 'Trängselskatt kr']],
       body: r.months.map((m) => [MONTHS[m.month - 1][0].toUpperCase() + MONTHS[m.month - 1].slice(1),
-        fmtKm(m.business_km), fmtKm(m.private_km), fmtKm(m.unclassified_km), fmtKm(m.total_km), m.trips]),
+        fmtKm(m.business_km), fmtKm(m.private_km), fmtKm(m.unclassified_km), fmtKm(m.total_km), m.trips, fmtKr(m.total_toll)]),
     });
     if (r.odometer_km != null) {
       doc.setFont('helvetica', 'normal');
@@ -89,15 +89,15 @@ export function renderPdf(r: Report): Blob {
     if (est) anyEst = true;
     const company = [row.customer, row.contact, row.visit_address].filter(Boolean).join('\n');
     return [row.date, `${row.start_time}–${row.end_time}`, fmtKm(row.odometer_start, 0) + est, fmtKm(row.odometer_end, 0) + est,
-      fmtKm(row.distance_km) + (row.distance_corrected ? ' (k)' : ''), row.start_address, row.end_address,
+      fmtKm(row.distance_km) + (row.distance_corrected ? ' (k)' : ''), fmtKr(row.toll_sek), row.start_address, row.end_address,
       row.classification, row.purpose, company, row.driver, row.notes];
   });
   autoTable(doc, {
     startY: 19, theme: 'grid', margin: { left: M, right: M, bottom: 14 }, styles: BASE, headStyles: HEAD,
-    head: [['Datum', 'Tid', 'Mätarst. start', 'Mätarst. slut', 'Km', 'Startadress', 'Slutadress', 'Typ', 'Ärende / syfte', 'Företag / kontakt', 'Förare', 'Anteckningar']],
-    body: body.length ? body : [['Inga resor under perioden.', '', '', '', '', '', '', '', '', '', '', '']],
-    columnStyles: { 0: { cellWidth: 17 }, 1: { cellWidth: 17 }, 2: { cellWidth: 17 }, 3: { cellWidth: 17 }, 4: { cellWidth: 12 },
-      5: { cellWidth: 37 }, 6: { cellWidth: 37 }, 7: { cellWidth: 15 }, 8: { cellWidth: 34 }, 9: { cellWidth: 32 }, 10: { cellWidth: 18 }, 11: { cellWidth: 24 } },
+    head: [['Datum', 'Tid', 'Mätarst. start', 'Mätarst. slut', 'Km', 'Tull kr', 'Startadress', 'Slutadress', 'Typ', 'Ärende / syfte', 'Företag / kontakt', 'Förare', 'Anteckningar']],
+    body: body.length ? body : [['Inga resor under perioden.', '', '', '', '', '', '', '', '', '', '', '', '']],
+    columnStyles: { 0: { cellWidth: 17 }, 1: { cellWidth: 17 }, 2: { cellWidth: 17 }, 3: { cellWidth: 17 }, 4: { cellWidth: 12 }, 5: { cellWidth: 11 },
+      6: { cellWidth: 33 }, 7: { cellWidth: 33 }, 8: { cellWidth: 15 }, 9: { cellWidth: 31 }, 10: { cellWidth: 31 }, 11: { cellWidth: 18 }, 12: { cellWidth: 23 } },
   });
   y = lastY(doc) + 4;
   doc.setFont('helvetica', 'normal');
@@ -105,6 +105,8 @@ export function renderPdf(r: Report): Blob {
   doc.setTextColor(85);
   if (anyEst) { doc.text('* = mätarställningen är beräknad utifrån senast registrerade mätarställning och körsträcka.', M, y); y += 3.6; }
   doc.text('(k) = körsträckan har korrigerats manuellt; ursprunglig GPS-sträcka finns i ändringsloggen och rådata.', M, y);
+  y += 3.6;
+  doc.text('Tull = uppskattad trängselskatt (Stockholm/Göteborg) enligt Transportstyrelsens taxor; Transportstyrelsens beslut gäller.', M, y);
   doc.setTextColor(0);
 
   // Ändringslogg

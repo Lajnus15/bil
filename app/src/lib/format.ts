@@ -11,6 +11,8 @@ const nf0 = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 });
 
 export const km = (v: number | null | undefined) => (v == null ? '–' : `${nf1.format(v)} km`);
 export const num0 = (v: number | null | undefined) => (v == null ? '–' : nf0.format(v));
+/** Kronor utan decimaler ("45 kr"). */
+export const kr = (v: number | null | undefined) => (v == null ? '–' : `${nf0.format(v)} kr`);
 /** Svensk decimalform med en decimal ("80,6"). */
 export const num1 = (v: number | null | undefined) => (v == null ? '–' : nf1.format(v));
 

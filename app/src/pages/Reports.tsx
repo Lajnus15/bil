@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { Card, PageHeader, PeriodStepper, SyncedLine } from '../components/ui';
 import { SplitBar } from '../components/charts';
 import { IconAlert, IconDoc, IconDownload, IconFileSheet, IconShare } from '../components/icons';
-import { km, MONTHS, periodBounds } from '../lib/format';
+import { km, kr, MONTHS, periodBounds } from '../lib/format';
 import { lastSync, pendingCount, showToast, trips } from '../lib/store';
 import { summarize } from '../lib/summary';
 import { canShareFiles, download, share } from '../lib/share';
@@ -72,6 +72,9 @@ export function Reports() {
           <div><span class="eyebrow">Privat</span><strong>{km(sum.private_km)}</strong><span class="muted small">{sum.private_trips} resor</span></div>
         </div>
         <SplitBar data={{ business: sum.business_km, private: sum.private_km, unclassified: sum.unclassified_km }} compact />
+        {sum.total_toll > 0 && (
+          <p class="muted small">Trängselskatt {kr(sum.total_toll)} · tjänst {kr(sum.business_toll)} · privat {kr(sum.private_toll)}</p>
+        )}
         {sum.unclassified_trips > 0 && (
           <a class="notice" href="#/trips?filter=unclassified"><IconAlert size={18} />{sum.unclassified_trips} resor är inte klassificerade och markeras i rapporten.</a>
         )}

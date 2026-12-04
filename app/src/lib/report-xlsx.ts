@@ -85,10 +85,10 @@ export function buildXlsx(sheets: Sheet[]): Blob {
 
 const TRIP_COLS: [string, number][] = [
   ['Resa-ID', 8], ['Datum', 11], ['Starttid', 8], ['Sluttid', 8], ['Mätarställning start', 12], ['Mätarställning slut', 12],
-  ['Mätarställning beräknad', 10], ['Km', 8], ['GPS-km', 8], ['Startadress', 36], ['Slutadress', 36], ['Typ', 14],
+  ['Mätarställning beräknad', 10], ['Km', 8], ['GPS-km', 8], ['Trängselskatt (kr)', 10], ['Startadress', 36], ['Slutadress', 36], ['Typ', 14],
   ['Syfte/ärende', 30], ['Kund/företag', 24], ['Kontaktperson', 18], ['Besöksadress', 28], ['Förare', 14], ['Anteckningar', 30],
 ];
-const TRIP_STYLES: Style[] = [3, 0, 0, 0, 3, 3, 0, 2, 2];
+const TRIP_STYLES: Style[] = [3, 0, 0, 0, 3, 3, 0, 2, 2, 3];
 
 function tripSheet(name: string, rows: ReportRow[]): Sheet {
   return {
@@ -96,7 +96,7 @@ function tripSheet(name: string, rows: ReportRow[]): Sheet {
     rows: [{ cells: TRIP_COLS.map((c) => c[0]) }, ...rows.map((r) => ({
       styles: TRIP_STYLES,
       cells: [r.trip_id, r.date, r.start_time, r.end_time, r.odometer_start, r.odometer_end, r.odometer_estimated ? 'ja' : '',
-        r.distance_km, r.gps_distance_km, r.start_address, r.end_address, r.classification, r.purpose, r.customer,
+        r.distance_km, r.gps_distance_km, r.toll_sek, r.start_address, r.end_address, r.classification, r.purpose, r.customer,
         r.contact, r.visit_address, r.driver, r.notes],
     }))],
   };
@@ -109,18 +109,20 @@ export function renderXlsx(r: Report): Blob {
     ['Kalenderår', r.year], ['Mätarställning årets början (km)', r.odometer_year_start], ['Mätarställning årets slut (km)', r.odometer_year_end],
     ['Utskriven', r.generated], ['Synkad med servern', r.synced], ['', ''],
     ['Tjänsteresor (km)', s.business_km], ['Privatresor (km)', s.private_km], ['Ej klassificerade (km)', s.unclassified_km],
-    ['Totalt (km)', s.total_km], ['Antal resor', s.trips],
+    ['Totalt (km)', s.total_km], ['Antal resor', s.trips], ['', ''],
+    ['Trängselskatt tjänsteresor (kr)', s.business_toll], ['Trängselskatt privatresor (kr)', s.private_toll],
+    ['Trängselskatt ej klassificerade (kr)', s.unclassified_toll], ['Trängselskatt totalt (kr)', s.total_toll],
   ];
   if (r.odometer_km != null) info.push(['Körsträcka enligt mätare (km)', r.odometer_km], ['Differens mätare − registrerat (km)', r.difference_km]);
   const summary: Sheet = {
-    name: 'Sammanställning', cols: [36, 24, 12, 12, 12, 8],
+    name: 'Sammanställning', cols: [36, 24, 12, 12, 12, 8, 14],
     rows: info.map(([k, v]) => ({ cells: [k, v], styles: [1 as Style, (typeof v === 'number' ? 2 : 0) as Style] })),
   };
   if (r.months.length) {
-    summary.rows.push({ cells: [] }, { cells: ['Månad', 'Tjänst km', 'Privat km', 'Ej klass. km', 'Totalt km', 'Resor'], bold: true });
+    summary.rows.push({ cells: [] }, { cells: ['Månad', 'Tjänst km', 'Privat km', 'Ej klass. km', 'Totalt km', 'Resor', 'Trängselskatt kr'], bold: true });
     for (const m of r.months) {
-      summary.rows.push({ styles: [0, 2, 2, 2, 2, 3], cells: [MONTHS[m.month - 1][0].toUpperCase() + MONTHS[m.month - 1].slice(1),
-        m.business_km, m.private_km, m.unclassified_km, m.total_km, m.trips] });
+      summary.rows.push({ styles: [0, 2, 2, 2, 2, 3, 3], cells: [MONTHS[m.month - 1][0].toUpperCase() + MONTHS[m.month - 1].slice(1),
+        m.business_km, m.private_km, m.unclassified_km, m.total_km, m.trips, m.total_toll] });
     }
   }
   const sheets: Sheet[] = [summary];

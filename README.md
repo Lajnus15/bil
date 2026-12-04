@@ -27,6 +27,8 @@ tjänst eller privat med ett tryck och tar fram en körjournal enligt Skatteverk
   Sparade platser fyller i kund, adress och syfte automatiskt.
 - **Körjournal för Skatteverket.** PDF och Excel per månad eller år, med mätarställningar, adresser, ärenden,
   sammanställning och ändringslogg.
+- **Trängselskatt räknas automatiskt.** Passager av betalstationerna i Stockholm och Göteborg hittas i rutten och
+  prissätts efter klockslag, säsong, skattefria dagar, flerpassageregeln och dagsmax – per resa och i rapporterna.
 - **Fungerar utan nät.** Telefonen har en komplett kopia av körjournalen och buffrar körningar utan täckning.
 - **Webbgränssnitt** på servern för datorn.
 - **Uppdatering med en knapp**, både för appen och för servern.

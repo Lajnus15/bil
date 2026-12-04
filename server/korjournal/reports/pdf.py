@@ -12,7 +12,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
 
-from .model import MONTHS, Report, fmt_km
+from .model import MONTHS, Report, fmt_km, fmt_kr
 
 _styles = getSampleStyleSheet()
 H1 = ParagraphStyle("h1", parent=_styles["Heading1"], fontSize=16, spaceAfter=4)
@@ -64,13 +64,13 @@ def render_pdf(r: Report) -> bytes:
     story += [t, Spacer(1, 4 * mm)]
 
     s = r.summary
-    sum_rows = [["", "Antal resor", "Kilometer"],
-                ["Tjänsteresor", s["business_trips"], fmt_km(s["business_km"])],
-                ["Privatresor", s["private_trips"], fmt_km(s["private_km"])],
-                ["Ej klassificerade", s["unclassified_trips"], fmt_km(s["unclassified_km"])],
-                ["Totalt", s["trips"], fmt_km(s["total_km"])]]
+    sum_rows = [["", "Antal resor", "Kilometer", "Trängselskatt kr"],
+                ["Tjänsteresor", s["business_trips"], fmt_km(s["business_km"]), fmt_kr(s["business_toll"])],
+                ["Privatresor", s["private_trips"], fmt_km(s["private_km"]), fmt_kr(s["private_toll"])],
+                ["Ej klassificerade", s["unclassified_trips"], fmt_km(s["unclassified_km"]), fmt_kr(s["unclassified_toll"])],
+                ["Totalt", s["trips"], fmt_km(s["total_km"]), fmt_kr(s["total_toll"])]]
     st = Table([[_p(c, CELL_B if i == 0 or j == 0 else CELL) for j, c in enumerate(row)] for i, row in enumerate(sum_rows)],
-               colWidths=[40 * mm, 25 * mm, 30 * mm], hAlign="LEFT")
+               colWidths=[40 * mm, 25 * mm, 30 * mm, 30 * mm], hAlign="LEFT")
     st.setStyle(GRID)
     story += [Paragraph("Sammanställning", H2), st]
     if r.unclassified_count:
@@ -79,12 +79,12 @@ def render_pdf(r: Report) -> bytes:
         story.append(Paragraph(f"{r.open_trips} pågående resa/resor ingår inte.", SMALL))
 
     if r.months:
-        mrows = [["Månad", "Tjänst km", "Privat km", "Ej klass. km", "Totalt km", "Resor"]]
+        mrows = [["Månad", "Tjänst km", "Privat km", "Ej klass. km", "Totalt km", "Resor", "Trängselskatt kr"]]
         for m in r.months:
             mrows.append([MONTHS[m["month"] - 1].capitalize(), fmt_km(m["business_km"]), fmt_km(m["private_km"]),
-                          fmt_km(m["unclassified_km"]), fmt_km(m["total_km"]), m["trips"]])
+                          fmt_km(m["unclassified_km"]), fmt_km(m["total_km"]), m["trips"], fmt_kr(m["total_toll"])])
         mt = Table([[_p(c, CELL_B if i == 0 else CELL) for c in row] for i, row in enumerate(mrows)],
-                   colWidths=[28 * mm, 24 * mm, 24 * mm, 24 * mm, 24 * mm, 16 * mm], hAlign="LEFT")
+                   colWidths=[28 * mm, 24 * mm, 24 * mm, 24 * mm, 24 * mm, 16 * mm, 28 * mm], hAlign="LEFT")
         mt.setStyle(GRID)
         story += [Paragraph("Per månad", H2), mt]
         odo = s.get("odometer") or {}
@@ -97,9 +97,9 @@ def render_pdf(r: Report) -> bytes:
 
     story.append(PageBreak())
     story.append(Paragraph("Resor", H2))
-    cols = ["Datum", "Tid", "Mätarst. start", "Mätarst. slut", "Km", "Startadress", "Slutadress",
+    cols = ["Datum", "Tid", "Mätarst. start", "Mätarst. slut", "Km", "Tull kr", "Startadress", "Slutadress",
             "Typ", "Ärende / syfte", "Företag / kontakt", "Förare", "Anteckningar"]
-    widths = [17, 17, 17, 17, 12, 37, 37, 14, 34, 32, 18, 25]
+    widths = [17, 17, 17, 17, 12, 11, 33, 33, 14, 31, 31, 18, 25]
     data = [[_p(c, CELL_B) for c in cols]]
     any_est = False
     for row in r.rows:
@@ -112,7 +112,7 @@ def render_pdf(r: Report) -> bytes:
         if row.visit_address:
             company += f"\n{row.visit_address}"
         data.append([_p(row.date), _p(f"{row.start_time}–{row.end_time}"),
-                     _p(fmt_km(row.odometer_start, 0) + est), _p(fmt_km(row.odometer_end, 0) + est), _p(km),
+                     _p(fmt_km(row.odometer_start, 0) + est), _p(fmt_km(row.odometer_end, 0) + est), _p(km), _p(fmt_kr(row.toll_sek)),
                      _p(row.start_address), _p(row.end_address), _p(row.classification), _p(row.purpose),
                      _p(company), _p(row.driver), _p(row.notes)])
     if len(data) == 1:
@@ -121,6 +121,8 @@ def render_pdf(r: Report) -> bytes:
     tt.setStyle(GRID)
     story.append(tt)
     notes = ["(k) = körsträckan har korrigerats manuellt; ursprunglig GPS-sträcka finns i ändringsloggen och rådata."]
+    notes.append("Tull = uppskattad trängselskatt (Stockholm/Göteborg) enligt Transportstyrelsens taxor; "
+                 "Transportstyrelsens beslut gäller.")
     if any_est:
         notes.insert(0, "* = mätarställningen är beräknad utifrån senast registrerade mätarställning och körsträcka.")
     for n in notes:

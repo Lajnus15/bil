@@ -104,7 +104,8 @@ class Journal:
                d.updated_at,
                gs.address AS start_address_auto, gs.source AS start_address_source,
                ge.address AS end_address_auto, ge.source AS end_address_source,
-               ps.name AS start_place_name, pe.name AS end_place_name
+               ps.name AS start_place_name, pe.name AS end_place_name,
+               (SELECT SUM(tp.charged) FROM toll_passages tp WHERE tp.trip_id = t.id) AS toll_sek
         FROM trips t
         LEFT JOIN trip_details d ON d.trip_id = t.id
         LEFT JOIN trip_geocode gs ON gs.trip_id = t.id AND gs.which = 'start'
@@ -141,6 +142,7 @@ class Journal:
             "avg_speed_kmh": round(gps_km / (d["duration_s"] / 3600), 1) if d["duration_s"] else 0,
             "max_speed_kmh": round((d["max_speed"] or 0) * 3.6, 1),
             "classification": d["classification"] or "unclassified",
+            "toll_sek": round(d["toll_sek"] or 0, 2),
             "revision": d["revision"],
             "updated_at": d["updated_at"],
         }
@@ -195,6 +197,8 @@ class Journal:
         trip = self._with_suggestions(self._merge_view([trip], include_route))[0]
         if include_route:
             trip["gaps"] = self._gaps(trip["start_ts"], trip["end_ts"])
+        from .tolls import trip_passages
+        trip["tolls"] = trip_passages(self.conn, [p["id"] for p in trip["parts"]] if trip.get("parts") else [trip_id])
         est = self.estimate_odometers(int(trip["start_ts"][:4]))
         trip["odometer_estimate"] = est.get(trip_id)
         return trip
@@ -335,6 +339,7 @@ class Journal:
         gps = sum(p["gps_distance_km"] for p in parts)
         t["gps_distance_km"] = round(gps, 3)
         t["gap_distance_km"] = round(sum(p["gap_distance_km"] for p in parts), 3)
+        t["toll_sek"] = round(sum(p["toll_sek"] for p in parts), 2)
         if primary["distance_km_override"] is None:
             t["distance_km"] = round(gps, 3)
         # Körtid = delarnas tid utan stoppen (stoppen visas separat).
@@ -763,16 +768,21 @@ class Journal:
     # ------------------------------------------------------------------ sammanställning
     def _sum(self, trips: Iterable[dict]) -> dict:
         s = {"total_km": 0.0, "business_km": 0.0, "private_km": 0.0, "unclassified_km": 0.0,
-             "trips": 0, "business_trips": 0, "private_trips": 0, "unclassified_trips": 0}
+             "trips": 0, "business_trips": 0, "private_trips": 0, "unclassified_trips": 0,
+             "total_toll": 0.0, "business_toll": 0.0, "private_toll": 0.0, "unclassified_toll": 0.0}
         for t in trips:
             c = t["classification"]
             s["total_km"] += t["distance_km"]
             s[f"{c}_km"] += t["distance_km"]
             s["trips"] += 1
             s[f"{c}_trips"] += 1
+            s["total_toll"] += t.get("toll_sek") or 0
+            s[f"{c}_toll"] += t.get("toll_sek") or 0
         for k in list(s):
             if k.endswith("_km"):
                 s[k] = round(s[k], 1)
+            elif k.endswith("_toll"):
+                s[k] = round(s[k], 2)
         return s
 
     def summary(self, year: int, month: int | None = None) -> dict:
@@ -843,7 +853,9 @@ class Journal:
     _CHANGED_AT = """MAX(COALESCE(t.closed_at, ''), COALESCE(t.last_ts, ''), COALESCE(t.created_at, ''),
                          COALESCE(d.updated_at, ''), COALESCE(gs.created_at, ''), COALESCE(ge.created_at, ''),
                          COALESCE((SELECT MAX(MAX(m.created_at, COALESCE(m.removed_at, ''))) FROM trip_merges m
-                                   WHERE m.trip_id = t.id OR m.merged_into = t.id), ''))"""
+                                   WHERE m.trip_id = t.id OR m.merged_into = t.id), ''),
+                         COALESCE((SELECT checked_at FROM toll_trips tt WHERE tt.trip_id = t.id), ''),
+                         COALESCE((SELECT MAX(tp.updated_at) FROM toll_passages tp WHERE tp.trip_id = t.id), ''))"""
 
     def sync_changes(self, since: str | None = None, audit_after: int = 0, overlap_s: float = 120) -> dict:
         """Allt appen behöver för en komplett lokal kopia, inkrementellt.

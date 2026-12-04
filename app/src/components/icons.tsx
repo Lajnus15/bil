@@ -45,4 +45,6 @@ export const IconGpsReceiver = mk(<><circle cx="12" cy="12" r="6.5" /><circle cx
 export const IconBell = mk(<><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>);
 export const IconSearch = mk(<><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>);
 export const IconTarget = mk(<><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>);
+/** Betalstation (portal över vägen). */
+export const IconToll = mk(<><path d="M4 21V5M20 21V5M4 7h16" /><rect x="8" y="9" width="8" height="4" rx="1" /><path d="M10 21l.7-5M14 21l-.7-5" /></>);
 export const IconBattery = mk(<><rect x="3" y="7.5" width="16" height="9" rx="2.2" /><path d="M21 11v2" /><path d="M6.5 10.5v3M9.5 10.5v3" /></>);

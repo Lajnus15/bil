@@ -37,6 +37,10 @@ export interface Trip {
   avg_speed_kmh: number;
   max_speed_kmh: number;
   classification: Classification;
+  /** Uppskattad trängselskatt för resan (kr), efter flerpassageregeln och dagsmax. */
+  toll_sek?: number;
+  /** Passager av betalstationer (bara i resans detaljvy). */
+  tolls?: TollPassage[] | null;
   purpose: string | null;
   customer: string | null;
   visit_address: string | null;
@@ -61,6 +65,13 @@ export interface Trip {
   gaps?: [number, number, number, number][] | null;
 }
 
+export interface TollPassage {
+  ts: string; city: string; city_label: string; station: string; lat: number; lon: number;
+  /** Taxan vid passagetiden. */ amount: number;
+  /** Det som tas ut (0 vid flerpassageregeln, dagsmax, skattefri dag …). */ charged: number;
+  note: string | null;
+}
+
 export type TripEditable = Pick<Trip,
   'classification' | 'purpose' | 'customer' | 'visit_address' | 'contact' | 'notes' | 'driver' |
   'odometer_start' | 'odometer_end' | 'distance_km_override'> & {
@@ -70,6 +81,8 @@ export type TripEditable = Pick<Trip,
 export interface PeriodSummary {
   total_km: number; business_km: number; private_km: number; unclassified_km: number;
   trips: number; business_trips: number; private_trips: number; unclassified_trips: number;
+  /** Trängselskatt (kr). */
+  total_toll: number; business_toll: number; private_toll: number; unclassified_toll: number;
 }
 
 export interface Summary extends PeriodSummary {

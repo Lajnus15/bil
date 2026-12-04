@@ -162,6 +162,8 @@ function combineLocal(a: Trip, b: Trip): Trip {
     route: a.route && b.route ? [...a.route, ...b.route] : null,
     route_preview: [...(a.route_preview ?? []), ...(b.route_preview ?? [])],
     gaps: [...(a.gaps ?? []), ...(b.gaps ?? [])],
+    toll_sek: (a.toll_sek ?? 0) + (b.toll_sek ?? 0),
+    tolls: a.tolls && b.tolls ? [...a.tolls, ...b.tolls] : null,
   };
 }
 
@@ -175,7 +177,7 @@ function splitLocal(a: Trip): Trip {
     end_address_auto: stop.address, end_address_manual: null, odometer_end: null,
     gps_distance_km: first.distance_km, distance_km: a.distance_km_override ?? first.distance_km,
     duration_s: secsBetween(first.start_ts, first.end_ts), parts: null, stops: null, route: null,
-    route_preview: a.route_preview, gaps: null,
+    route_preview: a.route_preview, gaps: null, tolls: null,
   };
 }
 
@@ -342,7 +344,8 @@ export async function mergeTrips(list: Trip[]) {
   for (const t of list) {
     const old = map.get(t.id);
     const keep = (old?.parts?.length ?? 0) === (t.parts?.length ?? 0);
-    map.set(t.id, { ...old, ...t, route: t.route ?? (keep ? old?.route : undefined), gaps: t.gaps ?? (keep ? old?.gaps : undefined) });
+    map.set(t.id, { ...old, ...t, route: t.route ?? (keep ? old?.route : undefined), gaps: t.gaps ?? (keep ? old?.gaps : undefined),
+      tolls: t.tolls ?? (keep && old?.toll_sek === t.toll_sek ? old?.tolls : undefined) });
   }
   rawTrips.value = [...map.values()].sort((a, b) => b.start_ts.localeCompare(a.start_ts));
 }

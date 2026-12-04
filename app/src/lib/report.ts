@@ -24,7 +24,7 @@ const VALUE_LABEL: Record<string, string> = { unclassified: 'Ej klassificerad', 
 export interface ReportRow {
   trip_id: number; date: string; start_time: string; end_time: string;
   odometer_start: number | null; odometer_end: number | null; odometer_estimated: boolean;
-  distance_km: number; gps_distance_km: number; distance_corrected: boolean;
+  distance_km: number; gps_distance_km: number; distance_corrected: boolean; toll_sek: number;
   start_address: string; end_address: string; classification: string;
   purpose: string; customer: string; contact: string; visit_address: string; driver: string; notes: string;
 }
@@ -53,15 +53,18 @@ function addr(t: Trip, which: 'start' | 'end') {
 }
 
 export function summarizeTrips(list: Trip[]): PeriodSummary {
-  const s: PeriodSummary = { total_km: 0, business_km: 0, private_km: 0, unclassified_km: 0, trips: 0, business_trips: 0, private_trips: 0, unclassified_trips: 0 };
+  const s: PeriodSummary = { total_km: 0, business_km: 0, private_km: 0, unclassified_km: 0, trips: 0, business_trips: 0, private_trips: 0, unclassified_trips: 0,
+    total_toll: 0, business_toll: 0, private_toll: 0, unclassified_toll: 0 };
   for (const t of list) {
     const km = tripKm(t);
     s.total_km += km;
     s[`${t.classification}_km`] += km;
     s.trips += 1;
     s[`${t.classification}_trips`] += 1;
+    s.total_toll += t.toll_sek ?? 0;
+    s[`${t.classification}_toll`] += t.toll_sek ?? 0;
   }
-  for (const k of ['total_km', 'business_km', 'private_km', 'unclassified_km'] as const) s[k] = r1(s[k]);
+  for (const k of ['total_km', 'business_km', 'private_km', 'unclassified_km', 'total_toll', 'business_toll', 'private_toll', 'unclassified_toll'] as const) s[k] = r1(s[k]);
   return s;
 }
 
@@ -84,6 +87,7 @@ export function buildReport(year: number, month: number | null): Report {
       odometer_start: o?.start ?? null, odometer_end: o?.end ?? null,
       odometer_estimated: !!o && o.start != null && (o.start_estimated || o.end_estimated),
       distance_km: r1(tripKm(t)), gps_distance_km: r1(t.gps_distance_km), distance_corrected: t.distance_km_override != null,
+      toll_sek: t.toll_sek ?? 0,
       start_address: addr(t, 'start'), end_address: addr(t, 'end'), classification: CLASS_LABEL[t.classification],
       purpose: t.purpose ?? '', customer: t.customer ?? '', contact: t.contact ?? '', visit_address: t.visit_address ?? '',
       driver: t.driver ?? '', notes: t.notes ?? '',
@@ -135,6 +139,11 @@ export function buildReport(year: number, month: number | null): Report {
 }
 
 /** Svensk talformatering: mellanslag som tusentalsavgränsare, komma som decimaltecken. */
+/** Kronor utan decimaler, tomt för 0 ("45"). */
+export function fmtKr(v: number | null | undefined) {
+  return v ? fmtKm(Math.round(v), 0) : '';
+}
+
 export function fmtKm(v: number | null | undefined, decimals = 1) {
   if (v == null) return '';
   const [i, d] = Math.abs(v).toFixed(decimals).split('.');
