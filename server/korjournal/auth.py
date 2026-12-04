@@ -54,3 +54,8 @@ def check_token(conn: sqlite3.Connection, token: str | None) -> bool:
 
 def revoke_all(conn: sqlite3.Connection) -> int:
     return conn.execute("DELETE FROM api_tokens").rowcount
+
+
+def revoke_token(conn: sqlite3.Connection, token: str | None) -> None:
+    if token:
+        conn.execute("DELETE FROM api_tokens WHERE token_hash = ?", (_token_hash(token),))

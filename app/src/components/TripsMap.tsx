@@ -1,7 +1,7 @@
 /** Karta över alla resor i ett datumspann (Resor → Karta). Fungerar offline med sparade rutter. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import L from 'leaflet';
-import { useBaseMap } from '../lib/basemap';
+import { tipText, useBaseMap } from '../lib/basemap';
 import { smoothRoute } from '../lib/smooth';
 import 'leaflet/dist/leaflet.css';
 import { TripCard } from './TripCard';
@@ -65,7 +65,7 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     const all: L.LatLngExpression[] = [];
     for (const p of currentPlaces()) {
       L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: css(KIND[p.kind] ?? '--muted'), fillOpacity: 1 })
-        .bindTooltip(p.name).addTo(g);
+        .bindTooltip(tipText(p.name)).addTo(g);
     }
     for (const t of [...trips].reverse()) {
       const r = routeCache.value[routeKey(t)];

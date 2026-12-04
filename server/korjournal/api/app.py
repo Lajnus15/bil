@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import __version__
-from ..auth import check_token, issue_token, verify_password
+from ..auth import check_token, issue_token, revoke_token, verify_password
 from ..backup import export_zip, list_backups
 from ..config import Config, load_config
 from ..db import connect, migrate
@@ -76,6 +76,12 @@ class PlaceIn(BaseModel):
     op_id: str | None = None
     client_id: str | None = None
     apply_to_past: bool = False
+
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob: https://server.arcgisonline.com; "
+       "connect-src 'self' https://nominatim.openstreetmap.org https://server.arcgisonline.com; font-src 'self' data:; worker-src 'self'; "
+       "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 
 
 def create_app(cfg: Config | None = None) -> FastAPI:
@@ -150,6 +156,14 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
     auth = [Depends(require_auth)]
 
+    @app.post("/api/auth/logout", dependencies=auth)
+    def logout(request: Request, conn: sqlite3.Connection = Depends(get_conn)):
+        """Utloggning gör inloggningen ogiltig även på servern (inte bara i appen)."""
+        auth_h = request.headers.get("authorization", "")
+        token = auth_h[7:].strip() if auth_h.lower().startswith("bearer ") else request.query_params.get("token")
+        revoke_token(conn, token)
+        return {"ok": True}
+
     # ------------------------------------------------------------------ telefonen som loggare, import
     from .phone_routes import register_phone
     register_phone(app, cfg, get_conn, auth)
@@ -163,6 +177,8 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         # Bara ursprunget (https://värd) skickas vidare – OSM:s kartserver nekar kartbitar helt utan Referer.
         resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         resp.headers.setdefault("X-Frame-Options", "DENY")
+        # Bara egna skript; kartbitar från Esri och adressökning hos OpenStreetMap (Nominatim).
+        resp.headers.setdefault("Content-Security-Policy", CSP)
         return resp
 
     # ------------------------------------------------------------------ uppdatering av servern

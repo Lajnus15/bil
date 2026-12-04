@@ -405,3 +405,18 @@ def test_routes_for_map(cfg, tmp_path):
     # Datumspann
     r = c.get("/api/routes", params={"start": d["start_ts"]}).json()
     assert [x["id"] for x in r] == [d["id"]]
+
+
+def test_logout_revokes_token(tmp_path):
+    from tracks import login as _login, make_cfg
+    c = _login(make_cfg(tmp_path / "lo"))
+    assert c.get("/api/trips").status_code == 200
+    assert c.post("/api/auth/logout").status_code == 200
+    assert c.get("/api/trips").status_code == 401
+
+
+def test_security_headers(tmp_path):
+    from tracks import login as _login, make_cfg
+    r = _login(make_cfg(tmp_path / "sh")).get("/api/health")
+    assert "script-src 'self'" in r.headers["content-security-policy"]
+    assert r.headers["x-frame-options"] == "DENY"

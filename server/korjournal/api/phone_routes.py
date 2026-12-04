@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-import gzip
+import zlib
 import json
 import sqlite3
 
@@ -27,9 +27,13 @@ def register_phone(app, cfg, get_conn, auth) -> None:
             raise HTTPException(413, "för stort anrop")
         try:
             if request.headers.get("content-encoding", "").lower() == "gzip":
-                raw = gzip.decompress(raw)
+                # Packas upp i bitar med tak, så att en liten "zip-bomb" inte fyller minnet.
+                d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                raw = d.decompress(raw, MAX_BODY * 4)
+                if d.unconsumed_tail:
+                    raise HTTPException(413, "för stort anrop")
             body = json.loads(raw)
-        except (OSError, ValueError):
+        except (OSError, ValueError, zlib.error):
             raise HTTPException(422, "ogiltig JSON") from None
         try:
             return await run_in_threadpool(phone_ingest.ingest, conn, cfg, body)

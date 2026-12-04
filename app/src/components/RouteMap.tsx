@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import L from 'leaflet';
-import { useBaseMap } from '../lib/basemap';
+import { tipText, useBaseMap } from '../lib/basemap';
 import { smoothRoute } from '../lib/smooth';
 import 'leaflet/dist/leaflet.css';
 
@@ -36,16 +36,16 @@ export function RouteMap({ route, start, end, gaps, stops }: {
     if (!pts.length) { m.setView([62, 15], 4); return; }
     const line = L.polyline(pts, { color: '#5b9bff', weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(m);
     const dot = (p: L.LatLngExpression, color: string, title: string) =>
-      L.circleMarker(p, { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).bindTooltip(title).addTo(m);
+      L.circleMarker(p, { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).bindTooltip(tipText(title)).addTo(m);
     // Utan GPS: "sudda" den heldragna linjen och rita en streckad i stället.
     for (const [a, b, c, d] of gaps ?? []) {
       L.polyline([[a, b], [c, d]], { color: '#2a2a2a', weight: 7, opacity: 1 }).addTo(m);
       L.polyline([[a, b], [c, d]], { color: '#5b9bff', weight: 4, opacity: 0.95, dashArray: '2 9', lineCap: 'round' })
-        .bindTooltip('Utan GPS (t.ex. tunnel)').addTo(m);
+        .bindTooltip(tipText('Utan GPS (t.ex. tunnel)')).addTo(m);
     }
     for (const s of stops ?? []) {
       L.circleMarker([s.lat, s.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#e8a33d', fillOpacity: 1 })
-        .bindTooltip(s.address ? `Stopp · ${s.address}` : 'Stopp').addTo(m);
+        .bindTooltip(tipText(s.address ? `Stopp · ${s.address}` : 'Stopp')).addTo(m);
     }
     dot(pts[0], '#2e8b57', 'Start');
     dot(pts[pts.length - 1], '#c0392b', 'Slut');

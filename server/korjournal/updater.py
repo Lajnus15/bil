@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -31,10 +32,17 @@ def request_path() -> Path:
 def write_status(state: str, **extra) -> dict:
     st = {"state": state, "ts": iso(utcnow()), "installed": installed_version(), **extra}
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = status_path().with_suffix(".tmp")
-    tmp.write_text(json.dumps(st, ensure_ascii=False))
-    os.chmod(tmp, 0o644)
-    tmp.replace(status_path())
+    # Skrivs även av uppdateringen (som root) i en katalog som servern kan skriva i: skapa alltid en ny fil
+    # (O_EXCL, följer inga symboliska länkar) med ett slumpat namn, och byt sedan namn.
+    fd, tmp = tempfile.mkstemp(prefix=".status-", dir=STATE_DIR)
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(json.dumps(st, ensure_ascii=False))
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, status_path())
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return st
 
 

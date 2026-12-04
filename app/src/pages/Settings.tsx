@@ -159,6 +159,8 @@ function AboutCard() {
 function logout() {
   if (!confirm(isNative ? 'Logga ut från appen? Telefonen slutar då också att logga körningar tills du loggar in igen. Osynkade ändringar finns kvar i telefonen.'
     : 'Logga ut? Osynkade ändringar finns kvar i webbläsaren.')) return;
+  // Inloggningen blir ogiltig även på servern (går det inte, t.ex. utan nät, försvinner den ändå här).
+  void api('auth/logout', { method: 'POST' }).catch(() => undefined);
   setToken(null);
   if (isNative) forgetServer();
   loggedIn.value = false;

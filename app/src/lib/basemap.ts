@@ -19,3 +19,14 @@ export function useBaseMap(map: { current: L.Map | null }) {
     return () => { for (const l of layers) { try { m.removeLayer(l); } catch { /* kartan redan borttagen */ } } };
   }, [style]);   // kartan skapas i komponentens tidigare effekt, före den här
 }
+
+
+/**
+ * Text till kartans etiketter. Leaflet tolkar en sträng som HTML, och adresser kommer från OpenStreetMap
+ * (som vem som helst kan redigera) – därför alltid som ren text.
+ */
+export function tipText(text: string): HTMLElement {
+  const el = document.createElement('span');
+  el.textContent = text;
+  return el;
+}

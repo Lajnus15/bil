@@ -267,3 +267,15 @@ def test_open_session_recent_trip_stays_open(server):
     Phone(server["client"]).send("a", _pts(tr))
     assert _close(server["cfg"]) == 0
     assert _trips(server["client"])[0]["status"] == "open"
+
+
+def test_gzip_upload_and_bomb(server):
+    import gzip, json as _json
+    tr = Track().stand(30).drive(2000).stand(400)
+    body = {"device_id": "tel-1", "sessions": [{"key": "g", "start": None, "points": _pts(tr), "end": True}]}
+    r = server["client"].post("/api/phone/points", content=gzip.compress(_json.dumps(body).encode()),
+                              headers={"Content-Encoding": "gzip", "Content-Type": "application/json"})
+    assert r.status_code == 200, r.text
+    bomb = gzip.compress(b" " * (100 * 1024 * 1024))
+    r = server["client"].post("/api/phone/points", content=bomb, headers={"Content-Encoding": "gzip"})
+    assert r.status_code == 413

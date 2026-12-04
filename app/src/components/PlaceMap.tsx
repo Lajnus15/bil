@@ -30,7 +30,7 @@ export function PlaceMap({ lat, lon, radius, kind, onMove }: {
     if (!m || lat == null || lon == null) return;
     const pos: L.LatLngExpression = [lat, lon];
     if (!marker.current) {
-      const icon = L.divIcon({ className: '', html: `<div class="pin-marker kind-${kind}"><span></span></div>`, iconSize: [36, 40], iconAnchor: [18, 36] });
+      const icon = L.divIcon({ className: '', html: `<div class="pin-marker kind-${String(kind).replace(/[^a-z_]/g, "")}"><span></span></div>`, iconSize: [36, 40], iconAnchor: [18, 36] });
       marker.current = L.marker(pos, { draggable: true, icon, autoPan: true }).addTo(m);
       marker.current.on('dragend', () => {
         const p = marker.current!.getLatLng();
