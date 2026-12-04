@@ -5,6 +5,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.companion.CompanionDeviceManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -41,6 +42,8 @@ public class DriveService extends Service {
     private static final String ACTION_BEACON = "se.korjournal.app.BEACON";
     private static final String EXTRA_PRESENT = "present";
     private static final long TICK_MS = 15_000;
+    /** Kontroll med Bluetooth-skanning att beaconen finns kvar: 8 s, varje minut nära bilen, var 3:e minut i vila. */
+    private static final long SCAN_MS = 8_000, SCAN_EVERY_MS = 60_000, SCAN_REST_EVERY_MS = 3 * 60_000;
     private static final long UPLOAD_EVERY_MS = 60_000;
 
     /** Läget, för appen (status) – null när tjänsten inte körs. */
@@ -54,6 +57,8 @@ public class DriveService extends Service {
     private TriggerEventListener motionListener;
     private boolean motionArmed;
     private long lastUpload;
+    private long lastScan;
+    private boolean scanning;
     private boolean uploading;
     private DriveLogic.Mode appliedMode;
     private long appliedInterval = -1;
@@ -137,9 +142,28 @@ public class DriveService extends Service {
             apply(logic.tick(now));
             if (logic.mode == DriveLogic.Mode.DRIVE) updateNotification();
             if (now - lastUpload >= UPLOAD_EVERY_MS) uploadAsync(false);
+            maybeScan(now);
             if (logic.mode != DriveLogic.Mode.OFF) handler.postDelayed(this, TICK_MS);
         }
     };
+
+    /** Androids bevakning märker ibland inte att beaconen försvunnit – kontrollera själv med en kort skanning. */
+    private void maybeScan(long now) {
+        if (scanning || !logic.wantsScan(now)) return;
+        long every = logic.mode == DriveLogic.Mode.REST ? SCAN_REST_EVERY_MS : SCAN_EVERY_MS;
+        if (now - lastScan < every) return;
+        lastScan = now;
+        scanning = true;
+        BeaconScanner.presence(this, SCAN_MS, seen -> handler.post(() -> {
+            scanning = false;
+            if (live != logic) return;
+            if (seen) BeaconStore.setLastSeen(this, System.currentTimeMillis());
+            else Log.i(TAG, "Beaconen hördes inte vid skanningen");
+            apply(logic.scan(seen, System.currentTimeMillis()));
+        }));
+        // Om skanningen inte gick att starta kommer inget svar; försök igen vid nästa tillfälle.
+        handler.postDelayed(() -> scanning = false, SCAN_MS + 5_000);
+    }
 
     private void onLocation(Location loc) {
         double speed = loc.hasSpeed() ? loc.getSpeed() : 0;
@@ -169,7 +193,15 @@ public class DriveService extends Service {
     }
 
     private void apply(DriveLogic.Out o) {
-        if (o.sessionStarted && logic.sessionKey != null) DriveDb.get(this).startSession(logic.sessionKey, logic.sessionStart);
+        if (o.sessionStarted && logic.sessionKey != null) {
+            // Bara en session åt gången: en som blev kvar öppen (appen startades om mitt i) är slut.
+            endOpenSessions();
+            DriveDb.get(this).startSession(logic.sessionKey, logic.sessionStart);
+        }
+        if (o.driveEndTs > 0 && o.driveEndKey != null) {
+            // Servern avslutar resan direkt när den får veta att körningen är slut.
+            DriveDb.get(this).setDriveEnd(o.driveEndKey, o.driveEndTs);
+        }
         if (o.sessionEnded) {
             // Sessionsnyckeln är redan nollställd i logiken; avsluta alla öppna sessioner i bufferten.
             endOpenSessions();
@@ -256,7 +288,26 @@ public class DriveService extends Service {
         }, "korjournal-upload").start();
     }
 
+    /**
+     * Skanningen (inte Android) avgjorde att beaconen försvunnit. Androids bevakning kan då fortfarande
+     * tro att den finns, och skulle i så fall aldrig säga till när den dyker upp nästa gång. Starta om bevakningen.
+     */
+    @SuppressWarnings("deprecation")
+    private void rearmPresence() {
+        String address = BeaconStore.address(this);
+        if (address == null || Build.VERSION.SDK_INT < 31) return;
+        try {
+            CompanionDeviceManager cdm = (CompanionDeviceManager) getSystemService(Context.COMPANION_DEVICE_SERVICE);
+            try { cdm.stopObservingDevicePresence(address); } catch (Exception ignored) { }
+            cdm.startObservingDevicePresence(address);
+            Log.i(TAG, "Bevakningen av beaconen startad om");
+        } catch (Exception e) {
+            Log.w(TAG, "Kunde inte starta om bevakningen: " + e);
+        }
+    }
+
     private void shutdown() {
+        if (logic.goneByScan) rearmPresence();
         // Beaconen har försvunnit: servern avslutar resan när bilen stått still en stund – visa notisen då.
         TripNotifier.scheduleCheck(this, 16 * 60_000, 0);
         try { lm.removeUpdates(listener); } catch (Exception ignored) { }

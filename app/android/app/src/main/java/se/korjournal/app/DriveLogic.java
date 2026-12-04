@@ -32,6 +32,8 @@ public final class DriveLogic {
     public static final long BEACON_GONE_MS = 5 * 60_000L;      // beaconen borta så länge → sessionen slut
     public static final long DRIVE_BEACON_GONE_MS = 2 * 60_000L; // under körning utan beacon och utan fart
     public static final double MAX_ACCURACY_M = 50;
+    /** Så många missade skanningar i rad innan beaconen räknas som borta (om Android inte märkt det). */
+    public static final int SCAN_MISSES = 2;
 
     public Mode mode = Mode.OFF;
     public String sessionKey;
@@ -48,6 +50,11 @@ public final class DriveLogic {
     /** Sträcka och starttid för pågående körning (för notisen och appen). */
     public double driveDistanceM;
     public long driveStart = -1;
+    /** Missade skanningar i rad, och om beaconen senast förklarades borta av skanningen (inte av Android). */
+    public int scanMisses;
+    public boolean goneByScan;
+    /** Körningen har slutat men servern har inte fått veta det än (först när bilen stått still lika länge som servern kräver). */
+    public boolean driveEndPending;
 
     /** Resultat av en händelse: vad tjänsten ska göra. */
     public static final class Out {
@@ -59,6 +66,9 @@ public final class DriveLogic {
         public long anchorTs;
         /** Punkten ska sparas och skickas. */
         public boolean keep;
+        /** Körningen tog slut (tidpunkt, och i vilken session) – servern avslutar resan direkt i stället för att vänta. */
+        public long driveEndTs = -1;
+        public String driveEndKey;
     }
 
     private final java.util.function.Supplier<String> keys;
@@ -74,6 +84,8 @@ public final class DriveLogic {
         beaconPresent = present;
         if (present) {
             beaconGoneSince = -1;
+            scanMisses = 0;
+            goneByScan = false;
             if (mode == Mode.OFF) {
                 sessionKey = keys.get();
                 sessionStart = now;
@@ -88,6 +100,32 @@ public final class DriveLogic {
             beaconGoneSince = now;
         }
         return o;
+    }
+
+    /**
+     * Resultat av en kort Bluetooth-skanning efter beaconen. Android märker ibland inte (eller sent) att
+     * beaconen försvunnit; då avgör skanningen. Två missar i rad = borta sedan den första missen.
+     */
+    public Out scan(boolean seen, long now) {
+        if (seen) {
+            if (beaconPresent && mode != Mode.OFF) { scanMisses = 0; return new Out(); }
+            return beacon(true, now);
+        }
+        Out o = new Out();
+        if (!beaconPresent) return o;
+        if (++scanMisses >= SCAN_MISSES) {
+            o = beacon(false, now);
+            goneByScan = true;
+            tickInto(o, now);
+        }
+        return o;
+    }
+
+    /** Ska telefonen skanna efter beaconen nu? Inte under körning i fart (då är bilen uppenbart där). */
+    public boolean wantsScan(long now) {
+        if (mode == Mode.OFF) return false;
+        if (mode == Mode.DRIVE && beaconPresent) return lastFastTs >= 0 && now - lastFastTs >= 60_000L;
+        return true;
     }
 
     /** Rörelsesensorn (significant motion) har löst ut. */
@@ -119,6 +157,7 @@ public final class DriveLogic {
                 if (at != null && t > 0 && t < ts) { o.anchorPoint = at; o.anchorTs = t; }
                 driveDistanceM = 0;
                 driveStart = ts;
+                driveEndPending = false;
                 stillSince = -1;
                 setMode(o, Mode.DRIVE);
                 o.keep = true;
@@ -157,6 +196,8 @@ public final class DriveLogic {
         return o;
     }
 
+    private long lastCar() { return lastFastTs >= 0 ? lastFastTs : driveStart; }
+
     private void remember(double lat, double lon, double acc) {
         lastLat = lat; lastLon = lon; lastAcc = acc;
     }
@@ -174,12 +215,23 @@ public final class DriveLogic {
             boolean stoppedLong = stillSince >= 0 && now - stillSince >= STOP_TIMEOUT_MS;
             boolean leftCar = !beaconPresent && beaconGoneSince >= 0 && now - beaconGoneSince >= DRIVE_BEACON_GONE_MS
                     && (lastFastTs < 0 || now - lastFastTs >= DRIVE_BEACON_GONE_MS);
-            if (!stoppedLong && !leftCar) return;
+            // Ingen bilfart på länge, t.ex. när telefonen burits in i huset (gångfart nollställer stillaståendet,
+            // och inomhus kommer inga noggranna punkter). Gäller även utan en enda GPS-punkt.
+            boolean noCarSpeed = lastCar() >= 0 && now - lastCar() >= STOP_TIMEOUT_MS;
+            if (!stoppedLong && !leftCar && !noCarSpeed) return;
+            driveEndPending = true;
             setMode(o, Mode.LISTEN);
             driveStart = -1;
             if (stillSince < 0) stillSince = now;
         }
-        if (!beaconPresent && beaconGoneSince >= 0 && now - beaconGoneSince >= BEACON_GONE_MS) {
+        // Servern slår ihop stopp kortare än så till en resa – säg till först när stoppet är lika långt.
+        boolean ending = !beaconPresent && beaconGoneSince >= 0 && now - beaconGoneSince >= BEACON_GONE_MS;
+        if (driveEndPending && sessionKey != null && (ending || lastCar() < 0 || now - lastCar() >= STOP_TIMEOUT_MS)) {
+            driveEndPending = false;
+            o.driveEndTs = now;
+            o.driveEndKey = sessionKey;
+        }
+        if (ending) {
             o.sessionEnded = true;
             setMode(o, Mode.OFF);
             sessionKey = null;

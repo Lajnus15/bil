@@ -49,7 +49,17 @@ flowchart TB
   eller försvinner, även när appen är stängd.
 - `DriveLogic` (ren Java, enhetstestad) väljer läge: *av*, *nära bilen* (GPS var 5:e sekund), *resa* (GPS så ofta
   telefonen kan) och *vila* (rörelsesensorn väcker). Se tabellen i [telefon.md](telefon.md).
-- En **session** är en period då beaconen syns. Punkterna får löpnummer per session, sparas i en SQLite-buffert och
+- Androids bevakning märker ibland inte (eller mycket sent) att beaconen försvunnit. Därför kontrollerar
+  `DriveService` själv med en kort Bluetooth-skanning (8 s, filter på adressen): varje minut nära bilen, var 3:e
+  minut i vila, och under körning när bilen inte haft fart på en minut. Två missar i rad = beaconen är borta. Då
+  startas Androids bevakning om, så att den säger till nästa gång beaconen dyker upp.
+- **Körningen slutar** när bilen inte haft bilfart (över 7 km/h) på 5 minuter – även om telefonen bärs omkring i
+  gångfart eller inte får några GPS-punkter inomhus. Telefonen skickar då `drive_end` med sessionen, och servern
+  avslutar resan direkt i stället för att vänta på att sessionen tar slut. Signalen skickas först när stoppet är
+  5 minuter, så att korta stopp fortfarande blir en resa.
+- En **session** är en period då beaconen syns. Det finns bara en åt gången: en session som blev kvar öppen
+  (appen startades om mitt i) avslutas när nästa börjar, både i telefonen och på servern.
+- Punkterna får löpnummer per session, sparas i en SQLite-buffert och
   laddas upp i omgångar (`UploadJob` försöker igen när nätet kommer tillbaka).
 - Servern tar emot punkterna **idempotent**: redan mottagna löpnummer hoppas över, så omsändningar dubblerar inget.
   Högst en punkt per 0,2 s sparas. En bakgrundstråd stänger resor när telefonen varit tyst en stund.

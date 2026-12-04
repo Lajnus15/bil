@@ -213,3 +213,40 @@ def test_open_trip_from_old_car_unit_is_closed(server):
     t = server["client"].get(f"/api/trips/{trip_id}").json()
     assert t["status"] == "closed" and t["end_ts"] and abs(t["distance_km"] - 3.0) < 0.1
     assert _close(cfg) == 0
+
+
+def test_drive_end_from_phone_closes_trip_at_once(server):
+    """Telefonen säger att körningen är slut (bilen stått still, telefonen burits in): resan stängs direkt,
+    utan att vänta på att sessionen tar slut. Signalen följer med varje uppladdning och får inte röra en ny resa."""
+    tr = Track().stand(30).drive(3000).stand(90)
+    pts = _pts(tr)
+    ph = Phone(server["client"])
+    ph.send("a", pts)
+    assert _trips(server["client"])[0]["status"] == "open"
+
+    end_ms = pts[-1][1] + 200_000
+    body = {"device_id": "tel-1", "sessions": [{"key": "a", "start": pts[0][1], "points": [], "drive_end": end_ms}]}
+    assert server["client"].post("/api/phone/points", json=body).status_code == 200
+    trips = _trips(server["client"])
+    assert len(trips) == 1 and trips[0]["status"] == "closed"
+    assert abs(trips[0]["distance_km"] - 3.0) < 0.1
+
+    # Ny körning i samma session; den gamla slutsignalen skickas igen men rör inte den nya resan.
+    tr2 = Track(t=tr.t + timedelta(minutes=10), lat=tr.lat, lon=tr.lon).stand(10).drive(2000).stand(30)
+    pts2 = [[len(pts) + i] + p[1:] for i, p in enumerate(_pts(tr2))]
+    body["sessions"][0]["points"] = pts2
+    assert server["client"].post("/api/phone/points", json=body).status_code == 200
+    trips = _trips(server["client"])
+    assert len(trips) == 2 and trips[1]["status"] == "open"
+
+
+def test_new_session_ends_forgotten_one(server):
+    """En session som aldrig avslutades (appen startades om) får inte hålla resan öppen i ett dygn."""
+    tr = Track().stand(30).drive(3000).stand(60)
+    ph = Phone(server["client"])
+    ph.send("glömd", _pts(tr))
+    assert _trips(server["client"])[0]["status"] == "open"
+    assert _close(server["cfg"]) == 0                 # sessionen är öppen
+    ph.send("ny", [], start=int((tr.t + timedelta(minutes=1)).timestamp() * 1000), end=True)
+    assert _close(server["cfg"]) == 1
+    assert _trips(server["client"])[0]["status"] == "closed"

@@ -106,4 +106,53 @@ final class BeaconScanner {
             if (done != null) done.done(false);
         }
     }
+
+    /**
+     * Finns beaconen i närheten? Kort skanning som slutar vid första träffen. Anropar inte {@code done}
+     * alls om skanning inte går (behörighet saknas, Bluetooth av) – då gäller Androids egen bevakning.
+     */
+    @SuppressWarnings("MissingPermission")
+    static void presence(Context context, long ms, Done done) {
+        final Context c = context.getApplicationContext();
+        String address = BeaconStore.address(c);
+        BluetoothManager bm = (BluetoothManager) c.getSystemService(Context.BLUETOOTH_SERVICE);
+        BluetoothAdapter ba = bm != null ? bm.getAdapter() : null;
+        BluetoothLeScanner scanner = ba != null && ba.isEnabled() ? ba.getBluetoothLeScanner() : null;
+        if (address == null || scanner == null || !canScan(c)) return;
+        final Handler h = new Handler(Looper.getMainLooper());
+        final boolean[] finished = { false };
+        final ScanCallback[] cb = new ScanCallback[1];
+        final Runnable stop = () -> {
+            if (finished[0]) return;
+            finished[0] = true;
+            try { scanner.stopScan(cb[0]); } catch (Exception ignored) { }
+            done.done(false);
+        };
+        cb[0] = new ScanCallback() {
+            @Override
+            public void onScanResult(int type, ScanResult r) {
+                if (finished[0]) return;
+                finished[0] = true;
+                h.removeCallbacks(stop);
+                try { scanner.stopScan(this); } catch (Exception ignored) { }
+                done.done(true);
+            }
+
+            @Override
+            public void onScanFailed(int errorCode) {
+                // Skanningen gick inte att starta – säger inget om beaconen.
+                Log.w(TAG, "Skanning efter beaconen misslyckades: " + errorCode);
+                finished[0] = true;
+                h.removeCallbacks(stop);
+            }
+        };
+        try {
+            ScanFilter f = new ScanFilter.Builder().setDeviceAddress(address.toUpperCase()).build();
+            ScanSettings s = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+            scanner.startScan(Collections.singletonList(f), s, cb[0]);
+            h.postDelayed(stop, ms);
+        } catch (Exception e) {
+            Log.w(TAG, "Kunde inte skanna efter beaconen: " + e);
+        }
+    }
 }

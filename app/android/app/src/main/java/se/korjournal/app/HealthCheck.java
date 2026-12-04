@@ -66,6 +66,9 @@ public final class HealthCheck {
         } else if (!granted(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
             out.add(new Problem("background", "Platsen är inte tillåten \"hela tiden\" – loggningen kan inte starta när appen är stängd", true));
         }
+        if (!granted(c, Manifest.permission.BLUETOOTH_SCAN)) {
+            out.add(new Problem("nearby", "\"Enheter i närheten\" är inte tillåtet – appen märker då sent att du lämnat bilen, och resan kan stå som pågående länge", false));
+        }
         if (Build.VERSION.SDK_INT >= 33 && !granted(c, Manifest.permission.POST_NOTIFICATIONS)) {
             out.add(new Problem("notifications", "Notiser är avstängda – loggningen och notisen efter resan kräver dem", true));
         }

@@ -113,6 +113,9 @@ class PhoneLogger:
                          (sid, iso(start) if start else None))
             conn.execute("INSERT INTO phone_sessions (device_id, session_key, boot_session_id) VALUES (?, ?, ?)",
                          (self.device_id, key, sid))
+            # Telefonen har en session åt gången: äldre som aldrig fick sitt slut (appen startades om) är slut.
+            conn.execute("UPDATE phone_sessions SET ended = 1 WHERE device_id = ? AND session_key != ? AND ended = 0",
+                         (self.device_id, key))
             _log(conn, "phone_session", f"telefon {self._label(conn)}: session {sid}")
         self.session_key = key
         self.store.session_id = sid
@@ -159,6 +162,8 @@ class PhoneLogger:
             last_fix = fix
         ended = bool(s.get("end"))
         self.store.flush()
+        if s.get("drive_end") is not None:
+            self._drive_end(_ts(s["drive_end"]))
         with transaction(conn):
             conn.execute("UPDATE phone_sessions SET last_seq = ?, ended = MAX(ended, ?) WHERE device_id = ? AND session_key = ?",
                          (last_seq, int(ended), self.device_id, row["session_key"]))
@@ -173,6 +178,22 @@ class PhoneLogger:
                 conn.execute("UPDATE boot_sessions SET shutdown_kind = 'clean' WHERE id = ?", (self.store.session_id,))
             conn.execute("UPDATE phone_devices SET state = ? WHERE device_id = ?", (self.detector.state, self.device_id))
         return last_seq
+
+    def _drive_end(self, at: datetime) -> None:
+        """Telefonen säger att körningen tog slut (ingen bilfart på en stund, eller telefonen har lämnat
+        bilen). Avsluta resan direkt i stället för att vänta på att sessionen tar slut. Skickas med varje
+        uppladdning så länge sessionen pågår, så det måste tåla upprepning: en resa som började efter
+        tidpunkten, eller som fått punkter i fart efteråt, rörs inte."""
+        t = self.detector.trip
+        if t is None or t.start_ts > at or (t.last_ts - at).total_seconds() > 60:
+            return
+        ev = self.detector.force_end("phone_stop")
+        if ev is None:
+            return
+        self.store.handle(ev)
+        self.store.flush()
+        self.detector.anchor = None
+        self.detector.restore_anchor(ev.end_lat, ev.end_lon, ev.end_ts)
 
     def close_stale(self, conn: sqlite3.Connection, now: datetime) -> bool:
         """Stänger en öppen resa när telefonen slutat logga: sessionen är avslutad (eller inget har kommit

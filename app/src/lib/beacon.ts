@@ -6,7 +6,7 @@ import { signal } from '@preact/signals';
 import { getServer, isNative } from './native';
 
 export interface BeaconPerms { location: boolean; background: boolean; notifications: boolean; battery: boolean; nearby?: boolean }
-export type ProblemCode = 'location' | 'background' | 'notifications' | 'battery' | 'autorevoke' | 'bluetooth' | 'gps'
+export type ProblemCode = 'nearby' | 'location' | 'background' | 'notifications' | 'battery' | 'autorevoke' | 'bluetooth' | 'gps'
   | 'beacon' | 'upload' | 'silent' | 'beaconbattery';
 export interface BeaconProblem { code: ProblemCode; text: string; serious: boolean }
 export interface BeaconStatus {
@@ -74,6 +74,9 @@ export async function fixProblem(code: ProblemCode): Promise<void> {
   const st = beaconStatus.value;
   switch (code) {
     case 'location': await Beacon.requestPermissions(); break;
+    case 'nearby':
+      if (!(await Beacon.requestPermissions()).nearby) await Beacon.openSettings({ what: 'app' });
+      break;
     case 'background': await (st?.permissions.location ? Beacon.requestBackgroundLocation() : Beacon.requestPermissions()); break;
     case 'notifications':
       // Har notiser nekats två gånger frågar Android inte igen – då öppnas inställningen.

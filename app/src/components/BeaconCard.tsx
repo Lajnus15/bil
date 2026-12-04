@@ -16,7 +16,7 @@ const MODE: Record<BeaconStatus['mode'], string> = {
 
 /** Knapptext för att åtgärda ett problem (saknas = inget att trycka på). */
 export const FIX: Partial<Record<string, string>> = {
-  location: 'Tryck för att tillåta', background: 'Tryck och välj "Tillåt alltid"', notifications: 'Tryck för att tillåta',
+  nearby: 'Tryck för att tillåta', location: 'Tryck för att tillåta', background: 'Tryck och välj "Tillåt alltid"', notifications: 'Tryck för att tillåta',
   battery: 'Tryck och välj "Tillåt"', autorevoke: 'Tryck och stäng av "Pausa appaktivitet"', bluetooth: 'Tryck för att slå på',
   gps: 'Tryck för att slå på', beaconbattery: 'Tryck för att se beaconen', beacon: 'Tryck för att koppla beaconen igen', upload: 'Tryck för att försöka igen',
 };

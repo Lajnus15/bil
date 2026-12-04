@@ -106,4 +106,80 @@ public class DriveLogicTest {
         assertFalse(l.location(t, LAT, LON, 20, 300).keep);
         assertEquals(DriveLogic.Mode.LISTEN, l.mode);
     }
+
+    private double drive(int seconds) {
+        l.beacon(true, t);
+        fix(0, 0);
+        fix(14, 50);
+        double pos = 14;
+        for (int i = 0; i < seconds; i++) { pos += 14; fix(pos, 50); }
+        return pos;
+    }
+
+    @Test
+    public void walkingIntoHouseWithBeaconStillReportedEndsDrive() {
+        // Android säger aldrig att beaconen försvunnit, och gångfart nollställer stillaståendet.
+        double pos = drive(100);
+        long lastFast = t;
+        long end = -1;
+        for (int i = 0; i < 400 && end < 0; i++) {
+            pos += 1.3;                         // gångfart, ~5 km/h
+            DriveLogic.Out o = i < 60 ? fix(pos, 5) : l.tick(t += 1000);   // inomhus: inga punkter alls
+            if (o.driveEndTs > 0) { end = o.driveEndTs; assertEquals("s1", o.driveEndKey); }
+        }
+        assertEquals(DriveLogic.Mode.LISTEN, l.mode);
+        assertTrue("slutet efter 5 min utan bilfart", end - lastFast >= DriveLogic.STOP_TIMEOUT_MS);
+        assertTrue(end - lastFast < DriveLogic.STOP_TIMEOUT_MS + 5000);
+    }
+
+    @Test
+    public void driveEndWaitsAsLongAsServerMergesStops() {
+        // Telefonen lämnar bilen efter 1 min: körningen slutar efter 2 min, men servern får veta det först vid 5 min.
+        double pos = drive(100);
+        long lastFast = t;
+        for (int i = 0; i < 60; i++) fix(pos, 0);
+        l.beacon(false, t);
+        long end = -1;
+        for (int i = 0; i < 400 && end < 0; i++) {
+            DriveLogic.Out o = l.tick(t += 1000);
+            if (o.driveEndTs > 0) end = o.driveEndTs;
+            if (i == 125) assertEquals(DriveLogic.Mode.LISTEN, l.mode);
+        }
+        assertTrue(end - lastFast >= DriveLogic.STOP_TIMEOUT_MS);
+        // Tillbaka och kör igen inom stoppet hade gett en ny körning utan slutsignal.
+    }
+
+    @Test
+    public void scanMissesEndSessionWhenAndroidDoesNotNotice() {
+        l.beacon(true, t);
+        fix(0, 0);
+        assertFalse(l.scan(false, t += 60_000).sessionEnded);
+        assertTrue(l.beaconPresent);
+        assertTrue(l.wantsScan(t));
+        l.scan(false, t += 60_000);
+        assertFalse(l.beaconPresent);
+        assertTrue(l.goneByScan);
+        boolean ended = false;
+        for (int i = 0; i < 40 && !ended; i++) ended = l.tick(t += 15_000).sessionEnded;
+        assertTrue(ended);
+        assertEquals(DriveLogic.Mode.OFF, l.mode);
+        assertFalse(l.wantsScan(t));
+    }
+
+    @Test
+    public void scanHitResetsMisses() {
+        l.beacon(true, t);
+        l.scan(false, t += 60_000);
+        l.scan(true, t += 60_000);
+        l.scan(false, t += 60_000);
+        assertTrue(l.beaconPresent);
+    }
+
+    @Test
+    public void noScanWhileDrivingFast() {
+        drive(30);
+        assertFalse(l.wantsScan(t));
+        for (int i = 0; i < 70; i++) fix(0, 0);
+        assertTrue(l.wantsScan(t));
+    }
 }
