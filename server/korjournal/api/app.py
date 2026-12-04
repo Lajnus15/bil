@@ -108,7 +108,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
             token = auth[7:].strip()
-        token = token or request.query_params.get("token")
+        # Inte som ?token= i adressen: den hamnar i webbläsarens historik och i proxyns loggar.
         if check_token(conn, token):
             return
         raise HTTPException(401, "inloggning krävs")
@@ -160,7 +160,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     def logout(request: Request, conn: sqlite3.Connection = Depends(get_conn)):
         """Utloggning gör inloggningen ogiltig även på servern (inte bara i appen)."""
         auth_h = request.headers.get("authorization", "")
-        token = auth_h[7:].strip() if auth_h.lower().startswith("bearer ") else request.query_params.get("token")
+        token = auth_h[7:].strip() if auth_h.lower().startswith("bearer ") else None
         revoke_token(conn, token)
         return {"ok": True}
 

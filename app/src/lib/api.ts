@@ -119,14 +119,6 @@ export async function apiBlob(path: string, timeout = 120000): Promise<{ blob: B
   return { blob: await res.blob(), filename: nameFrom(res.headers.get('Content-Disposition')) };
 }
 
-/** URL för nedladdning (token som query-parameter så att vanliga länkar fungerar). */
-export function downloadUrl(path: string): string {
-  const u = new URL(apiBase + path.replace(/^\//, ''));
-  const t = getToken();
-  if (t) u.searchParams.set('token', t);
-  return u.toString();
-}
-
 export function uuid(): string {
   if (crypto.randomUUID) return crypto.randomUUID();
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {

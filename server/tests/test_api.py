@@ -177,9 +177,9 @@ def test_reports_pdf_and_xlsx(client):
     values = [c.value for row in ws.iter_rows(min_row=2) for c in row]
     assert "Kundmöte" in values and "Acme AB" in values
     assert wb["Sammanställning"]["B2"].value == "ABC123"
-    # Token via query (för nedladdningslänkar)
+    # Inloggningen godtas bara i headern, aldrig i adressen (den hamnar annars i loggar och historik).
     tok = client.headers["Authorization"][7:]
-    assert TestClient(client.app).get(f"/api/reports/{year}.xlsx?token={tok}").status_code == 200
+    assert TestClient(client.app).get(f"/api/reports/{year}.xlsx?token={tok}").status_code == 401
 
 
 def test_places_and_geocode(client):
