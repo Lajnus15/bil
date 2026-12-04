@@ -6,6 +6,9 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
+    # opentelemetry-api 1.46.0 (dec 2026) Ã¤ndrade get_logger() sÃ¥ att fastapis inbyggda
+    # instrumentering kraschar varje anrop. Ta bort spÃ¤rren nÃ¤r fastapi har anpassats.
+    "opentelemetry-api<1.46",
     "reportlab>=4.0",
     "openpyxl>=3.1",
 ]
