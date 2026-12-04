@@ -84,10 +84,16 @@ Versionen blir `1.1.<körningsnummer>` och `versionCode` blir `1000 + körningsn
 
 ### Signering
 
-APK:n signeras med `app/android/korjournal-sideload.keystore`, som är incheckad så att uppdateringar alltid kan
-installeras ovanpå varandra.
+APK:n signeras med en hemlig nyckel som **inte** ligger i repot. GitHub Actions skapar nyckelfilen från
+hemligheterna `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` och
+`ANDROID_KEY_PASSWORD`. Saknas någon av dem stoppas bygget.
 
-> [!WARNING]
-> Repot är publikt, så vem som helst kan signera en APK med den nyckeln. Vill du använda en egen, hemlig nyckel:
-> lägg in `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` och `ANDROID_KEY_PASSWORD`
-> som hemligheter i repot. Appen måste då avinstalleras en gång innan versionen med den nya nyckeln kan installeras.
+- Nyckeln måste sparas säkert (t.ex. i en lösenordshanterare). Försvinner den kan nya versioner inte
+  installeras ovanpå den gamla appen – den måste då avinstalleras och installeras om.
+- Ett lokalt `assembleRelease` utan miljövariablerna `KJ_KEYSTORE_*` ger en osignerad APK.
+- Nyckelfiler (`*.keystore`, `*.jks`, `*.p12`) stoppas av `.gitignore`.
+
+> [!NOTE]
+> Fram till december 2026 signerades appen med en publik nyckel (`korjournal-sideload.keystore`) som fanns i repot.
+> Den är ersatt. Appar som installerats med den gamla nyckeln måste avinstalleras en gång innan den nya versionen
+> kan installeras.

@@ -19,18 +19,14 @@ android {
     }
     signingConfigs {
         release {
-            // Egen nyckel via GitHub-hemligheter om den finns, annars den incheckade sideload-nyckeln.
+            // Nyckeln är hemlig och ligger aldrig i repot. GitHub Actions skapar den från hemligheterna
+            // ANDROID_KEYSTORE_* (se docs/utveckling.md). Lokalt blir release-bygget osignerat.
             def ks = System.getenv("KJ_KEYSTORE_FILE")
             if (ks) {
                 storeFile file(ks)
                 storePassword System.getenv("KJ_KEYSTORE_PASSWORD")
                 keyAlias System.getenv("KJ_KEY_ALIAS")
                 keyPassword System.getenv("KJ_KEY_PASSWORD")
-            } else {
-                storeFile rootProject.file("korjournal-sideload.keystore")
-                storePassword "korjournal"
-                keyAlias "korjournal"
-                keyPassword "korjournal"
             }
         }
     }
@@ -41,7 +37,9 @@ android {
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (System.getenv("KJ_KEYSTORE_FILE")) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

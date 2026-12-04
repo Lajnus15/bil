@@ -61,25 +61,25 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Signeringsnyckel (valfri egen nyckel via hemligheter)
+      - name: Signeringsnyckel (hemlig, via hemligheter)
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            {
-              echo "KJ_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
-              echo "KJ_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
-              echo "KJ_KEY_ALIAS=$KEY_ALIAS"
-              echo "KJ_KEY_PASSWORD=$KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "Använder egen signeringsnyckel från hemligheter."
-          else
-            echo "Använder den incheckade sideload-nyckeln (app/android/korjournal-sideload.keystore)."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Signeringsnyckeln saknas. Lägg in ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS och ANDROID_KEY_PASSWORD som hemligheter (se docs/utveckling.md)."
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          {
+            echo "KJ_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+            echo "KJ_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "KJ_KEY_ALIAS=$KEY_ALIAS"
+            echo "KJ_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Använder signeringsnyckeln från hemligheterna."
 
       - name: Testa och bygg APK
         working-directory: app/android
