@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Card, ListRow } from './ui';
 import { IconAlert, IconBattery, IconBell, IconBluetooth, IconCar, IconClock, IconPower, IconSatellite, IconUpload } from './icons';
-import { Beacon, beaconStatus, fixProblem, pushBeaconServer, refreshBeacon, type BeaconStatus } from '../lib/beacon';
+import { Beacon, beaconStatus, fixProblem, pushBeaconServer, refreshBeacon, type BeaconStatus, type CarKey } from '../lib/beacon';
 import { isNative } from '../lib/native';
 import { ago } from '../lib/format';
 import { showToast } from '../lib/store';
@@ -20,6 +20,30 @@ export const FIX: Partial<Record<string, string>> = {
   battery: 'Tryck och välj "Tillåt"', autorevoke: 'Tryck och stäng av "Pausa appaktivitet"', bluetooth: 'Tryck för att slå på',
   gps: 'Tryck för att slå på', beaconbattery: 'Tryck för att se beaconen', beacon: 'Tryck för att koppla beaconen igen', upload: 'Tryck för att försöka igen',
 };
+
+const CAR_ROWS: [CarKey, string][] = [
+  ['odometerKm', 'Mätarställning'], ['speedKmh', 'Hastighet'], ['fuelPercent', 'Bränsle'], ['rangeKm', 'Räckvidd'],
+  ['model', 'Bil'], ['fuelTypes', 'Drivmedel'], ['error', 'Fel'],
+];
+
+/** Test: vad bilen delar via Android Auto (öppna Körjournal på bilens skärm). */
+function CarData({ st }: { st: BeaconStatus }) {
+  const car = st.car!;
+  const rows = CAR_ROWS.filter(([k]) => car[k]);
+  return <>
+    <h3 class="sub-head">Bilens data via Android Auto (test)</h3>
+    <div class="list">
+      {!car.opened && <ListRow icon={<IconCar size={18} />} label="Inte testat än"
+        value="Öppna Körjournal på bilens skärm, tryck Tillåt när bilen står still, och kör en bit" />}
+      {car.opened && <ListRow icon={<IconCar size={18} />} label="Senast öppnad på bilens skärm"
+        value={ago(new Date(car.opened.at).toISOString())} />}
+      {rows.map(([k, label]) => (
+        <ListRow key={k} icon={<IconCar size={18} />} label={label}
+          value={`${car[k]!.text} · ${ago(new Date(car[k]!.at).toISOString())}`} />
+      ))}
+    </div>
+  </>;
+}
 
 function batText(st: BeaconStatus): string {
   const b = st.beaconBattery!;
@@ -132,6 +156,7 @@ export function BeaconCard() {
               st.reminders ? 'Påminnelserna är avstängda' : 'Påminnelserna är på')} />
         )}
       </div>
+      {st.car && <CarData st={st} />}
       {extra.length > 0 && <>
         <h3 class="sub-head">Kontroll av loggningen</h3>
         <div class="list">

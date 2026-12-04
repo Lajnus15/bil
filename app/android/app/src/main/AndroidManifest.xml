@@ -61,6 +61,22 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Android Auto: testvy som visar vilken data bilen delar (mätarställning m.m.). -->
+        <service
+            android:name=".car.CarInfoService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -95,6 +111,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Kontrollen av loggningen fortsätter efter omstart av telefonen -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android Auto: bilens mätarställning, hastighet och bränslenivå. -->
+    <uses-permission android:name="com.google.android.gms.permission.CAR_MILEAGE" />
+    <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
+    <uses-permission android:name="com.google.android.gms.permission.CAR_FUEL" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
     <!-- Uppdatering av appen inifrån appen -->

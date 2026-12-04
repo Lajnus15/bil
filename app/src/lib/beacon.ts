@@ -22,7 +22,11 @@ export interface BeaconStatus {
   /** Beaconens batteri: percent/millivolts -1 = okänt; at = när det lästes; missingAt = hördes utan batteriuppgift. */
   beaconBattery?: { percent: number; millivolts: number; at: number; missingAt: number };
   drive?: { start: number; distanceM: number };
+  /** Det bilen senast skickade via Android Auto (test, från 1.1.42). Tomt om bilskärmen aldrig öppnats. */
+  car?: Partial<Record<CarKey, { text: string; at: number; value?: number }>>;
 }
+
+export type CarKey = 'opened' | 'model' | 'odometerKm' | 'speedKmh' | 'fuelPercent' | 'rangeKm' | 'fuelTypes' | 'error';
 
 interface BeaconPluginApi {
   status(): Promise<BeaconStatus>;
