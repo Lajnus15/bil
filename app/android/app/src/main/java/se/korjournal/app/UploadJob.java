@@ -8,6 +8,7 @@ public class UploadJob extends JobService {
     @Override
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
+            DriveService.endOrphanSessions(this);
             boolean ok = PhoneUploader.upload(this);
             if (ok) TripNotifier.check(this);
             jobFinished(params, !ok && PhoneUploader.configured(this));

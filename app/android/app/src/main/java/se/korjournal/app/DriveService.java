@@ -221,11 +221,26 @@ public class DriveService extends Service {
         }
     }
 
-    private void endOpenSessions() {
-        DriveDb db = DriveDb.get(this);
+    private void endOpenSessions() { endSessions(this); }
+
+    private static int endSessions(Context ctx) {
+        DriveDb db = DriveDb.get(ctx);
+        int n = 0;
         try (android.database.Cursor c = db.getReadableDatabase().rawQuery("SELECT key FROM sessions WHERE ended = 0", null)) {
-            while (c.moveToNext()) db.endSession(c.getString(0));
+            while (c.moveToNext()) { db.endSession(c.getString(0)); n++; }
         }
+        return n;
+    }
+
+    /**
+     * Sessioner som blev kvar öppna när loggningen inte längre körs (appen uppdaterades eller avslutades mitt i)
+     * avslutas, så att servern kan stänga resan i stället för att vänta ett dygn. Sant om någon avslutades.
+     */
+    static synchronized boolean endOrphanSessions(Context c) {
+        if (live != null) return false;
+        int n = endSessions(c);
+        if (n > 0) Log.i(TAG, n + " kvarglömda sessioner avslutade");
+        return n > 0;
     }
 
     private void applyMode() {

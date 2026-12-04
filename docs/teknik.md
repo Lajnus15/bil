@@ -58,7 +58,9 @@ flowchart TB
   avslutar resan direkt i stället för att vänta på att sessionen tar slut. Signalen skickas först när stoppet är
   5 minuter, så att korta stopp fortfarande blir en resa.
 - En **session** är en period då beaconen syns. Det finns bara en åt gången: en session som blev kvar öppen
-  (appen startades om mitt i) avslutas när nästa börjar, både i telefonen och på servern.
+  (appen startades om mitt i) avslutas när nästa börjar, både i telefonen och på servern. Telefonen avslutar
+  också kvarglömda sessioner när appen öppnas och vid uppladdning, om loggningen inte körs. Servern stänger en
+  öppen resa när telefonen hört av sig mer än 65 minuter efter resans sista punkt utan något nytt.
 - Punkterna får löpnummer per session, sparas i en SQLite-buffert och
   laddas upp i omgångar (`UploadJob` försöker igen när nätet kommer tillbaka).
 - Servern tar emot punkterna **idempotent**: redan mottagna löpnummer hoppas över, så omsändningar dubblerar inget.

@@ -207,7 +207,11 @@ class PhoneLogger:
         open_sessions = conn.execute("SELECT COUNT(*) FROM phone_sessions WHERE device_id = ? AND ended = 0",
                                      (self.device_id,)).fetchone()[0]
         last = self.detector.last_fix.ts if self.detector.last_fix else self.detector.trip.last_ts
-        if quiet < (24 * 3600 if open_sessions else CLOSE_AFTER_SESSION_S):
+        # Telefonen har hört av sig långt efter resans sista punkt utan att ha något nyare att skicka
+        # (t.ex. en session som blev kvar öppen när appen uppdaterades mitt i): då är resan slut.
+        talked_after = (parse_ts(dev["last_seen_at"]) - last).total_seconds() if dev and dev["last_seen_at"] else 0
+        long_silent = talked_after >= self.cfg.trip.max_gap_continue_s + self.cfg.trip.stop_timeout_s
+        if quiet < CLOSE_AFTER_SESSION_S or (open_sessions and quiet < 24 * 3600 and not long_silent):
             return False
         if (now - last).total_seconds() < self.cfg.trip.stop_timeout_s + CLOSE_AFTER_SESSION_S:
             return False

@@ -61,7 +61,10 @@ public class BeaconPlugin extends Plugin {
         associateLauncher = getBridge().registerForActivityResult(
                 new ActivityResultContracts.StartIntentSenderForResult(), this::onAssociateResult);
         HealthCheck.schedule(getContext());
-        executor.execute(() -> TripNotifier.init(getContext()));
+        executor.execute(() -> {
+            if (DriveService.endOrphanSessions(getContext())) PhoneUploader.upload(getContext());
+            TripNotifier.init(getContext());
+        });
     }
 
     // ------------------------------------------------------------------ status

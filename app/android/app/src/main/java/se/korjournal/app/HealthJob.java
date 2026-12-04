@@ -11,6 +11,7 @@ public class HealthJob extends JobService {
             try {
                 HealthCheck.notifyIfNeeded(this);
                 Reminders.check(this);
+                DriveService.endOrphanSessions(this);
                 // Väntande punkter (t.ex. efter en tid utan nät) skickas också.
                 if (PhoneUploader.configured(this) && DriveDb.get(this).pendingSessions() > 0) PhoneUploader.upload(this);
             } finally {

@@ -242,7 +242,7 @@ def test_drive_end_from_phone_closes_trip_at_once(server):
 
 def test_new_session_ends_forgotten_one(server):
     """En session som aldrig avslutades (appen startades om) får inte hålla resan öppen i ett dygn."""
-    tr = Track().stand(30).drive(3000).stand(60)
+    tr = Track(t=utcnow() - timedelta(minutes=10)).stand(30).drive(3000).stand(60)
     ph = Phone(server["client"])
     ph.send("glömd", _pts(tr))
     assert _trips(server["client"])[0]["status"] == "open"
@@ -250,3 +250,20 @@ def test_new_session_ends_forgotten_one(server):
     ph.send("ny", [], start=int((tr.t + timedelta(minutes=1)).timestamp() * 1000), end=True)
     assert _close(server["cfg"]) == 1
     assert _trips(server["client"])[0]["status"] == "closed"
+
+
+def test_open_session_long_after_last_point_closes_trip(server):
+    """Sessionen står öppen (appen avslutades mitt i), men telefonen hör av sig timmar efter resans sista
+    punkt utan något nytt: resan stängs ändå, utan att vänta ett dygn."""
+    tr = Track(t=utcnow() - timedelta(hours=4)).stand(30).drive(3000).stand(60)
+    ph = Phone(server["client"])
+    ph.send("a", _pts(tr))
+    assert _close(server["cfg"]) == 1
+    assert _trips(server["client"])[0]["status"] == "closed"
+
+
+def test_open_session_recent_trip_stays_open(server):
+    tr = Track(t=utcnow() - timedelta(minutes=10)).stand(30).drive(3000).stand(60)
+    Phone(server["client"]).send("a", _pts(tr))
+    assert _close(server["cfg"]) == 0
+    assert _trips(server["client"])[0]["status"] == "open"
