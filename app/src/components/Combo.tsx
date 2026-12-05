@@ -4,9 +4,11 @@ import { IconChevronRight } from './icons';
 
 /** Textfält med egen rullgardinslista av tidigare värden (fungerar likadant i telefon och dator,
  *  till skillnad från webbläsarens datalist). Fritt att skriva nytt; listan filtreras medan man skriver. */
-export function Combo({ value, onChange, options, placeholder, inputRef, label }: {
+export function Combo({ value, onChange, options, placeholder, inputRef, label, onAdd }: {
   value: string; onChange: (v: string) => void; options: string[]; placeholder?: string;
   inputRef?: Ref<HTMLInputElement>; label: string;
+  /** Visa "Lägg till … i listan" när det skrivna inte finns bland alternativen. */
+  onAdd?: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -15,10 +17,12 @@ export function Combo({ value, onChange, options, placeholder, inputRef, label }
   // Exakt träff (t.ex. nyss valt) → visa hela listan, annars de som innehåller det skrivna.
   const exact = options.some((o) => o.toLowerCase() === q);
   const shown = (q && !exact ? options.filter((o) => o.toLowerCase().includes(q)) : options).slice(0, 30);
-  const visible = open && shown.length > 0;
+  const canAdd = !!onAdd && !!q && !exact;
+  const visible = open && (shown.length > 0 || canAdd);
 
   const pick = (v: string) => { onChange(v); setOpen(false); setActive(-1); };
   const move = (d: number) => {
+    if (!shown.length) return;
     if (!open) { setOpen(true); setActive(0); return; }
     const n = (active + d + shown.length) % shown.length;
     setActive(n);
@@ -51,6 +55,10 @@ export function Combo({ value, onChange, options, placeholder, inputRef, label }
             <li key={o} role="option" aria-selected={i === active || o === value} class={`${i === active ? 'active' : ''} ${o === value ? 'on' : ''}`}
               onPointerDown={(e) => e.preventDefault()} onClick={() => pick(o)}>{o}</li>
           ))}
+          {canAdd && (
+            <li class="combo-add" role="option" aria-selected={false} onPointerDown={(e) => e.preventDefault()}
+              onClick={() => { onAdd!(value.trim()); setOpen(false); }}>+ Lägg till ”{value.trim()}” i listan</li>
+          )}
         </ul>
       )}
     </div>

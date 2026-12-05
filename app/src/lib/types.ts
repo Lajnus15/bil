@@ -100,7 +100,11 @@ export interface OdometerReading {
   op_id?: string;
 }
 
-export interface Vehicle { registration: string | null; description: string | null; default_driver: string | null; company: string | null; revision: number }
+export interface Vehicle {
+  registration: string | null; description: string | null; default_driver: string | null; company: string | null; revision: number;
+  /** Förvalda ärenden för tjänsteresor, ett per rad. */
+  purposes?: string | null;
+}
 
 export interface Place {
   id: number; name: string; kind: string; address: string | null; lat: number; lon: number; radius_m: number;

@@ -274,6 +274,15 @@ export async function deleteOdometer(r: OdometerReading) {
   });
 }
 export const saveVehicle = (changes: Record<string, any>) => enqueue('vehicle', { changes });
+/** Fordonet från den lokala kopian, med ändringar som väntar på synk. */
+export const vehicleNow = computed<Vehicle | null>(() => {
+  let v = vehicle.value;
+  for (const op of outbox.value) if (op.kind === 'vehicle' && op.state !== 'failed') v = { ...(v ?? {} as Vehicle), ...op.payload.changes };
+  return v;
+});
+/** Förvalda ärenden (Mer → Förvalda ärenden), i vald ordning. */
+export const presetPurposes = computed(() => (vehicleNow.value?.purposes ?? '').split('\n').map((s) => s.trim()).filter(Boolean));
+export const savePurposes = (list: string[]) => saveVehicle({ purposes: list.length ? list.join('\n') : null });
 export const savePlace = (data: Record<string, any>, id?: number, applyToPast = false) =>
   enqueue('place', { data, id, apply_to_past: applyToPast });
 /** Slå ihop resan med nästa (snabbt stopp) / dela upp igen. Görs på servern vid synk. */

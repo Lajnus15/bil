@@ -60,6 +60,10 @@ Nya resor är **Ej klassificerade**. Under *Resor → Att göra*, eller direkt p
   Det går inte att spara en tjänsteresa utan syfte och kund.
   Tryck på pilen i fältet för att välja bland tidigare värden (vanligast först; har du valt kund visas det
   du brukar skriva för den kunden överst), eller skriv nytt – listan filtreras medan du skriver.
+  Vill du bestämma vilka ärenden som finns i listan lägger du in dem under **Mer → Förvalda ärenden**
+  (lägg till, ta bort, flytta upp, eller hämta de vanligaste från tidigare resor). Då visas bara de i listan.
+  Skriver du ett nytt ärende på en resa kan du trycka **Lägg till … i listan**. Listan sparas på servern och är
+  densamma i telefonen och på datorn.
 
 Tjänsteresor som klassats med svep, knapp eller notis men saknar syfte eller kund markeras **Saknar syfte/kund**.
 De ligger kvar under *Att göra* tills de är kompletta, och Rapporter varnar om dem. Skatteverket vill för varje

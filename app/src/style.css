@@ -1016,3 +1016,15 @@ input[type=range]:focus { box-shadow: none; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .combo-list li.active, .combo-list li:hover { background: var(--surface-2); }
 .combo-list li.on { color: var(--primary); font-weight: 650; }
+
+/* ---------- Förvalda ärenden (Mer) ---------- */
+.preset-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.preset-list li { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--surface-2); }
+.preset-text { flex: 1; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset-list .rot-up { transform: rotate(90deg); }
+.preset-add { margin-top: 12px; }
+.preset-add .btn-primary { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.preset-common { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips-wrap .chip-btn { height: 34px; font-size: var(--fs-sm); }
+.combo-list li.combo-add { color: var(--primary); font-weight: 600; font-size: var(--fs-md); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; margin-top: 2px; }

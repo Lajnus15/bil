@@ -11,17 +11,13 @@ import { ImportCard } from '../components/ImportCard';
 import { BeaconCard } from '../components/BeaconCard';
 import { AppUpdateCard, ServerUpdateCard } from '../components/Updates';
 import { backupTime, dateTime, num0, num1 } from '../lib/format';
-import { discardOp, forceOp, lastSync, loggedIn, online, outbox, pendingCount, problemOps, saveVehicle, showToast, status, sync, vehicle } from '../lib/store';
+import { discardOp, forceOp, lastSync, loggedIn, online, pendingCount, problemOps, saveVehicle, showToast, status, sync, vehicleNow } from '../lib/store';
+import { PurposesCard } from '../components/PurposesCard';
 import type { Vehicle } from '../lib/types';
 
 const OP_LABEL: Record<string, string> = { trip_patch: 'Ändring av resa', odometer: 'Mätarställning', vehicle: 'Fordon', place: 'Plats', geocode: 'Adress', merge: 'Slå ihop resor', unmerge: 'Dela upp resa' };
 
-/** Fordonet från den lokala kopian, med ändringar som väntar på synk. */
-function currentVehicle(): Vehicle | null {
-  let v = vehicle.value;
-  for (const op of outbox.value) if (op.kind === 'vehicle' && op.state !== 'failed') v = { ...(v ?? {} as Vehicle), ...op.payload.changes };
-  return v;
-}
+const currentVehicle = (): Vehicle | null => vehicleNow.value;
 
 function VehicleCard() {
   const v = currentVehicle();
@@ -186,6 +182,7 @@ export function Settings() {
           <SyncCard />
           {!isNative && <ImportCard />}
           <VehicleCard />
+          <PurposesCard />
           <PlacesRow />
         </div>
         <div class="col">

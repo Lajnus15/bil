@@ -420,3 +420,24 @@ def test_security_headers(tmp_path):
     r = _login(make_cfg(tmp_path / "sh")).get("/api/health")
     assert "script-src 'self'" in r.headers["content-security-policy"]
     assert r.headers["x-frame-options"] == "DENY"
+
+
+def test_vehicle_purposes_and_old_backup(client, cfg):
+    """Förvalda ärenden sparas på fordonet, följer med synken och äldre kopior (utan kolumnen) går att läsa in."""
+    r = client.put("/api/vehicle", json={"changes": {"purposes": "Servicebesök\nMöte\nLeverans"}})
+    assert r.status_code == 200 and r.json()["vehicle"]["purposes"] == "Servicebesök\nMöte\nLeverans"
+    assert client.get("/api/vehicle").json()["purposes"].split("\n") == ["Servicebesök", "Möte", "Leverans"]
+
+    import sqlite3
+    from korjournal.db import connect, migrate
+    from korjournal.restore import VEHICLE_COLS, export_manual_full, import_manual
+    conn = connect(cfg.db_path)
+    m = export_manual_full(conn)
+    assert m["vehicle"][0][VEHICLE_COLS.index("purposes")] == "Servicebesök\nMöte\nLeverans"
+    fresh = sqlite3.connect(":memory:")
+    fresh.row_factory = sqlite3.Row
+    migrate(fresh)
+    old = {"vehicle": [["ABC123", "Bil", "Kim", "Firma", 3]]}   # kopia från före förvalda ärenden
+    assert import_manual(fresh, old)["imported"]
+    v = dict(fresh.execute("SELECT * FROM vehicle").fetchone())
+    assert v["registration"] == "ABC123" and v["revision"] == 3 and v["purposes"] is None

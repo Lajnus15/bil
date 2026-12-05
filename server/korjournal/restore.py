@@ -17,7 +17,8 @@ GEOCODE_COLS = ("trip_id", "which", "address", "source", "created_at")
 PLACE_COLS = ("id", "name", "kind", "address", "lat", "lon", "radius_m", "default_customer", "default_purpose",
               "default_contact", "active", "created_at")
 ODO_COLS = ("id", "year", "kind", "value_km", "reading_date", "note", "revision", "created_at")
-VEHICLE_COLS = ("registration", "description", "default_driver", "company", "revision")
+# Nya kolumner läggs sist: äldre kopior har färre värden och läses med de första kolumnerna.
+VEHICLE_COLS = ("registration", "description", "default_driver", "company", "revision", "purposes")
 MERGE_COLS = ("id", "trip_id", "merged_into", "created_at", "removed_at", "op_id", "client_id")
 AUDIT_COLS = ("id", "ts", "entity", "entity_id", "field", "old_value", "new_value", "revision", "reason",
               "client_id", "op_id")
@@ -69,7 +70,8 @@ def import_manual(conn: sqlite3.Connection, m: dict) -> dict:
         for r in m.get("odometer", []):
             conn.execute(f"INSERT INTO odometer_readings ({','.join(ODO_COLS)}) VALUES ({','.join('?' * len(ODO_COLS))})", r)
         for r in m.get("vehicle", []):
-            conn.execute(f"UPDATE vehicle SET {', '.join(f'{c} = ?' for c in VEHICLE_COLS)} WHERE id = 1", r)
+            cols = VEHICLE_COLS[:len(r)]
+            conn.execute(f"UPDATE vehicle SET {', '.join(f'{c} = ?' for c in cols)} WHERE id = 1", r[:len(cols)])
         for r in m.get("merges", []):
             conn.execute(f"INSERT OR IGNORE INTO trip_merges ({','.join(MERGE_COLS)}) VALUES ({','.join('?' * len(MERGE_COLS))})", r)
         for r in m.get("audit", []):

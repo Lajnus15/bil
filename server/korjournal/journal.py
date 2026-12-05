@@ -17,7 +17,7 @@ CLASSIFICATIONS = ("unclassified", "business", "private")
 TEXT_FIELDS = ("purpose", "customer", "visit_address", "contact", "notes", "driver", "start_address", "end_address")
 NUM_FIELDS = ("odometer_start", "odometer_end", "distance_km_override")
 EDITABLE_FIELDS = ("classification",) + TEXT_FIELDS + NUM_FIELDS
-VEHICLE_FIELDS = ("registration", "description", "default_driver", "company")
+VEHICLE_FIELDS = ("registration", "description", "default_driver", "company", "purposes")
 PLACE_FIELDS = ("name", "kind", "address", "lat", "lon", "radius_m", "default_customer",
                 "default_purpose", "default_contact", "active")
 

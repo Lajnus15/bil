@@ -6,7 +6,7 @@ import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, Icon
 import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
-import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending, missingInfo } from '../lib/store';
+import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending, missingInfo, presetPurposes, savePurposes } from '../lib/store';
 import { MergeCard, StopsCard } from '../components/Merge';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
@@ -68,6 +68,15 @@ function diff(t: Trip, f: Form): Partial<TripEditable> {
   return out as Partial<TripEditable>;
 }
 
+/** Förvalda ärenden om sådana finns – de som använts för vald kund först, annars i vald ordning.
+ *  Utan förvalda: tidigare skrivna ärenden. */
+function purposeOptions(presets: string[], history: string[], list: Trip[], customer: string) {
+  if (!presets.length) return history;
+  const c = customer.trim().toLowerCase();
+  const used = new Set(c ? list.filter((t) => t.customer?.trim().toLowerCase() === c).map((t) => t.purpose?.trim().toLowerCase()) : []);
+  return [...presets.filter((p) => used.has(p.toLowerCase())), ...presets.filter((p) => !used.has(p.toLowerCase()))];
+}
+
 /** Tidigare värden för ett fält, vanligast först. Med `customer` kommer värden som använts för den kunden först. */
 function suggestions(list: Trip[], key: 'customer' | 'purpose' | 'contact' | 'visit_address', customer?: string) {
   const counts = new Map<string, number>();
@@ -116,9 +125,9 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
 
   const formCustomer = form?.customer ?? '';
   const sugg = useMemo(() => ({
-    customer: suggestions(trips.value, 'customer'), purpose: suggestions(trips.value, 'purpose', formCustomer),
+    customer: suggestions(trips.value, 'customer'), purpose: purposeOptions(presetPurposes.value, suggestions(trips.value, 'purpose', formCustomer), trips.value, formCustomer),
     contact: suggestions(trips.value, 'contact', formCustomer), visit_address: suggestions(trips.value, 'visit_address', formCustomer),
-  }), [trips.value, formCustomer]);
+  }), [trips.value, formCustomer, presetPurposes.value]);
 
   if (!trip || !form) {
     return (
@@ -243,7 +252,8 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           {c === 'business' && (
             <div class="form reveal">
               <Field label="Syfte / ärende" required hint={!form.purpose.trim() ? 'Krävs – vad gällde resan? (t.ex. servicebesök, möte, leverans)' : undefined} warn>
-                <Combo inputRef={purposeRef} label="Syfte / ärende" value={form.purpose} onChange={setV('purpose')} options={sugg.purpose} placeholder="t.ex. Servicebesök" />
+                <Combo inputRef={purposeRef} label="Syfte / ärende" value={form.purpose} onChange={setV('purpose')} options={sugg.purpose} placeholder="t.ex. Servicebesök"
+                  onAdd={(v) => { void savePurposes([...presetPurposes.value, v]); setV('purpose')(v); showToast(`”${v}” finns nu i listan`, { tone: 'ok' }); }} />
               </Field>
               <Field label="Kund / företag" required hint={!form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><Combo label="Kund / företag" value={form.customer} onChange={setV('customer')} options={sugg.customer} placeholder="Företagsnamn" /></Field>
               <Field label="Besöksadress"><Combo label="Besöksadress" value={form.visit_address} onChange={setV('visit_address')} options={sugg.visit_address} placeholder={trip.end_address ?? 'Adress'} /></Field>
