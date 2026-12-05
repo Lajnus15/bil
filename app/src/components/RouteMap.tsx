@@ -6,7 +6,7 @@ import 'leaflet/dist/leaflet.css';
 
 /** Karta med körvägen. Kartbilder hämtas från OpenStreetMap via telefonens mobildata
  * och cachas av service workern. Utan nät visas rutten ändå (utan bakgrundskarta). */
-export function RouteMap({ route, start, end, gaps, stops, tolls, cursor }: {
+export function RouteMap({ route, start, end, gaps, stops, tolls }: {
   route: [number, number][] | null | undefined;
   /** Sträckor utan GPS (tunnel m.m.) – ritas streckade. */
   gaps?: [number, number, number, number][] | null;
@@ -16,14 +16,11 @@ export function RouteMap({ route, start, end, gaps, stops, tolls, cursor }: {
   end: { lat: number | null; lon: number | null };
   /** Passerade betalstationer (trängselskatt). */
   tolls?: { lat: number; lon: number; station: string; charged: number; ts: string }[] | null;
-  /** Bilens position vid uppspelning. */
-  cursor?: { lat: number; lon: number } | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   // Samma rutt ritas om när resan uppdateras i bakgrunden; då ska kartan inte hoppa tillbaka till hela rutten.
   const fitted = useRef('');
-  const car = useRef<L.CircleMarker | null>(null);
 
   useEffect(() => {
     if (!el.current) return;
@@ -62,23 +59,10 @@ export function RouteMap({ route, start, end, gaps, stops, tolls, cursor }: {
       L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="toll-pin">${kr}</div>`, iconSize: [44, 22], iconAnchor: [22, 11] }) })
         .bindTooltip(tipText(`${p.station} · ${new Date(p.ts).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })} · ${kr}`)).addTo(m);
     }
-    car.current = null;
     dot(pts[0], '#2e8b57', 'Start');
     dot(pts[pts.length - 1], '#c0392b', 'Slut');
     if (refit) m.fitBounds(line.getBounds(), { padding: [24, 24], maxZoom: 16 });
   }, [route, gaps, stops, tolls, start.lat, start.lon, end.lat, end.lon]);
-
-  // Uppspelning: en markör som följer bilen, och kartan panorerar med när den närmar sig kanten.
-  useEffect(() => {
-    const m = map.current;
-    if (!m) return;
-    if (!cursor) { if (car.current) { m.removeLayer(car.current); car.current = null; } return; }
-    const ll = L.latLng(cursor.lat, cursor.lon);
-    if (!car.current) car.current = L.circleMarker(ll, { radius: 9, color: '#fff', weight: 3, fillColor: '#5b9bff', fillOpacity: 1, className: 'car-dot' }).addTo(m);
-    else car.current.setLatLng(ll);
-    car.current.bringToFront();
-    if (!m.getBounds().pad(-0.15).contains(ll)) m.panTo(ll, { animate: true, duration: 0.4 });
-  }, [cursor?.lat, cursor?.lon]);
 
   return <div class="map" ref={el} />;
 }

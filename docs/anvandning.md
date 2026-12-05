@@ -93,10 +93,6 @@ gäller hela resan. **Dela upp igen** återställer resorna med sina egna uppgif
 ändringshistoriken. Det fungerar även utan nät: ändringen syns direkt i telefonen och skickas till servern vid nästa
 synk.
 
-**Spela upp resan.** Under resans siffror finns **Spela upp resan**. En punkt följer rutten på kartan medan klockslag
-och fart visas; dra i reglaget för att gå till en viss tidpunkt. Passerade betalstationer för trängselskatt syns på
-kartan med belopp. Uppspelningen hämtar resans GPS-punkter från servern och kräver därför kontakt med den.
-
 **Tunnlar och GPS-tapp.** Tappar GPS:en kontakten under körning, till exempel i en tunnel eller ett garage, fortsätter
 resan. Sträckan utan GPS räknas fågelvägen och ritas streckad på kartan.
 
@@ -159,7 +155,8 @@ från senast kända värde och körd sträcka. Sådana värden markeras med `*` 
 ## Trängselskatt
 
 Kör du genom en betalstation i Stockholm eller Göteborg räknar servern ut trängselskatten när resan är avslutad.
-Resans sida visar kortet **Trängselskatt** med varje passage: station, tid och belopp. Beloppet följer
+Resans sida visar kortet **Trängselskatt** med varje passage: station, tid och belopp. Stationerna syns också på
+kartan med belopp. Beloppet följer
 Transportstyrelsens taxor för klockslaget och säsongen. Skattefria dagar (helger, helgdagar, juli m.m.),
 Göteborgs 60-minutersregel och dagens maxbelopp räknas in, även över flera resor samma dag. Översikten och
 rapporterna visar summan, uppdelad på tjänst och privat.

@@ -785,19 +785,8 @@ input[type=range]:focus { box-shadow: none; }
 .range-bar-label.open .range-bar-chev { transform: rotate(-90deg); }
 .map-selected { position: absolute; z-index: 600; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + var(--sab) + 20px); animation: view-in 0.2s var(--ease); }
 .map-selected .tc-shell { box-shadow: var(--shadow-lg); }
-/* Spela upp resan */
-.playback-start { display: block; margin: 4px auto 0; }
-.playback { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--r-card); padding: 12px 14px; box-shadow: var(--shadow); }
-.play-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
-  background: var(--primary); color: var(--on-primary); transition: transform 0.15s var(--ease); }
-.play-btn:active { transform: scale(0.92); }
-.playback-track { flex: 1; min-width: 0; }
-.playback-track input[type=range] { width: 100%; accent-color: var(--primary); margin: 0; }
-.playback-read { display: flex; justify-content: space-between; font-size: var(--fs-sm); color: var(--muted); margin-top: 2px; }
-.playback-read strong { color: var(--text); }
 .toll-pin { display: inline-block; padding: 2px 7px; border-radius: 999px; background: #e8a33d; color: #1b1206; font-size: 11px; font-weight: 750;
   white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); border: 2px solid #fff; }
-.car-dot { filter: drop-shadow(0 0 6px rgba(91, 155, 255, 0.9)); }
 
 /* Resorna som ett ark över kartan (telefonen) */
 .tsheet { position: absolute; z-index: 650; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
@@ -892,9 +881,13 @@ input[type=range]:focus { box-shadow: none; }
   .trips-map.fill .map-selected { bottom: 16px; left: auto; right: 16px; width: min(420px, calc(100% - 32px)); }
 
   /* Resa: stor karta till vänster, uppgifterna till höger */
-  .page.detail { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(400px, 1fr); gap: 24px; align-items: start; padding: 24px 32px 40px; }
-  .detail-map { position: sticky; top: 24px; margin: 0; }
-  .detail-map .map { height: calc(100vh - 48px); border-radius: var(--r-card); box-shadow: var(--shadow); }
+  /* Kartan fyller skärmens höjd och står still; bara uppgifterna till höger scrollar. */
+  body:has(.view > .page.detail) { padding-bottom: 0; overflow: hidden; }
+  .page.detail { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(400px, 1fr); grid-template-rows: minmax(0, 1fr);
+    gap: 24px; align-items: stretch; padding: 24px 32px; height: 100vh; height: 100dvh; }
+  .detail-map { position: relative; margin: 0; min-height: 0; }
+  .detail-map .map { height: 100%; border-radius: var(--r-card); box-shadow: var(--shadow); }
+  .page.detail > .detail-sheet { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 24px 2px; margin: 0 -6px 0 -2px; scrollbar-gutter: stable; }
   .detail-map .leaflet-bottom { bottom: 0; }
   .detail-top { top: 14px; }
   .detail-sheet { padding: 0; }
