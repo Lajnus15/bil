@@ -5,7 +5,7 @@ import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, Icon
 import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
-import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending } from '../lib/store';
+import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending, missingInfo } from '../lib/store';
 import { MergeCard, StopsCard } from '../components/Merge';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
@@ -123,6 +123,9 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   const set = (k: keyof Form) => (e: Event) => setForm({ ...form, [k]: (e.target as HTMLInputElement).value });
   const changes = diff(trip, form);
   const dirty = Object.keys(changes).length > 0;
+  // Tjänsteresa: Skatteverket vill ha ärende och vem som besökts – går inte att spara utan dem.
+  const missing = missingInfo({ status: 'closed', classification: form.classification as Classification, purpose: form.purpose, customer: form.customer });
+  const blocked = missing.length > 0;
   const wasClassified = cached!.classification !== 'unclassified';
   const endPlace = places.value.find((p) => p.name === trip.end_place);
 
@@ -153,6 +156,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   async function save(f: Form = form!) {
     const ch = diff(trip!, f);
     if (!Object.keys(ch).length) return;
+    if (missingInfo({ status: 'closed', classification: f.classification as Classification, purpose: f.purpose, customer: f.customer }).length) return;
     await saveTrip(cached!, ch, reason || undefined);
     setReason('');
     showToast(online.value ? 'Sparat' : 'Sparat – synkas vid kontakt med servern', { tone: 'ok' });
@@ -229,10 +233,10 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           </div>
           {c === 'business' && (
             <div class="form reveal">
-              <Field label="Syfte / ärende" hint={!form.purpose ? 'Skatteverket kräver att ärendet anges för tjänsteresor.' : undefined} warn>
+              <Field label="Syfte / ärende" required hint={!form.purpose.trim() ? 'Krävs – vad gällde resan? (t.ex. servicebesök, möte, leverans)' : undefined} warn>
                 <input ref={purposeRef} list="dl-purpose" value={form.purpose} onInput={set('purpose')} placeholder="t.ex. Servicebesök" />{dl('purpose')}
               </Field>
-              <Field label="Kund / företag"><input list="dl-customer" value={form.customer} onInput={set('customer')} placeholder="Företagsnamn" />{dl('customer')}</Field>
+              <Field label="Kund / företag" required hint={!form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><input list="dl-customer" value={form.customer} onInput={set('customer')} placeholder="Företagsnamn" />{dl('customer')}</Field>
               <Field label="Besöksadress"><input list="dl-visit_address" value={form.visit_address} onInput={set('visit_address')} placeholder={trip.end_address ?? 'Adress'} />{dl('visit_address')}</Field>
               <Field label="Kontaktperson"><input list="dl-contact" value={form.contact} onInput={set('contact')} placeholder="Namn" />{dl('contact')}</Field>
             </div>
@@ -289,7 +293,8 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
       </div>
 
       <div class={`savebar ${dirty ? 'show' : ''}`}>
-        <button class="btn-primary block" disabled={!dirty} onClick={() => save()}>Spara ändringar</button>
+        {blocked && <p class="save-hint">Fyll i {missing.join(' och ')} för att spara tjänsteresan</p>}
+        <button class="btn-primary block" disabled={!dirty || blocked} onClick={() => save()}>Spara ändringar</button>
       </div>
     </div>
   );

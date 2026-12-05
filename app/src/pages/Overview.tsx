@@ -9,7 +9,7 @@ import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
 import { ago, backupTime, dateTime, km, kr, MONTHS, periodBounds, place, time } from '../lib/format';
-import { lastSync, loadRoutes, odometerReadings, online, status, trips, withPending } from '../lib/store';
+import { lastSync, loadRoutes, needsWork, odometerReadings, online, status, trips, withPending } from '../lib/store';
 import { TripsMap } from '../components/TripsMap';
 import { IconBriefcase, IconRoute, IconToll, IconUser } from '../components/icons';
 import { summarize } from '../lib/summary';
@@ -149,7 +149,7 @@ function WideDash({ all, year, month, monthName, mSum, ySum, months, unclassifie
         {kpi(<IconBriefcase size={18} />, 'Tjänst', <><CountUp value={mSum.business_km} format={(v) => nf1.format(v)} /> <small>km</small></>, `${share} % av körningen`, undefined, 'business')}
         {kpi(<IconUser size={18} />, 'Privat', <><CountUp value={mSum.private_km} format={(v) => nf1.format(v)} /> <small>km</small></>, `${mSum.private_trips} resor`, undefined, 'private')}
         {kpi(<IconToll size={18} />, 'Trängselskatt', <>{kr(mSum.total_toll)}</>, `${kr(ySum.total_toll)} i år`)}
-        {kpi(<IconCheck size={18} />, 'Att klassificera', <>{unclassified.length}</>, unclassified.length ? 'Tryck för att klassa' : 'Allt är klart',
+        {kpi(<IconCheck size={18} />, 'Att göra', <>{unclassified.length}</>, unclassified.length ? 'Klassa eller komplettera' : 'Allt är klart',
           unclassified.length ? '#/trips?filter=unclassified' : undefined, unclassified.length ? 'unclassified' : 'ok')}
       </div>
 
@@ -166,7 +166,7 @@ function WideDash({ all, year, month, monthName, mSum, ySum, months, unclassifie
       <div class="ov-row3">
         <div class="ov-col">
           {unclassified.length > 0 ? (
-            <Card title="Att klassificera" actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
+            <Card title="Att göra" actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
               <div class="stack">{unclassified.slice(0, 6).map((t) => <TripCard trip={t} key={t.id} />)}</div>
               {unclassified.length > 6 && <a class="more" href="#/trips?filter=unclassified">Visa alla {unclassified.length}</a>}
             </Card>
@@ -244,7 +244,8 @@ export function Overview() {
   const month = now.getMonth() + 1;
   const all = trips.value;
   const loading = all.length === 0 && online.value === null;
-  const unclassified = all.filter((t) => t.status === 'closed' && withPending(t).classification === 'unclassified');
+  // Att göra: oklassade resor och tjänsteresor som saknar syfte/kund.
+  const unclassified = all.filter((t) => needsWork(withPending(t)));
   const current = all.find((t) => t.status === 'open');
   useEffect(() => { void checkUpdates(); }, [online.value]);
 
@@ -285,8 +286,8 @@ export function Overview() {
           {current && <LiveTrip trip={current} />}
 
           {unclassified.length > 0 ? (
-            <Card title={`Att klassificera`} actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
-              <p class="hint">Tryck <strong>Tjänst</strong> eller <strong>Privat</strong> – eller svep kortet åt höger (tjänst) eller vänster (privat).</p>
+            <Card title="Att göra" actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
+              {unclassified.some((t) => withPending(t).classification === 'unclassified') && <p class="hint">Tryck <strong>Tjänst</strong> eller <strong>Privat</strong> – eller svep kortet åt höger (tjänst) eller vänster (privat).</p>}
               <div class="stack">
                 {unclassified.slice(0, wide ? 6 : 3).map((t) => <TripCard trip={t} key={t.id} />)}
               </div>

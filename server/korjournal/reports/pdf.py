@@ -75,6 +75,8 @@ def render_pdf(r: Report) -> bytes:
     story += [Paragraph("Sammanställning", H2), st]
     if r.unclassified_count:
         story.append(Paragraph(f"Observera: {r.unclassified_count} resa/resor är inte klassificerade.", SMALL))
+    if r.incomplete_count:
+        story.append(Paragraph(f"Observera: {r.incomplete_count} tjänsteresa/-resor saknar syfte/ärende eller kund/företag.", SMALL))
     if r.open_trips:
         story.append(Paragraph(f"{r.open_trips} pågående resa/resor ingår inte.", SMALL))
 

@@ -53,6 +53,7 @@ export function renderPdf(r: Report): Blob {
   doc.setTextColor(85);
   const notes: string[] = [];
   if (r.unclassified_count) notes.push(`Observera: ${r.unclassified_count} resa/resor är inte klassificerade.`);
+  if (r.incomplete_count) notes.push(`Observera: ${r.incomplete_count} tjänsteresa/-resor saknar syfte/ärende eller kund/företag.`);
   if (r.open_trips) notes.push(`${r.open_trips} pågående resa/resor ingår inte.`);
   if (r.pending_changes) notes.push(`${r.pending_changes} ändring(ar) gjorda i telefonen är ännu inte synkade med servern men ingår i rapporten.`);
   notes.push(`Skapad i appen ${r.generated} från data synkad med servern ${r.synced ?? '–'}.`);

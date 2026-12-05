@@ -5,7 +5,7 @@ import { TripsMap } from '../components/TripsMap';
 import { presetRange, RangeBar, RangePicker, rangeBounds, type Range } from '../components/RangePicker';
 import { IconRoute } from '../components/icons';
 import { dayKey, km } from '../lib/format';
-import { loadRoutes, online, trips, withPending } from '../lib/store';
+import { loadRoutes, online, trips, withPending, needsWork } from '../lib/store';
 import type { Trip } from '../lib/types';
 
 const FILTERS = [['all', 'Alla'], ['unclassified', 'Att göra'], ['business', 'Tjänst'], ['private', 'Privat']] as const;
@@ -49,8 +49,8 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
 
   const [s, e] = rangeBounds(range);
   const inPeriod = trips.value.filter((t) => t.start_ts >= s && t.start_ts < e).map((t) => withPending(t));
-  const list = inPeriod.filter((t) => f === 'all' || t.classification === f);
-  const todo = inPeriod.filter((t) => t.classification === 'unclassified' && t.status === 'closed').length;
+  const list = inPeriod.filter((t) => f === 'all' || (f === 'unclassified' ? needsWork(t) : t.classification === f));
+  const todo = inPeriod.filter(needsWork).length;
 
   const groups = new Map<string, Trip[]>();
   for (const t of list) {
@@ -70,7 +70,7 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
   const filterOptions = FILTERS.map(([k, l]) => [k, k === 'unclassified' && todo ? `${l} (${todo})` : l] as const);
   const listView = (trips.value.length === 0 && online.value === null) ? <Skeleton rows={4} /> :
     list.length === 0 ? (
-      <Empty icon={<IconRoute size={28} />}>{f === 'unclassified' ? 'Allt är klassificerat för perioden.' : 'Inga resor för vald period.'}</Empty>
+      <Empty icon={<IconRoute size={28} />}>{f === 'unclassified' ? 'Allt är klart för perioden.' : 'Inga resor för vald period.'}</Empty>
     ) : [...groups.entries()].map(([day, ts]) => (
       <section class="day" key={day}>
         <h3 class="day-h"><span>{dayLabel(ts[0].start_ts)}</span><span class="day-km">{km(ts.reduce((a, t) => a + t.distance_km, 0))}</span></h3>
@@ -79,7 +79,7 @@ export function Trips({ filter, view = 'list' }: { filter: string; view?: 'list'
           : <TripCard trip={t} key={t.id} />)}</div>
       </section>
     ));
-  const subtitle = `${list.length} resor · ${km(total)}${todo ? ` · ${todo} att klassificera` : ''}`;
+  const subtitle = `${list.length} resor · ${km(total)}${todo ? ` · ${todo} att göra` : ''}`;
 
   if (wide) return (
     <div class="page">

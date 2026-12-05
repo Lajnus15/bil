@@ -21,6 +21,18 @@ export const trips = computed(() => applyPendingMerges(rawTrips.value, outbox.va
 export const status = signal<Status | null>(null);
 export const lastSync = signal<string | null>(null);
 export const syncing = signal(false);
+/** Uppgifter Skatteverket vill ha för en tjänsteresa som saknas (ärende och kund/företag). Tom lista = komplett. */
+export function missingInfo(t: Pick<Trip, 'status' | 'classification' | 'purpose' | 'customer'>): ('syfte' | 'kund')[] {
+  if (t.status !== 'closed' || t.classification !== 'business') return [];
+  const out: ('syfte' | 'kund')[] = [];
+  if (!t.purpose?.trim()) out.push('syfte');
+  if (!t.customer?.trim()) out.push('kund');
+  return out;
+}
+/** Text för det som saknas, t.ex. "Saknar syfte och kund". */
+export const missingText = (m: string[]) => m.length ? `Saknar ${m.join(' och ')}` : '';
+/** Resan behöver göras klar: oklassad, eller tjänsteresa som saknar syfte/kund. */
+export const needsWork = (t: Trip) => t.status === 'closed' && (t.classification === 'unclassified' || missingInfo(t).length > 0);
 export const pendingCount = computed(() => outbox.value.filter((o) => o.state === 'pending').length);
 export const problemOps = computed(() => outbox.value.filter((o) => o.state !== 'pending'));
 /** Första månaden med data (resa eller daterad mätaravläsning) – periodväljarna backar inte längre än så.

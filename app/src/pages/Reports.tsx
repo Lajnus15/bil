@@ -4,7 +4,7 @@ import type { Report } from '../lib/report';
 import { SplitBar } from '../components/charts';
 import { IconAlert, IconDoc, IconDownload, IconFileSheet, IconShare } from '../components/icons';
 import { km, kr, MONTHS, periodBounds } from '../lib/format';
-import { lastSync, outbox, pendingCount, showToast, trips } from '../lib/store';
+import { lastSync, missingInfo, outbox, pendingCount, showToast, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 import { canShareFiles, download, share } from '../lib/share';
 
@@ -17,6 +17,7 @@ export function Reports() {
   const [busy, setBusy] = useState<string | null>(null);
   const [s, e] = periodBounds(year, month);
   const sum = summarize(trips.value, s, e);
+  const incomplete = trips.value.filter((t) => t.start_ts >= s && t.start_ts < e && missingInfo(withPending(t)).length > 0).length;
   const label = month ? `${MONTHS[month - 1]} ${year}` : `${year}`;
   const shareOk = canShareFiles();
   const wide = useWide();
@@ -84,6 +85,9 @@ export function Reports() {
         <SplitBar data={{ business: sum.business_km, private: sum.private_km, unclassified: sum.unclassified_km }} compact />
         {sum.total_toll > 0 && (
           <p class="muted small">Trängselskatt {kr(sum.total_toll)} · tjänst {kr(sum.business_toll)} · privat {kr(sum.private_toll)}</p>
+        )}
+        {incomplete > 0 && (
+          <a class="notice" href="#/trips?filter=unclassified"><IconAlert size={18} />{incomplete === 1 ? '1 tjänsteresa saknar' : `${incomplete} tjänsteresor saknar`} syfte eller kund – komplettera innan du skapar rapporten.</a>
         )}
         {sum.unclassified_trips > 0 && (
           <a class="notice" href="#/trips?filter=unclassified"><IconAlert size={18} />{sum.unclassified_trips} resor är inte klassificerade och markeras i rapporten.</a>

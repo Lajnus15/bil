@@ -109,7 +109,7 @@ export function renderXlsx(r: Report): Blob {
     ['Kalenderår', r.year], ['Mätarställning årets början (km)', r.odometer_year_start], ['Mätarställning årets slut (km)', r.odometer_year_end],
     ['Utskriven', r.generated], ['Synkad med servern', r.synced], ['', ''],
     ['Tjänsteresor (km)', s.business_km], ['Privatresor (km)', s.private_km], ['Ej klassificerade (km)', s.unclassified_km],
-    ['Totalt (km)', s.total_km], ['Antal resor', s.trips], ['', ''],
+    ['Totalt (km)', s.total_km], ['Antal resor', s.trips], ['Tjänsteresor utan syfte/kund', r.incomplete_count], ['', ''],
     ['Trängselskatt tjänsteresor (kr)', s.business_toll], ['Trängselskatt privatresor (kr)', s.private_toll],
     ['Trängselskatt ej klassificerade (kr)', s.unclassified_toll], ['Trängselskatt totalt (kr)', s.total_toll],
   ];

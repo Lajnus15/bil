@@ -1,10 +1,10 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Trip } from '../lib/types';
 import { km, place, time } from '../lib/format';
-import { acceptSuggestion, hasPending, quickClassify, suggestionFor, withPending } from '../lib/store';
+import { acceptSuggestion, hasPending, missingInfo, missingText, quickClassify, suggestionFor, withPending } from '../lib/store';
 import { RouteThumb } from './RouteThumb';
 import { Badge } from './ui';
-import { IconBriefcase, IconCheck, IconSync, IconUser } from './icons';
+import { IconAlert, IconBriefcase, IconCheck, IconSync, IconUser } from './icons';
 import { haptic } from '../lib/haptics';
 
 const THRESHOLD = 80;
@@ -25,13 +25,14 @@ export function TripCard({ trip, quick = true, onOpen }: {
   const moved = useRef(false);
 
   const sugg = canQuick ? suggestionFor(t) : null;
+  const missing = missingInfo(t);
 
   async function accept() {
     if (!sugg) return;
     setLeaving(sugg.classification);
     await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220));
     await acceptSuggestion(trip, sugg);
-    if (sugg.classification === 'business' && !sugg.purpose && !t.purpose) location.hash = `#/trips/${trip.id}?focus=purpose`;
+    if (sugg.classification === 'business' && (!(sugg.purpose || t.purpose) || !(sugg.customer || t.customer))) location.hash = `#/trips/${trip.id}?focus=purpose`;
     setLeaving(null);
   }
 
@@ -41,7 +42,7 @@ export function TripCard({ trip, quick = true, onOpen }: {
     setLeaving(c);
     await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220));
     await quickClassify(trip, c);
-    if (c === 'business' && !t.purpose && !t.customer) location.hash = `#/trips/${trip.id}?focus=purpose`;
+    if (c === 'business' && missingInfo({ ...t, classification: 'business' }).length) location.hash = `#/trips/${trip.id}?focus=purpose`;
     setLeaving(null);
     setDx(0);
   }
@@ -110,6 +111,7 @@ export function TripCard({ trip, quick = true, onOpen }: {
               {t.customer && <span class="tc-sub">{t.customer}</span>}
               {!t.customer && t.purpose && <span class="tc-sub">{t.purpose}</span>}
               {t.stops?.length ? <span class="tc-sub">{t.stops.length === 1 ? '1 stopp' : `${t.stops.length} stopp`}</span> : null}
+              {missing.length > 0 && <span class="tc-missing"><IconAlert size={13} />{missingText(missing)}</span>}
               {hasPending(t.id) && <span class="tc-pending" title="Väntar på synk"><IconSync size={14} /></span>}
             </div>
           )}

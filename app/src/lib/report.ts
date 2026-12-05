@@ -6,7 +6,7 @@
  */
 import { MONTHS, periodBounds } from './format';
 import { estimateOdometers, readingFor, tripKm } from './odometer';
-import { audit, lastSync, outbox, trips, vehicle, withPending } from './store';
+import { audit, lastSync, missingInfo, outbox, trips, vehicle, withPending } from './store';
 import type { AuditEntry, Classification, PeriodSummary, Trip } from './types';
 
 export const CLASS_LABEL: Record<Classification, string> = { business: 'Tjänst', private: 'Privat', unclassified: 'Ej klassificerad' };
@@ -37,7 +37,9 @@ export interface Report {
   odometer_year_start: number | null; odometer_year_end: number | null;
   rows: ReportRow[]; summary: PeriodSummary; months: MonthRow[];
   odometer_km: number | null; difference_km: number | null; year_total_km: number;
-  audit: AuditRow[]; unclassified_count: number; open_trips: number; pending_changes: number;
+  audit: AuditRow[]; unclassified_count: number;
+  /** Tjänsteresor som saknar syfte/ärende eller kund/företag. */
+  incomplete_count: number; open_trips: number; pending_changes: number;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -133,6 +135,7 @@ export function buildReport(year: number, month: number | null): Report {
     odometer_km: odometerKm, difference_km: odometerKm != null ? r1(odometerKm - yearTotal) : null, year_total_km: yearTotal,
     audit: auditRows,
     unclassified_count: closed.filter((t) => t.classification === 'unclassified').length,
+    incomplete_count: closed.filter((t) => missingInfo(t).length > 0).length,
     open_trips: inPeriod.length - closed.length,
     pending_changes: outbox.value.filter((o) => o.state === 'pending' && o.kind !== 'geocode').length,
   };

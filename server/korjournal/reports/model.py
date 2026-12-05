@@ -68,6 +68,7 @@ class Report:
     months: list[dict] = field(default_factory=list)
     audit: list[dict] = field(default_factory=list)
     unclassified_count: int = 0
+    incomplete_count: int = 0      # tjänsteresor utan syfte/ärende eller kund/företag
     open_trips: int = 0
 
 
@@ -142,6 +143,8 @@ def build_report(j: Journal, year: int, month: int | None = None) -> Report:
         months=year_summary.get("months", []) if month is None else [],
         audit=audit,
         unclassified_count=sum(1 for t in closed if t["classification"] == "unclassified"),
+        incomplete_count=sum(1 for t in closed if t["classification"] == "business"
+                             and not ((t.get("purpose") or "").strip() and (t.get("customer") or "").strip())),
         open_trips=len(trips) - len(closed),
     )
 

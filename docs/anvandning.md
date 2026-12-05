@@ -56,7 +56,13 @@ Nya resor är **Ej klassificerade**. Under *Resor → Att göra*, eller direkt p
 
 - **Privatresa:** tryck **Privat**, eller svep kortet åt **vänster**. Klart.
 - **Tjänsteresa:** tryck **Tjänst**, eller svep åt **höger**. Resan öppnas så att du kan fylla i
-  **syfte/ärende** (krävs av Skatteverket), **kund/företag**, **besöksadress** och eventuell **kontaktperson**.
+  **syfte/ärende** och **kund/företag** (båda krävs), samt **besöksadress** och eventuell **kontaktperson**.
+  Det går inte att spara en tjänsteresa utan syfte och kund.
+
+Tjänsteresor som klassats med svep, knapp eller notis men saknar syfte eller kund markeras **Saknar syfte/kund**.
+De ligger kvar under *Att göra* tills de är kompletta, och Rapporter varnar om dem. Skatteverket vill för varje
+tjänsteresa veta vad resan gällde och vem du besökte. Datum, tider, adresser, sträcka och mätarställning fyller
+appen i själv.
 
 Råkade du välja fel? Tryck **Ångra** i rutan som visas längst ner.
 

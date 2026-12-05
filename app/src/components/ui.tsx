@@ -140,9 +140,9 @@ export function Empty({ children, icon }: { children: ComponentChildren; icon?: 
   return <div class="empty">{icon && <div class="empty-icon">{icon}</div>}<p>{children}</p></div>;
 }
 
-export function Field({ label, children, hint, warn }: { label: string; children: ComponentChildren; hint?: string; warn?: boolean }) {
+export function Field({ label, children, hint, warn, required }: { label: string; children: ComponentChildren; hint?: string; warn?: boolean; required?: boolean }) {
   return (
-    <label class="field">
+    <label class={`field ${required ? 'required' : ''}`}>
       <span class="field-label">{label}</span>
       {children}
       {hint && <small class={warn ? 'warn-text' : 'muted'}>{hint}</small>}

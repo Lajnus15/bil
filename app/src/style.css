@@ -281,6 +281,10 @@ html.scrolled .status-scrim {
 .tc-to::before { background: var(--text-2); }
 .tc-to { font-weight: 600; }
 .tc-meta { display: flex; gap: 8px; align-items: center; margin-top: 6px; min-width: 0; }
+.tc-missing { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 650;
+  background: var(--unclassified-soft); color: var(--unclassified-ink); }
+.field.required .field-label::after { content: ' *'; color: var(--warn); }
+.save-hint { width: fit-content; max-width: 100%; margin: 0 auto 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); text-align: center; font-size: var(--fs-sm); font-weight: 600; color: var(--warn); }
 .tc-sub { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc-pending { color: var(--muted); display: inline-flex; }
 .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
