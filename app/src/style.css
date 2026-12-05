@@ -1036,6 +1036,9 @@ input[type=range]:focus { box-shadow: none; }
 .preset-note { font-size: var(--fs-sm); color: var(--muted); font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .preset-tag { align-self: flex-start; margin-top: 3px; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-xs, 12px); font-weight: 600;
   color: var(--primary); background: var(--primary-soft, color-mix(in srgb, var(--primary) 12%, transparent)); }
+.preset-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.preset-tag.muted-tag { color: var(--text-2); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.preset-check small { display: block; font-size: var(--fs-sm); }
 .preset-list li.editing { display: block; padding: 12px; background: var(--surface); box-shadow: 0 0 0 1.5px var(--primary); margin: 4px 0; }
 .preset-list li.editing .form { margin-top: 0; gap: 10px; }
 .preset-edit-row { display: flex; gap: 8px; justify-content: flex-end; }

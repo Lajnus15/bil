@@ -82,6 +82,40 @@ def _addr(t: dict, which: str) -> str:
     return ""
 
 
+# Ärenden där kund/företag inte krävs om inget annat valts under Mer → Förvalda ärenden
+# (samma lista som NO_CUSTOMER_PURPOSES i appen).
+NO_CUSTOMER_PURPOSES = {"tillfälligt boende", "återresa till bostaden", "återresa efter tjänsteresa",
+                        "resa till kontoret", "kontorsarbete"}
+
+
+def optional_customer_purposes(purposes: str | None) -> set[str]:
+    """Syften (gemener) där kund/företag inte krävs, enligt fordonets förvalda ärenden.
+
+    Varje rad: Namn<TAB>Beskrivning<TAB>Kund<TAB>Anteckning<TAB>kund|valfri. Äldre rader utan
+    femte kolumnen följer standardlistan."""
+    out = set(NO_CUSTOMER_PURPOSES)
+    for line in (purposes or "").split("\n"):
+        cols = [c.strip() for c in line.split("\t")]
+        name = cols[0].lower()
+        if not name or len(cols) < 5 or not cols[4]:
+            continue
+        if cols[4] == "valfri":
+            out.add(name)
+        else:
+            out.discard(name)
+    return out
+
+
+def is_incomplete(t: dict, optional: set[str]) -> bool:
+    """Tjänsteresa som saknar syfte, eller kund när syftet kräver det."""
+    if t["classification"] != "business":
+        return False
+    purpose = (t.get("purpose") or "").strip()
+    if not purpose:
+        return True
+    return not (t.get("customer") or "").strip() and purpose.lower() not in optional
+
+
 def build_report(j: Journal, year: int, month: int | None = None) -> Report:
     start, end = j.period_bounds(year, month)
     trips = sorted(j.list_trips(start, end, limit=100_000), key=lambda t: t["start_ts"])
@@ -114,6 +148,7 @@ def build_report(j: Journal, year: int, month: int | None = None) -> Report:
             notes=t["notes"] or "",
         ))
     v = j.get_vehicle()
+    optional = optional_customer_purposes(v.get("purposes") if hasattr(v, "get") else v["purposes"])
     summary = j.summary(year, month)
     year_summary = summary if month is None else j.summary(year)
     odo = year_summary.get("odometer", {})
@@ -143,8 +178,7 @@ def build_report(j: Journal, year: int, month: int | None = None) -> Report:
         months=year_summary.get("months", []) if month is None else [],
         audit=audit,
         unclassified_count=sum(1 for t in closed if t["classification"] == "unclassified"),
-        incomplete_count=sum(1 for t in closed if t["classification"] == "business"
-                             and not ((t.get("purpose") or "").strip() and (t.get("customer") or "").strip())),
+        incomplete_count=sum(1 for t in closed if is_incomplete(t, optional)),
         open_trips=len(trips) - len(closed),
     )
 

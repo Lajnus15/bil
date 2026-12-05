@@ -449,3 +449,20 @@ def test_vehicle_purposes_and_old_backup(client, cfg):
     assert r.status_code == 200 and r.json()["vehicle"]["purposes"].split("\n")[1].split("\t") == ["Ärende 1", "En ganska lång beskrivning av ärendet nummer 1", "@företag"]
     r = client.put("/api/vehicle", json={"changes": {"purposes": "Installation\tHos kund\tKunden AB\tTa med verktygslåda"}})
     assert r.json()["vehicle"]["purposes"].split("\t") == ["Installation", "Hos kund", "Kunden AB", "Ta med verktygslåda"]
+
+
+def test_customer_not_required_for_some_purposes():
+    """Kund krävs inte för t.ex. Resa till kontoret; det går att ändra per förvalt ärende."""
+    from korjournal.reports.model import is_incomplete, optional_customer_purposes
+    std = optional_customer_purposes(None)
+    biz = lambda p, c="": {"classification": "business", "purpose": p, "customer": c}
+    assert not is_incomplete(biz("Resa till kontoret"), std)
+    assert not is_incomplete(biz("tillfälligt boende"), std)
+    assert is_incomplete(biz("Installation"), std)
+    assert not is_incomplete(biz("Installation", "Kunden AB"), std)
+    assert is_incomplete(biz(""), std)
+    assert not is_incomplete({"classification": "private", "purpose": "", "customer": ""}, std)
+    own = optional_customer_purposes("Installation\t\t\t\tvalfri\nKontorsarbete\t\t@företag\t\tkund\nResa till kontoret")
+    assert not is_incomplete(biz("Installation"), own)
+    assert is_incomplete(biz("Kontorsarbete"), own)
+    assert not is_incomplete(biz("Resa till kontoret"), own)

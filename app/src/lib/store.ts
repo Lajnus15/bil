@@ -26,7 +26,7 @@ export function missingInfo(t: Pick<Trip, 'status' | 'classification' | 'purpose
   if (t.status !== 'closed' || t.classification !== 'business') return [];
   const out: ('syfte' | 'kund')[] = [];
   if (!t.purpose?.trim()) out.push('syfte');
-  if (!t.customer?.trim()) out.push('kund');
+  if (!t.customer?.trim() && customerRequired(t.purpose)) out.push('kund');
   return out;
 }
 /** Text för det som saknas, t.ex. "Saknar syfte och kund". */
@@ -282,27 +282,51 @@ export const vehicleNow = computed<Vehicle | null>(() => {
 });
 /** Förvalda ärenden (Mer → Förvalda ärenden), i vald ordning. */
 /** Förvalt ärende. `customer` fylls i som Kund / företag när ärendet väljs; OWN_COMPANY = företagsnamnet under Fordon och förare. */
-export interface Preset { name: string; description: string; customer: string; notes: string }
+export interface Preset { name: string; description: string; customer: string; notes: string;
+  /** Kund / företag krävs inte för resor med det här ärendet (t.ex. resa till kontoret eller hem). */
+  optional: boolean }
 export const OWN_COMPANY = '@företag';
 const clean = (s: string) => s.replace(/[\t\n\r]+/g, ' ').trim();
-// Sparas som en rad per ärende: "Namn<TAB>Beskrivning<TAB>Kund<TAB>Anteckning" (äldre rader har färre kolumner).
+/** Ärenden där kund inte krävs om inget annat är valt (gäller rader sparade innan valet fanns).
+ *  Samma lista finns i servern (korjournal/reports/model.py). */
+export const NO_CUSTOMER_PURPOSES = ['Tillfälligt boende', 'Återresa till bostaden', 'Återresa efter tjänsteresa', 'Resa till kontoret', 'Kontorsarbete'];
+const defaultOptional = (name: string) => NO_CUSTOMER_PURPOSES.some((n) => n.toLowerCase() === name.trim().toLowerCase());
+// Sparas som en rad per ärende: "Namn<TAB>Beskrivning<TAB>Kund<TAB>Anteckning<TAB>kund|valfri" (äldre rader har färre kolumner).
 export const presetPurposes = computed<Preset[]>(() => (vehicleNow.value?.purposes ?? '').split('\n')
-  .map((line) => { const [name = '', description = '', customer = '', notes = ''] = line.split('\t').map((s) => s.trim()); return { name, description, customer, notes }; })
+  .map((line) => {
+    const [name = '', description = '', customer = '', notes = '', req = ''] = line.split('\t').map((s) => s.trim());
+    return { name, description, customer, notes, optional: req ? req === 'valfri' : defaultOptional(name) };
+  })
   .filter((p) => p.name));
 export const savePurposes = (list: Preset[]) => saveVehicle({
-  purposes: list.length ? list.map((p) => [clean(p.name), clean(p.description), clean(p.customer), clean(p.notes)].join('\t').replace(/\t+$/, '')).join('\n') : null,
+  purposes: list.length ? list.map((p) => [clean(p.name), clean(p.description), clean(p.customer), clean(p.notes), p.optional ? 'valfri' : 'kund'].join('\t')).join('\n') : null,
 });
+/** Krävs Kund / företag för en tjänsteresa med det här syftet? Nej för förvalda ärenden markerade "krävs inte". */
+export function customerRequired(purpose: string | null | undefined) {
+  const p = (purpose ?? '').trim().toLowerCase();
+  if (!p) return true;
+  const preset = presetPurposes.value.find((x) => x.name.toLowerCase() === p);
+  return preset ? !preset.optional : !defaultOptional(p);
+}
+/** Ett nytt ärende med standardinställningar (kund krävs inte för t.ex. Resa till kontoret). */
+export const newPreset = (name: string): Preset => {
+  const d = DEFAULT_PURPOSES.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+  return d ? { ...d, name: name.trim() } : { name: name.trim(), description: '', customer: '', notes: '', optional: defaultOptional(name) };
+};
 /** Kunden ett förvalt ärende ska fylla i ('' = ingen, eller eget företag saknar namn). */
 export const resolveCustomer = (p: Preset) => (p.customer === OWN_COMPANY ? (vehicleNow.value?.company ?? '').trim() : p.customer);
 export const DEFAULT_PURPOSES: Preset[] = [
-  { name: 'Installation', description: 'Installation och driftsättning hos kund', customer: '', notes: '' },
-  { name: 'Service / felsökning', description: 'Service, reparation och teknisk support', customer: '', notes: '' },
-  { name: 'Kundbesök / arbetsmöte', description: 'Möten och uppföljningar', customer: '', notes: '' },
-  { name: 'Kontorsarbete', description: 'Administration, planering och dokumentation', customer: OWN_COMPANY, notes: '' },
-  { name: 'Materialhantering', description: 'Hämta eller lämna material och utrustning', customer: OWN_COMPANY, notes: '' },
-  { name: 'Utbildning', description: 'Kurser och utbildningar', customer: OWN_COMPANY, notes: '' },
-  { name: 'Tjänsteresa / övrigt', description: 'Övriga arbetsrelaterade resor', customer: '', notes: '' },
-  { name: 'Tillfälligt boende', description: 'Resa till eller från hotell vid uppdrag på annan ort', customer: OWN_COMPANY, notes: '' },
+  { name: 'Installation', description: 'Installation och driftsättning hos kund', customer: '', notes: '', optional: false },
+  { name: 'Service / felsökning', description: 'Service, reparation och teknisk support', customer: '', notes: '', optional: false },
+  { name: 'Kundbesök / arbetsmöte', description: 'Möten och uppföljningar', customer: '', notes: '', optional: false },
+  { name: 'Kontorsarbete', description: 'Administration, planering och dokumentation', customer: OWN_COMPANY, notes: '', optional: true },
+  { name: 'Materialhantering', description: 'Hämta eller lämna material och utrustning', customer: OWN_COMPANY, notes: '', optional: false },
+  { name: 'Utbildning', description: 'Kurser och utbildningar', customer: OWN_COMPANY, notes: '', optional: false },
+  { name: 'Tjänsteresa / övrigt', description: 'Övriga arbetsrelaterade resor', customer: '', notes: '', optional: false },
+  { name: 'Resa till kontoret', description: 'Resa mellan uppdrag och det egna kontoret', customer: '', notes: '', optional: true },
+  { name: 'Återresa efter tjänsteresa', description: 'Tillbaka efter avslutat uppdrag', customer: '', notes: '', optional: true },
+  { name: 'Återresa till bostaden', description: 'Hemresa efter tjänsteresa', customer: '', notes: '', optional: true },
+  { name: 'Tillfälligt boende', description: 'Resa till eller från hotell vid uppdrag på annan ort', customer: OWN_COMPANY, notes: '', optional: true },
 ];
 export const savePlace = (data: Record<string, any>, id?: number, applyToPast = false) =>
   enqueue('place', { data, id, apply_to_past: applyToPast });

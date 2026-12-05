@@ -6,7 +6,7 @@ import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, Icon
 import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
-import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending, missingInfo, presetPurposes, savePurposes, resolveCustomer, OWN_COMPANY, type Preset } from '../lib/store';
+import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending, missingInfo, presetPurposes, savePurposes, resolveCustomer, customerRequired, newPreset, OWN_COMPANY, type Preset } from '../lib/store';
 import { MergeCard, StopsCard } from '../components/Merge';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
@@ -175,6 +175,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   // Tjänsteresa: Skatteverket vill ha ärende och vem som besökts – går inte att spara utan dem.
   const missing = missingInfo({ status: 'closed', classification: form.classification as Classification, purpose: form.purpose, customer: form.customer });
   const blocked = missing.length > 0;
+  const needCustomer = customerRequired(form.purpose);
   const wasClassified = cached!.classification !== 'unclassified';
   const endPlace = places.value.find((p) => p.name === trip.end_place);
 
@@ -283,9 +284,9 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
             <div class="form reveal">
               <Field label="Syfte / ärende" required hint={!form.purpose.trim() ? 'Krävs – vad gällde resan? (t.ex. servicebesök, möte, leverans)' : undefined} warn>
                 <Combo inputRef={purposeRef} label="Syfte / ärende" value={form.purpose} onChange={setPurpose} options={sugg.purpose} placeholder="t.ex. Servicebesök"
-                  onAdd={(v) => { void savePurposes([...presetPurposes.value, { name: v, description: '', customer: '', notes: '' }]); setV('purpose')(v); showToast(`”${v}” finns nu i listan`, { tone: 'ok' }); }} />
+                  onAdd={(v) => { void savePurposes([...presetPurposes.value, newPreset(v)]); setV('purpose')(v); showToast(`”${v}” finns nu i listan`, { tone: 'ok' }); }} />
               </Field>
-              <Field label="Kund / företag" required hint={!form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><Combo label="Kund / företag" value={form.customer} onChange={setV('customer')} options={sugg.customer} placeholder="Företagsnamn" /></Field>
+              <Field label={needCustomer ? 'Kund / företag' : 'Kund / företag (frivilligt)'} required={needCustomer} hint={needCustomer && !form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><Combo label="Kund / företag" value={form.customer} onChange={setV('customer')} options={sugg.customer} placeholder="Företagsnamn" /></Field>
               <Field label="Besöksadress"><Combo label="Besöksadress" value={form.visit_address} onChange={setV('visit_address')} options={sugg.visit_address} placeholder={trip.end_address ?? 'Adress'} /></Field>
               <Field label="Kontaktperson"><Combo label="Kontaktperson" value={form.contact} onChange={setV('contact')} options={sugg.contact} placeholder="Namn" /></Field>
             </div>

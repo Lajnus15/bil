@@ -3,12 +3,12 @@ import { Card, Field, openCard } from './ui';
 import { Combo } from './Combo';
 import { IconBriefcase, IconGrip, IconPlus, IconTrash } from './icons';
 import { haptic } from '../lib/haptics';
-import { DEFAULT_PURPOSES, OWN_COMPANY, presetPurposes, savePurposes, trips, vehicleNow, withPending, type Preset } from '../lib/store';
+import { DEFAULT_PURPOSES, newPreset, OWN_COMPANY, presetPurposes, savePurposes, trips, vehicleNow, withPending, type Preset } from '../lib/store';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const OWN_LABEL = 'Eget företag';
-const EMPTY: Preset = { name: '', description: '', customer: '', notes: '' };
-const tidy = (p: Preset): Preset => ({ name: p.name.trim(), description: p.description.trim(), customer: p.customer.trim(), notes: p.notes.trim() });
+const EMPTY: Preset = { name: '', description: '', customer: '', notes: '', optional: false };
+const tidy = (p: Preset): Preset => ({ ...p, name: p.name.trim(), description: p.description.trim(), customer: p.customer.trim(), notes: p.notes.trim() });
 
 /** Fälten för ett förvalt ärende (används både när man lägger till och ändrar). */
 function PresetFields({ p, set, customers, company, withName }: {
@@ -30,6 +30,10 @@ function PresetFields({ p, set, customers, company, withName }: {
       <Field label="Anteckning" hint="Fylls i under Anteckningar när ärendet väljs.">
         <input value={p.notes} placeholder="Frivillig" onInput={(e) => set({ ...p, notes: (e.target as HTMLInputElement).value })} />
       </Field>
+      <label class="preset-check">
+        <input type="checkbox" checked={!p.optional} onChange={(e) => set({ ...p, optional: !(e.target as HTMLInputElement).checked })} />
+        <span>Kund / företag krävs<small class="muted"> – av för t.ex. resa till kontoret eller hem</small></span>
+      </label>
     </>
   );
 }
@@ -41,6 +45,10 @@ export function PurposesCard() {
   const list = presetPurposes.value;
   const company = vehicleNow.value?.company?.trim() ?? '';
   const [draft, setDraft] = useState<Preset>(EMPTY);
+  const auto = (d: Preset) => { const n = newPreset(d.name); return d.description === n.description && d.customer === n.customer && d.notes === n.notes; };
+  // Nytt ärende: så länge inget annat fyllts i följer standardinställningarna namnet (t.ex. Resa till kontoret → kund krävs inte).
+  const setName = (name: string) => setDraft(auto(draft)
+    ? { ...newPreset(name), name } : { ...draft, name });
   const [edit, setEdit] = useState<{ i: number; p: Preset } | null>(null);
   const has = (v: string, except = -1) => list.some((p, j) => j !== except && same(p.name, v));
 
@@ -163,7 +171,12 @@ export function PurposesCard() {
                 <span class="preset-text">{p.name}</span>
                 {p.description && <span class="preset-sub">{p.description}</span>}
                 {p.notes && <span class="preset-note">{p.notes}</span>}
-                {tag(p) && <span class="preset-tag">{tag(p)}</span>}
+                {(tag(p) || p.optional) && (
+                  <span class="preset-tags">
+                    {tag(p) && <span class="preset-tag">{tag(p)}</span>}
+                    {p.optional && <span class="preset-tag muted-tag">Kund krävs inte</span>}
+                  </span>
+                )}
               </button>
               <button class="icon-btn small-icon danger" aria-label={`Ta bort ${p.name}`} onClick={() => remove(i)}><IconTrash size={16} /></button>
             </li>
@@ -172,7 +185,7 @@ export function PurposesCard() {
       )}
       <form class="form preset-add" onSubmit={submit}>
         <div class="inline">
-          <input value={draft.name} onInput={(e) => setDraft({ ...draft, name: (e.target as HTMLInputElement).value })} placeholder="Nytt ärende, t.ex. Servicebesök" aria-label="Nytt ärende" />
+          <input value={draft.name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Nytt ärende, t.ex. Servicebesök" aria-label="Nytt ärende" />
           <button class="btn-primary" type="submit" disabled={!draft.name.trim() || has(draft.name)}><IconPlus size={18} />Lägg till</button>
         </div>
         {draft.name.trim() && <PresetFields p={draft} set={setDraft} customers={customers} company={company} withName={false} />}

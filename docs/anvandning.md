@@ -77,6 +77,11 @@ Nya resor är **Ej klassificerade**. Under *Resor → Att göra*, eller direkt p
   Tryck på ett ärende i listan för att ändra namn, beskrivning, kund och anteckning. Kund och anteckning
   som du själv har skrivit på resan skrivs aldrig över.
 
+  **Kund / företag krävs** för tjänsteresor, utom för ärenden där du slagit av valet *Kund / företag krävs*.
+  Från början krävs ingen kund för Tillfälligt boende, Återresa till bostaden, Återresa efter tjänsteresa,
+  Resa till kontoret och Kontorsarbete. Skriver du in ett av de namnen som nytt ärende får det rätt inställning
+  och beskrivning direkt. Syfte krävs alltid.
+
 Tjänsteresor som klassats med svep, knapp eller notis men saknar syfte eller kund markeras **Saknar syfte/kund**.
 De ligger kvar under *Att göra* tills de är kompletta, och Rapporter varnar om dem. Skatteverket vill för varje
 tjänsteresa veta vad resan gällde och vem du besökte. Datum, tider, adresser, sträcka och mätarställning fyller
