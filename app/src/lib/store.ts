@@ -23,6 +23,26 @@ export const lastSync = signal<string | null>(null);
 export const syncing = signal(false);
 export const pendingCount = computed(() => outbox.value.filter((o) => o.state === 'pending').length);
 export const problemOps = computed(() => outbox.value.filter((o) => o.state !== 'pending'));
+/** Första månaden med data (resa eller daterad mätaravläsning) – periodväljarna backar inte längre än så.
+ *  `null` = ingen data alls (då går det bara att se innevarande period). */
+export const firstData = computed<{ year: number; month: number } | null>(() => {
+  let best: number | null = null;   // year * 12 + (month - 1)
+  const take = (d: Date) => { if (isNaN(+d)) return; const v = d.getFullYear() * 12 + d.getMonth(); if (best == null || v < best) best = v; };
+  for (const t of trips.value) take(new Date(t.start_ts));
+  for (const r of odometerReadings.value) if (r.kind === 'other' && r.reading_date) take(new Date(r.reading_date));
+  return best == null ? null : { year: Math.floor(best / 12), month: (best % 12) + 1 };
+});
+/** Ligger perioden (år, eller år+månad) vid eller före första datan? Då ska "Föregående" vara avstängd.
+ *  För hela år räknas även årets mätarställningar (början/slut) som data. */
+export function atFirst(year: number, month: number | null): boolean {
+  const f = firstData.value, now = new Date();
+  const first = f ?? { year: now.getFullYear(), month: now.getMonth() + 1 };
+  if (month == null) {
+    const firstYear = Math.min(first.year, ...odometerReadings.value.map((r) => r.year));
+    return year <= firstYear;
+  }
+  return year * 12 + month <= first.year * 12 + first.month;
+}
 // Lokal kopia av övriga data – gör att appen fungerar utan kontakt med servern.
 export const audit = signal<AuditEntry[]>([]);
 export const odometerReadings = signal<OdometerReading[]>([]);

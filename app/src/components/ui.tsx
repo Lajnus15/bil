@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Classification } from '../lib/types';
 import { ago, CLASS_LABEL, dateTime, MONTHS } from '../lib/format';
-import { lastSync, online, pendingCount, problemOps, syncing } from '../lib/store';
+import { atFirst, lastSync, online, pendingCount, problemOps, syncing } from '../lib/store';
 import { pendingSheetOpen } from './PendingSheet';
 import { MenuButton } from './NavMenu';
 import { IconAlert, IconChevronLeft, IconGlobe, IconChevronRight, IconSync, IconWifiOff } from './icons';
@@ -179,7 +179,7 @@ export function PeriodStepper({ year, month, onChange, allowYear = true }: {
   const label = month ? `${MONTHS[month - 1][0].toUpperCase()}${MONTHS[month - 1].slice(1)} ${year}` : `Hela ${year}`;
   return (
     <div class="stepper">
-      <button class="icon-btn" onClick={() => step(-1)} aria-label="Föregående"><IconChevronLeft /></button>
+      <button class="icon-btn" onClick={() => step(-1)} disabled={atFirst(year, month)} aria-label="Föregående"><IconChevronLeft /></button>
       <span class="stepper-label">{label}</span>
       <button class="icon-btn" onClick={() => step(1)} disabled={atEnd} aria-label="Nästa"><IconChevronRight /></button>
       {allowYear && (

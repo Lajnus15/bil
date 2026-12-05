@@ -1,6 +1,7 @@
 /** Datumspann för Resor (lista och karta): snabbval och egna datum. */
 import { IconChevronLeft, IconChevronRight } from './icons';
 import { MONTHS } from '../lib/format';
+import { atFirst, firstData } from '../lib/store';
 
 export type RangeKind = 'day' | 'week' | 'month' | 'year' | 'custom';
 /** `from`/`to` är lokala datum (YYYY-MM-DD), båda inklusive. */
@@ -11,6 +12,10 @@ const KINDS: [RangeKind, string][] = [['day', 'Idag'], ['week', '7 dagar'], ['mo
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parse = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s: string, n: number) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+/** Går det att backa från perioden (finns det data tidigare)? */
+const atStart = (r: Range) => { const f = parse(r.from); return atFirst(f.getFullYear(), r.kind === 'month' ? f.getMonth() + 1 : null); };
+/** Tidigaste datum att välja i "Eget": första månaden med data. */
+const minDate = () => { const f = firstData.value; return f ? `${f.year}-${String(f.month).padStart(2, '0')}-01` : undefined; };
 
 export function presetRange(kind: RangeKind, anchor: Date = new Date()): Range {
   const today = ymd(new Date());
@@ -59,14 +64,14 @@ export function RangePicker({ value, onChange, stepper = true }: { value: Range;
       </div>
       {stepper && stepable && (
         <div class="stepper">
-          <button class="icon-btn" onClick={() => step(-1)} aria-label="Föregående"><IconChevronLeft /></button>
+          <button class="icon-btn" onClick={() => step(-1)} disabled={atStart(value)} aria-label="Föregående"><IconChevronLeft /></button>
           <span class="stepper-label">{rangeLabel(value)}</span>
           <button class="icon-btn" onClick={() => step(1)} disabled={atEnd} aria-label="Nästa"><IconChevronRight /></button>
         </div>
       )}
       {value.kind === 'custom' && (
         <div class="range-dates">
-          <label>Från<input type="date" value={value.from} max={value.to}
+          <label>Från<input type="date" value={value.from} min={minDate()} max={value.to}
             onInput={(e) => { const v = (e.target as HTMLInputElement).value; if (v) onChange({ ...value, from: v }); }} /></label>
           <label>Till<input type="date" value={value.to} min={value.from} max={ymd(now)}
             onInput={(e) => { const v = (e.target as HTMLInputElement).value; if (v) onChange({ ...value, to: v }); }} /></label>
@@ -92,7 +97,7 @@ export function RangeBar({ value, onChange, open, onToggle }: {
     : f.getFullYear() === now.getFullYear();
   return (
     <div class="stepper range-bar">
-      <button class="icon-btn" onClick={() => step(-1)} disabled={!stepable} aria-label="Föregående"><IconChevronLeft /></button>
+      <button class="icon-btn" onClick={() => step(-1)} disabled={!stepable || atStart(value)} aria-label="Föregående"><IconChevronLeft /></button>
       <button class={`range-bar-label ${open ? 'open' : ''}`} onClick={onToggle} aria-expanded={open}>
         {rangeLabel(value)}<IconChevronRight size={16} class="range-bar-chev" />
       </button>
