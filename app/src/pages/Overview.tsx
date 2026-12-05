@@ -131,7 +131,9 @@ function WideDash({ all, year, month, monthName, mSum, ySum, months, unclassifie
   const monthTrips = all.filter((t) => t.start_ts >= ms && t.start_ts < me).map((t) => withPending(t));
   const yearTrips = all.filter((t) => t.start_ts >= ys && t.start_ts < ye).map((t) => withPending(t));
   useEffect(() => { void loadRoutes(monthTrips, ms, me); }, [ms, monthTrips.length]);
-  const share = mSum.total_km ? Math.round((mSum.business_km / mSum.total_km) * 100) : 0;
+  // Tjänstandel med en decimal; exakt 0 eller 100 bara när det verkligen är så (99,96 % visas som 99,9 %).
+  const pct = mSum.total_km ? (mSum.business_km / mSum.total_km) * 100 : 0;
+  const share = pct <= 0 ? '0' : pct >= 100 ? '100' : nf1.format(Math.min(99.9, Math.max(0.1, Math.round(pct * 10) / 10)));
   const places = top(yearTrips.filter((t) => t.status === 'closed'), (t) => t.end_place ?? t.end_address);
   const customers = top(yearTrips.filter((t) => t.classification === 'business'), (t) => t.customer);
   const recent = all.filter((t) => t.status === 'closed').slice(0, 6);
