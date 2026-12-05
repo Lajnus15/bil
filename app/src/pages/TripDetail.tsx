@@ -258,11 +258,6 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
         {trip.gap_distance_km > 0.05 && <p class="muted small center">{km(trip.gap_distance_km)} kördes utan GPS-täckning (t.ex. tunnel) – streckat på kartan.</p>}
         {trip.walk_m ? <p class="muted small center">Avslutad vid bilen – promenaden därifrån ({Math.round(trip.walk_m)} m) räknas inte.</p> : null}
 
-        <TollCard trip={trip} />
-
-        {trip.stops?.length ? <StopsCard trip={trip} onSplit={() => void unmergeTrip(trip.id)} /> : null}
-        <MergeCard trip={trip} onMerge={() => void mergeWithNext(trip.id)} />
-
         <Card title="Typ av resa">
           {suggestion && c === 'unclassified' && (
             <div class={`csug ${suggestion.classification}`}>
@@ -297,6 +292,11 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
             </Field>
           </div>
         </Card>
+
+        <TollCard trip={trip} />
+
+        {trip.stops?.length ? <StopsCard trip={trip} onSplit={() => void unmergeTrip(trip.id)} /> : null}
+        <MergeCard trip={trip} onMerge={() => void mergeWithNext(trip.id)} />
 
         <details class="card disclosure">
           <summary><span>Mätarställning och korrigeringar</span></summary>
