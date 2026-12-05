@@ -850,7 +850,7 @@ input[type=range]:focus { box-shadow: none; }
   .menu-btn, .menu-layer { display: none; }
 
   /* Bredare innehåll; rubriken krymper inte (inget kompakt fält behövs med mus) */
-  .view { max-width: 1240px; }
+  .view { max-width: 1680px; }
   .page { padding: 0 32px 40px; }
   .page-header { padding: 28px 4px 22px; }
   .ph-bar { display: none; }
@@ -859,6 +859,38 @@ input[type=range]:focus { box-shadow: none; }
   .toast-host { bottom: 24px; padding-left: calc(var(--side-w) + 16px); }
   .fab { bottom: 28px; right: 32px; }
   .sheet-backdrop { padding-left: var(--side-w); }
+
+  /* Översikt som panel: nyckeltal, karta + året, tre kolumner */
+  .ov-wide { display: flex; flex-direction: column; gap: 20px; }
+  .ov-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+  .ov-kpi { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 10px; row-gap: 2px; align-items: center;
+    background: var(--surface); border-radius: var(--r-card); padding: 16px 18px; box-shadow: var(--shadow); color: var(--muted); min-width: 0; text-decoration: none; }
+  a.ov-kpi { transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+  a.ov-kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+  .ov-kpi-icon { grid-row: 1; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--bg-2); color: var(--text-2); }
+  .ov-kpi-icon.business { background: color-mix(in srgb, var(--c-business) 16%, transparent); color: var(--c-business); }
+  .ov-kpi-icon.private { background: color-mix(in srgb, var(--c-private) 16%, transparent); color: var(--c-private); }
+  .ov-kpi-icon.unclassified { background: color-mix(in srgb, var(--c-unclassified) 18%, transparent); color: var(--c-unclassified); }
+  .ov-kpi-icon.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .ov-kpi-label { font-weight: 650; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ov-kpi strong { grid-column: 1 / -1; color: var(--text); font-size: 1.75rem; font-weight: 760; letter-spacing: -0.02em; margin-top: 8px;
+    white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ov-kpi strong small { font-size: var(--fs-md); color: var(--muted); font-weight: 650; }
+  .ov-kpi-sub { grid-column: 1 / -1; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ov-row2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); gap: 20px; align-items: stretch; }
+  .ov-row2 > .card { display: flex; flex-direction: column; margin: 0; }
+  .ov-map { flex: 1; min-height: 420px; position: relative; }
+  .ov-map .trips-map.fill { position: absolute; inset: 0; height: auto; margin: 0; border-radius: 14px; }
+  .ov-row2 .split { margin-top: 14px; }
+  .ov-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .ov-col > * { margin-bottom: 20px; }
+  .ov-col > *:last-child { margin-bottom: 0; }
+  .toplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .toplist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+  .tl-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-num { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .tl-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--bg-2); overflow: hidden; }
+  .tl-bar > span { display: block; height: 100%; border-radius: 3px; }
 
   /* Översikt: huvudkolumn och sidokolumn */
   .dash { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }

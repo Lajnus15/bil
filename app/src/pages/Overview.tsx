@@ -9,7 +9,9 @@ import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
 import { ago, backupTime, dateTime, km, kr, MONTHS, periodBounds, place, time } from '../lib/format';
-import { lastSync, odometerReadings, online, status, trips, withPending } from '../lib/store';
+import { lastSync, loadRoutes, odometerReadings, online, status, trips, withPending } from '../lib/store';
+import { TripsMap } from '../components/TripsMap';
+import { IconBriefcase, IconRoute, IconToll, IconUser } from '../components/icons';
 import { summarize } from '../lib/summary';
 import { beaconStatus, fixProblem, refreshBeacon, seriousProblems } from '../lib/beacon';
 import { FIX, modeText } from '../components/BeaconCard';
@@ -64,6 +66,126 @@ function OdometerReminder() {
         <ListRow icon={<IconGauge size={18} />} tone="warn" label={text} value="Tryck för att ange under Mätare" href="#/odometer" />
       </div>
     </Card>
+  );
+}
+
+/** Gå till Resor med perioden satt till en månad. */
+function openMonth(year: number, m: number) {
+  const mm = String(m).padStart(2, '0'), last = new Date(year, m, 0).getDate();
+  try { sessionStorage.setItem('korjournal.trips.range', JSON.stringify({ kind: 'month', from: `${year}-${mm}-01`, to: `${year}-${mm}-${last}` })); } catch { /* privat läge */ }
+  location.hash = '#/trips';
+}
+
+function StatusCard() {
+  return (
+    <Card title="Körjournalen">
+      {online.value ? (
+        <div class="chips-row">
+          <span class="stat-chip ok"><IconGlobe size={16} />Servern ansluten</span>
+          <span class="stat-chip"><IconShield size={16} />Säkerhetskopia {dateTime(backupTime(status.value?.last_backup ?? null)) || '–'}</span>
+        </div>
+      ) : (
+        <p class="muted small">Ingen kontakt med servern just nu. Senast synkad {ago(lastSync.value)}.</p>
+      )}
+      <DeviceRows />
+    </Card>
+  );
+}
+
+/** Topplista: de vanligaste värdena (antal resor och km), störst först. */
+function top(list: Trip[], key: (t: Trip) => string | null | undefined, n = 5) {
+  const m = new Map<string, { name: string; count: number; km: number }>();
+  for (const t of list) {
+    const k = key(t)?.trim();
+    if (!k) continue;
+    const e = m.get(k) ?? { name: k, count: 0, km: 0 };
+    e.count++; e.km += t.distance_km;
+    m.set(k, e);
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count || b.km - a.km).slice(0, n);
+}
+
+function TopList({ rows, tone, empty }: { rows: ReturnType<typeof top>; tone: string; empty: string }) {
+  if (!rows.length) return <p class="muted small">{empty}</p>;
+  const max = Math.max(...rows.map((r) => r.count));
+  return (
+    <ol class="toplist">
+      {rows.map((r) => (
+        <li key={r.name}>
+          <span class="tl-name" title={r.name}>{r.name}</span>
+          <span class="tl-num">{r.count} st · {km(r.km)}</span>
+          <span class="tl-bar"><span class={`c-${tone}`} style={{ width: `${(r.count / max) * 100}%` }} /></span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Datorn: Översikten som panel – nyckeltal, månadens karta, året, och listor. Telefonen har det enklare upplägget. */
+function WideDash({ all, year, month, monthName, mSum, ySum, months, unclassified, current }: {
+  all: Trip[]; year: number; month: number; monthName: string; mSum: ReturnType<typeof summarize>;
+  ySum: ReturnType<typeof summarize>; months: Parameters<typeof MonthBars>[0]['months']; unclassified: Trip[]; current?: Trip;
+}) {
+  const [ms, me] = periodBounds(year, month);
+  const [ys, ye] = periodBounds(year);
+  const monthTrips = all.filter((t) => t.start_ts >= ms && t.start_ts < me).map((t) => withPending(t));
+  const yearTrips = all.filter((t) => t.start_ts >= ys && t.start_ts < ye).map((t) => withPending(t));
+  useEffect(() => { void loadRoutes(monthTrips, ms, me); }, [ms, monthTrips.length]);
+  const share = mSum.total_km ? Math.round((mSum.business_km / mSum.total_km) * 100) : 0;
+  const places = top(yearTrips.filter((t) => t.status === 'closed'), (t) => t.end_place ?? t.end_address);
+  const customers = top(yearTrips.filter((t) => t.classification === 'business'), (t) => t.customer);
+  const recent = all.filter((t) => t.status === 'closed').slice(0, 6);
+  const kpi = (icon: preact.JSX.Element, label: string, value: preact.JSX.Element, sub: string, href?: string, tone?: string) => {
+    const body = <><span class={`ov-kpi-icon ${tone ?? ''}`}>{icon}</span><span class="ov-kpi-label">{label}</span><strong>{value}</strong><span class="ov-kpi-sub">{sub}</span></>;
+    return href ? <a class="ov-kpi" href={href}>{body}</a> : <div class="ov-kpi">{body}</div>;
+  };
+
+  return (
+    <div class="ov-wide">
+      <div class="ov-kpis">
+        {kpi(<IconRoute size={18} />, monthName, <><CountUp value={mSum.total_km} format={(v) => nf1.format(v)} /> <small>km</small></>, `${mSum.trips} resor`)}
+        {kpi(<IconBriefcase size={18} />, 'Tjänst', <><CountUp value={mSum.business_km} format={(v) => nf1.format(v)} /> <small>km</small></>, `${share} % av körningen`, undefined, 'business')}
+        {kpi(<IconUser size={18} />, 'Privat', <><CountUp value={mSum.private_km} format={(v) => nf1.format(v)} /> <small>km</small></>, `${mSum.private_trips} resor`, undefined, 'private')}
+        {kpi(<IconToll size={18} />, 'Trängselskatt', <>{kr(mSum.total_toll)}</>, `${kr(ySum.total_toll)} i år`)}
+        {kpi(<IconCheck size={18} />, 'Att klassificera', <>{unclassified.length}</>, unclassified.length ? 'Tryck för att klassa' : 'Allt är klart',
+          unclassified.length ? '#/trips?filter=unclassified' : undefined, unclassified.length ? 'unclassified' : 'ok')}
+      </div>
+
+      <div class="ov-row2">
+        <Card title={`Resor i ${MONTHS[month - 1]}`} actions={<a class="chip-link" href="#/trips?vy=karta" onClick={(e) => { e.preventDefault(); openMonth(year, month); }}>Öppna i Resor</a>}>
+          <div class="ov-map"><TripsMap trips={monthTrips} fill /></div>
+        </Card>
+        <Card title={`År ${year}`} actions={<span class="card-total">{km(ySum.total_km)}</span>}>
+          <MonthBars months={months} highlight={month} onOpen={(m) => openMonth(year, m)} />
+          <SplitBar data={{ business: ySum.business_km, private: ySum.private_km, unclassified: ySum.unclassified_km }} />
+        </Card>
+      </div>
+
+      <div class="ov-row3">
+        <div class="ov-col">
+          {unclassified.length > 0 ? (
+            <Card title="Att klassificera" actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
+              <div class="stack">{unclassified.slice(0, 6).map((t) => <TripCard trip={t} key={t.id} />)}</div>
+              {unclassified.length > 6 && <a class="more" href="#/trips?filter=unclassified">Visa alla {unclassified.length}</a>}
+            </Card>
+          ) : (
+            <Card title="Senaste resor" actions={<a class="chip-link" href="#/trips">Alla resor</a>}>
+              <div class="stack">{recent.map((t) => <TripCard trip={t} key={t.id} quick={false} />)}</div>
+            </Card>
+          )}
+        </div>
+        <div class="ov-col">
+          <Card title={`Vanligaste resmål ${year}`}><TopList rows={places} tone="unclassified" empty="Inga resmål med adress i år än." /></Card>
+          <Card title={`Kunder ${year}`}><TopList rows={customers} tone="business" empty="Inga tjänsteresor med kund i år än." /></Card>
+        </div>
+        <div class="ov-col">
+          {current && <LiveTrip trip={current} />}
+          <LoggingWarning />
+          <OdometerReminder />
+          <StatusCard />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -143,7 +265,10 @@ export function Overview() {
       </>} />
 
       <UpdateBanner />
-      {loading ? <Skeleton rows={3} /> : (
+      {loading ? <Skeleton rows={3} /> : wide ? (
+        <WideDash all={all} year={year} month={month} monthName={monthName} mSum={mSum} ySum={ySum} months={months}
+          unclassified={unclassified} current={current} />
+      ) : (
         <div class="dash"><div class="dash-main">
           <section class="hero">
             <div class="hero-label">{monthName}</div>
@@ -171,27 +296,13 @@ export function Overview() {
 
           </div><div class="dash-side">
           <Card title={`År ${year}`} actions={<span class="card-total">{km(ySum.total_km)}</span>}>
-            <MonthBars months={months} highlight={month} onOpen={(m) => {
-              const mm = String(m).padStart(2, '0'), last = new Date(year, m, 0).getDate();
-              try { sessionStorage.setItem('korjournal.trips.range', JSON.stringify({ kind: 'month', from: `${year}-${mm}-01`, to: `${year}-${mm}-${last}` })); } catch { /* privat läge */ }
-              location.hash = '#/trips';
-            }} />
+            <MonthBars months={months} highlight={month} onOpen={(m) => openMonth(year, m)} />
             {ySum.total_toll > 0 && (
               <p class="muted small">Trängselskatt {kr(ySum.total_toll)} i år, varav {kr(ySum.business_toll)} i tjänsten.</p>
             )}
           </Card>
 
-          <Card title="Körjournalen">
-            {online.value ? (
-              <div class="chips-row">
-                <span class="stat-chip ok"><IconGlobe size={16} />Servern ansluten</span>
-                <span class="stat-chip"><IconShield size={16} />Säkerhetskopia {dateTime(backupTime(status.value?.last_backup ?? null)) || '–'}</span>
-              </div>
-            ) : (
-              <p class="muted small">Ingen kontakt med servern just nu. Senast synkad {ago(lastSync.value)}.</p>
-            )}
-            <DeviceRows />
-          </Card>
+          <StatusCard />
         </div></div>
       )}
     </div>

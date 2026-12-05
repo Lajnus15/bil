@@ -32,6 +32,10 @@ diagram över året och status för beaconen, servern och säkerhetskopian.
 Tryck på en månad i diagrammet för att se dess siffror, och på **Visa resorna i …** för att gå till månadens resor.
 Under körning visar översikten **Pågående resa** med sträcka och tid som räknas upp medan du kör.
 
+På datorn är översikten en panel: nyckeltal för månaden (km, tjänst, privat, trängselskatt och resor att
+klassificera), en karta över månadens resor, året som diagram, de vanligaste resmålen och kunderna i år samt status
+för servern och säkerhetskopian. I telefonen är översikten enklare och visar det viktigaste.
+
 Uppe till höger syns anslutningen:
 
 | | |
