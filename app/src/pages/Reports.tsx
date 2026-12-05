@@ -1,9 +1,10 @@
-import { useState } from 'preact/hooks';
-import { Card, PageHeader, PeriodStepper, SyncedLine } from '../components/ui';
+import { useEffect, useState } from 'preact/hooks';
+import { Card, PageHeader, PeriodStepper, SyncedLine, useWide } from '../components/ui';
+import type { Report } from '../lib/report';
 import { SplitBar } from '../components/charts';
 import { IconAlert, IconDoc, IconDownload, IconFileSheet, IconShare } from '../components/icons';
 import { km, kr, MONTHS, periodBounds } from '../lib/format';
-import { lastSync, pendingCount, showToast, trips } from '../lib/store';
+import { lastSync, outbox, pendingCount, showToast, trips } from '../lib/store';
 import { summarize } from '../lib/summary';
 import { canShareFiles, download, share } from '../lib/share';
 
@@ -18,6 +19,15 @@ export function Reports() {
   const sum = summarize(trips.value, s, e);
   const label = month ? `${MONTHS[month - 1]} ${year}` : `${year}`;
   const shareOk = canShareFiles();
+  const wide = useWide();
+  // Datorn: körjournalen visas direkt på sidan (samma uppgifter som i PDF/Excel).
+  const [preview, setPreview] = useState<Report | null>(null);
+  useEffect(() => {
+    if (!wide) return;
+    let on = true;
+    void import('../lib/report').then((m) => { if (on) setPreview(m.buildReport(year, month)); });
+    return () => { on = false; };
+  }, [wide, year, month, trips.value, outbox.value]);
 
   async function make(fmt: Fmt, action: 'download' | 'share') {
     const key = `${fmt}-${action}`;
@@ -64,7 +74,7 @@ export function Reports() {
       <PageHeader title="Rapporter" subtitle="Körjournal enligt Skatteverkets rekommenderade uppgifter." />
       <div class="toolbar"><PeriodStepper year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} /></div>
 
-      <div class="cols">
+      <Layout wide={wide} preview={<ReportPreview r={preview} label={label} />}>
       <Card title={`Sammanställning ${label}`}>
         <div class="kpis">
           <div><span class="eyebrow">Totalt</span><strong>{km(sum.total_km)}</strong><span class="muted small">{sum.trips} resor</span></div>
@@ -93,7 +103,52 @@ export function Reports() {
         {pendingCount.value > 0 && <p class="muted small">{pendingCount.value === 1 ? '1 ändring' : `${pendingCount.value} ändringar`} som ännu inte synkats med servern kommer med i rapporten.</p>}
         <p class="muted small">Innehåller registreringsnummer, mätarställningar, varje resa med adresser, syfte och kund, sammanställning per månad och ändringslogg. Välj "År" för årsrapporten.</p>
       </Card>
-      </div>
+      </Layout>
     </div>
   );
+}
+
+const CLS: Record<string, string> = { Tjänst: 'business', Privat: 'private' };
+const nf = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Körjournalen som tabell (datorn). Klick på en rad öppnar resan. */
+function ReportPreview({ r, label }: { r: Report | null; label: string }) {
+  if (!r) return <Card title={`Körjournal ${label}`}><p class="muted small">Laddar…</p></Card>;
+  return (
+    <Card title={`Körjournal ${label}`} class="rep-preview"
+      actions={<span class="card-total">{r.rows.length} resor · {km(r.summary.total_km)}</span>}>
+      {r.rows.length === 0 ? <p class="muted small">Inga avslutade resor under perioden.</p> : (
+        <div class="rep-table-wrap">
+          <table class="rep-table">
+            <thead><tr>
+              <th>Datum</th><th>Tid</th><th class="num">Mätare</th><th class="num">Km</th><th>Från</th><th>Till</th>
+              <th>Typ</th><th>Syfte / kund</th><th class="num">Tull</th>
+            </tr></thead>
+            <tbody>{r.rows.map((x) => (
+              <tr key={x.trip_id} onClick={() => { location.hash = `#/trips/${x.trip_id}`; }} tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter') location.hash = `#/trips/${x.trip_id}`; }}>
+                <td class="nowrap">{x.date}</td>
+                <td class="nowrap">{x.start_time}–{x.end_time}</td>
+                <td class="num nowrap">{x.odometer_start != null ? `${nf.format(x.odometer_start)}–${nf.format(x.odometer_end ?? 0)}${x.odometer_estimated ? '*' : ''}` : '–'}</td>
+                <td class="num nowrap">{nf1.format(x.distance_km)}{x.distance_corrected ? '*' : ''}</td>
+                <td class="clip" title={x.start_address}>{x.start_address}</td>
+                <td class="clip" title={x.end_address}>{x.end_address}</td>
+                <td><span class={`pill-dot ${CLS[x.classification] ?? 'unclassified'}`}>{x.classification}</span></td>
+                <td class="clip" title={[x.purpose, x.customer].filter(Boolean).join(' · ')}>{[x.purpose, x.customer].filter(Boolean).join(' · ') || <span class="muted">–</span>}</td>
+                <td class="num nowrap">{x.toll_sek ? kr(x.toll_sek) : ''}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <p class="muted small">* beräknad mätarställning eller korrigerad sträcka. Klicka på en rad för att öppna resan.</p>
+    </Card>
+  );
+}
+
+/** Telefonen: korten under varandra. Datorn: korten till vänster och körjournalen till höger. */
+function Layout({ wide, preview, children }: { wide: boolean; preview: preact.ComponentChildren; children: preact.ComponentChildren }) {
+  if (!wide) return <div class="cols">{children}</div>;
+  return <div class="rep-wide"><div class="rep-side">{children}</div>{preview}</div>;
 }

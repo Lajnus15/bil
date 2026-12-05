@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks';
-import { Card, Empty, Field, PageHeader, PeriodStepper } from '../components/ui';
+import type { ComponentChildren } from 'preact';
+import { Card, Empty, Field, PageHeader, PeriodStepper, useWide } from '../components/ui';
+import { MonthBars } from '../components/charts';
 import { IconGauge, IconTrash } from '../components/icons';
-import { km, num0, periodBounds, shortDate } from '../lib/format';
+import { km, MONTHS, num0, periodBounds, shortDate } from '../lib/format';
 import { readingFor, readingsWithPending } from '../lib/odometer';
 import { deleteOdometer, saveOdometer, showToast, trips } from '../lib/store';
 import type { OdometerReading } from '../lib/types';
@@ -23,6 +25,7 @@ export function Odometer() {
   const meterKm = ys != null && ye != null ? ye - ys : null;
   const diffKm = meterKm != null ? meterKm - sum.total_km : null;
   const pct = meterKm ? Math.min(100, (sum.total_km / meterKm) * 100) : null;
+  const wide = useWide();
 
   function remove(r: OdometerReading | undefined) {
     if (!r) return;
@@ -78,7 +81,9 @@ export function Odometer() {
       <PageHeader title="Mätare" subtitle="Mätarställningen anges för hand – GPS-sträckan är bara en jämförelse." />
       <div class="toolbar"><PeriodStepper year={year} month={null} allowYear={false} onChange={(y) => setYear(y)} /></div>
 
-      <div class="cols">
+      <div class={wide ? 'odo-wide' : 'cols'}>
+      {wide ? <OdoCharts year={year} ys={ys} ye={ye} readings={readings} /> : null}
+      <Side wide={wide}>
       <section class="card odo-card">
         {reading('year_start', 'Årets början', `1 jan ${year}`, ys)}
         <div class="divider" />
@@ -108,7 +113,75 @@ export function Odometer() {
           ))}</div>
         )}
       </Card>
+      </Side>
       </div>
+    </div>
+  );
+}
+
+/** På datorn ligger korten i en egen kolumn bredvid diagrammen; på telefonen direkt i `.cols`. */
+function Side({ wide, children }: { wide: boolean; children: ComponentChildren }) {
+  return wide ? <div class="odo-side">{children}</div> : <>{children}</>;
+}
+
+/** Datorn: mätarställningen under året (beräknad från körda km + avläsningar) och km per månad. */
+function OdoCharts({ year, ys, ye, readings }: { year: number; ys: number | null; ye: number | null; readings: OdometerReading[] }) {
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const [a, b] = periodBounds(year, i + 1);
+    const s = summarize(trips.value, a, b);
+    return { month: i + 1, business: s.business_km, private: s.private_km, unclassified: s.unclassified_km };
+  });
+  const now = new Date();
+  const lastMonth = year < now.getFullYear() ? 12 : year === now.getFullYear() ? now.getMonth() + 1 : 0;
+  // Beräknad mätarställning vid varje månadsslut (eller körda km totalt om årets början saknas).
+  let acc = 0;
+  const line: [number, number][] = [[0, ys ?? 0]];
+  months.forEach((m, i) => {
+    if (i + 1 > lastMonth) return;
+    acc += m.business + m.private + m.unclassified;
+    const x = i + 1 === lastMonth && year === now.getFullYear() ? i + now.getDate() / 31 : i + 1;
+    line.push([x, (ys ?? 0) + acc]);
+  });
+  const doy = (iso: string) => { const d = new Date(iso); return (d.getMonth() + (d.getDate() - 1) / 31); };
+  const dots: { x: number; v: number; label: string }[] = [];
+  if (ys != null) dots.push({ x: 0, v: ys, label: `Årets början: ${num0(ys)} km` });
+  for (const r of readings) if (r.kind === 'other' && r.reading_date) dots.push({ x: doy(r.reading_date), v: r.value_km, label: `${shortDate(r.reading_date)}: ${num0(r.value_km)} km${r.note ? ` (${r.note})` : ''}` });
+  if (ye != null) dots.push({ x: 12, v: ye, label: `Årets slut: ${num0(ye)} km` });
+
+  const vals = [...line.map((p) => p[1]), ...dots.map((d) => d.v)];
+  const lo = Math.min(...vals), hi = Math.max(...vals, lo + 10);
+  const W = 640, H = 220, L = 8, R = 64, T = 12, B = 24;
+  const X = (x: number) => L + (x / 12) * (W - L - R);
+  const Y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const path = line.map(([x, v], i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  const area = `${path}L${X(line[line.length - 1][0]).toFixed(1)} ${H - B}L${X(0)} ${H - B}Z`;
+  const fmt = (v: number) => ys != null ? num0(v) : `${num0(v)}`;
+
+  return (
+    <div class="odo-charts">
+      <Card title={ys != null ? `Mätarställning ${year}` : `Körda km ${year}`}
+        actions={<span class="card-total">{ys != null ? `≈ ${num0(line[line.length - 1][1])} km` : km(acc)}</span>}>
+        <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg odo-svg" role="img"
+          aria-label={ys != null ? `Beräknad mätarställning under ${year}` : `Körda kilometer under ${year}`}>
+          {[0, 0.5, 1].map((f) => {
+            const v = lo + (hi - lo) * f;
+            return (
+              <g key={f}>
+                <line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} class="grid" />
+                <text x={W - R + 8} y={Y(v) + 3} class="axis">{fmt(v)}</text>
+              </g>
+            );
+          })}
+          {MONTHS.map((m, i) => <text key={m} x={X(i + 0.5)} y={H - 6} class="axis" text-anchor="middle">{m[0].toUpperCase()}</text>)}
+          {line.length > 1 && <path d={area} class="odo-area" />}
+          {line.length > 1 && <path d={path} class="odo-line" />}
+          {dots.map((d) => <circle key={d.label} cx={X(d.x)} cy={Y(d.v)} r={5} class="odo-dot"><title>{d.label}</title></circle>)}
+        </svg>
+        <p class="muted small">{ys != null
+          ? 'Linjen är årets början plus registrerade km. Prickarna är dina avläsningar – ligger de långt från linjen saknas körning i journalen.'
+          : 'Ange mätarställningen vid årets början för att se den beräknade mätarställningen.'}</p>
+      </Card>
+      <Card title={`Km per månad ${year}`}><MonthBars months={months} highlight={year === now.getFullYear() ? now.getMonth() + 1 : undefined} /></Card>
     </div>
   );
 }

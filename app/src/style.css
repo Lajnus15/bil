@@ -860,6 +860,37 @@ input[type=range]:focus { box-shadow: none; }
   .fab { bottom: 28px; right: 32px; }
   .sheet-backdrop { padding-left: var(--side-w); }
 
+  /* Mätare: diagram till höger, avläsningarna till vänster */
+  .odo-wide { display: grid; grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .odo-side { grid-column: 1; grid-row: 1; min-width: 0; }
+  .odo-side > * { margin-bottom: 20px; }
+  .odo-wide > .odo-charts { grid-column: 2; grid-row: 1; min-width: 0; }
+  .odo-charts > * { margin-bottom: 20px; }
+  .odo-svg { width: 100%; height: auto; }
+  .odo-charts .chart-svg:not(.odo-svg) { max-width: 520px; margin-inline: auto; }
+  .odo-line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .odo-area { fill: color-mix(in srgb, var(--primary) 12%, transparent); stroke: none; }
+  .odo-dot { fill: var(--surface); stroke: var(--c-unclassified); stroke-width: 3; }
+
+  /* Rapporter: val och sammanställning till vänster, körjournalen som tabell till höger */
+  .rep-wide { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .rep-side > * { margin-bottom: 20px; }
+  .rep-preview { min-width: 0; }
+  .rep-table-wrap { overflow-x: auto; margin: 0 -6px; }
+  .rep-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; table-layout: auto; }
+  .rep-table th { position: sticky; top: 0; background: var(--surface); text-align: left; color: var(--muted); font-weight: 600;
+    padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .rep-table td { padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .rep-table .num { text-align: right; }
+  .rep-table .nowrap { white-space: nowrap; }
+  .rep-table .clip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rep-table tbody tr { cursor: pointer; transition: background 0.12s; }
+  .rep-table tbody tr:hover, .rep-table tbody tr:focus-visible { background: var(--bg-2); outline: none; }
+  .pill-dot { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .pill-dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c-unclassified); }
+  .pill-dot.business::before { background: var(--c-business); }
+  .pill-dot.private::before { background: var(--c-private); }
+
   /* Översikt som panel: nyckeltal, karta + året, tre kolumner */
   .ov-wide { display: flex; flex-direction: column; gap: 20px; }
   .ov-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }

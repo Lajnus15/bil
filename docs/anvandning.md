@@ -147,6 +147,9 @@ Sidan **Mätare**:
 - Sidan jämför körsträckan enligt mätaren med den registrerade sträckan.
 - Har du skrivit fel trycker du på **papperskorgen** bredvid avläsningen. Borttagningen går att ångra och
   sparas i ändringsloggen.
+- På datorn visas dessutom ett diagram över mätarställningen under året. Linjen är årets början plus
+  registrerade km, och prickarna är dina avläsningar. Ligger en prick långt från linjen saknas körning i
+  journalen. Under diagrammet visas km per månad.
 
 **Påminnelser.** De sista dagarna i december påminner appen dig om att läsa av mätaren. Saknas mätarställningen
 vid årsskiftet visas en påminnelse på översikten i januari och februari. Med telefonen kommer dessutom en notis,
@@ -177,6 +180,9 @@ Sidan **Rapporter**:
 1. Välj månad, eller tryck **År** för hela året.
 2. Tryck **PDF** (för utskrift och arkiv) eller **Excel** (för bokföring).
 3. Spara filen eller dela den direkt via mejl eller Drive.
+
+På datorn visas körjournalen för perioden som en tabell bredvid knapparna, med samma kolumner som i rapporten.
+Där kan du granska den innan du laddar ner den. Klicka på en rad för att öppna resan.
 
 Rapporten innehåller allt Skatteverket rekommenderar: registreringsnummer, mätarställning vid årets början och
 slut, varje resa med datum, mätarställning, sträcka, adresser, ärende, kund och förare, en sammanställning per
