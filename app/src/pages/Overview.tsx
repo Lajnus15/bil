@@ -5,7 +5,7 @@ import { checkUpdates, UpdateBanner, updatesAvailable } from '../components/Upda
 import { ListRow } from '../components/ui';
 import { IconDownload } from '../components/icons';
 import { isNative } from '../lib/native';
-import { MonthBars, SplitBar } from '../components/charts';
+import { FitBox, MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
 import { ago, backupTime, dateTime, km, kr, MONTHS, periodBounds, place, time } from '../lib/format';
@@ -156,7 +156,7 @@ function WideDash({ all, year, month, monthName, mSum, ySum, months, unclassifie
           <div class="ov-map"><TripsMap trips={monthTrips} fill /></div>
         </Card>
         <Card title={`År ${year}`} actions={<span class="card-total">{km(ySum.total_km)}</span>}>
-          <MonthBars months={months} highlight={month} onOpen={(m) => openMonth(year, m)} />
+          <FitBox class="fit-chart"><MonthBars months={months} highlight={month} onOpen={(m) => openMonth(year, m)} /></FitBox>
           <SplitBar data={{ business: ySum.business_km, private: ySum.private_km, unclassified: ySum.unclassified_km }} />
         </Card>
       </div>

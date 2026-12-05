@@ -1,6 +1,7 @@
 /** Diagram i SVG (inga bibliotek). Färger: tjänst, privat, ej klassificerad (validerad palett,
  * se style.css --c-*). Identitet bärs också av förklaring med namn och värde – aldrig bara färg. */
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { km, MONTHS } from '../lib/format';
 
 export interface Split { business: number; private: number; unclassified: number }
@@ -133,4 +134,17 @@ export function MonthBars({ months, highlight, onOpen }: {
       </details>
     </div>
   );
+}
+
+/** Datorn: låda som fyller ledig höjd; diagrammet inuti krymper efter höjden (via --fit-h) och behåller proportionerna. */
+export function FitBox({ class: cls, children }: { class: string; children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => el.style.setProperty('--fit-h', `${el.clientHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} class={cls}>{children}</div>;
 }

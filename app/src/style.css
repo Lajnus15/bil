@@ -867,7 +867,6 @@ input[type=range]:focus { box-shadow: none; }
   .odo-wide > .odo-charts { grid-column: 2; grid-row: 1; min-width: 0; }
   .odo-charts > * { margin-bottom: 20px; }
   .odo-svg { width: 100%; height: auto; }
-  .odo-charts .chart-svg:not(.odo-svg) { max-width: 520px; margin-inline: auto; }
   .odo-line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
   .odo-area { fill: color-mix(in srgb, var(--primary) 12%, transparent); stroke: none; }
   .odo-dot { fill: var(--surface); stroke: var(--c-unclassified); stroke-width: 3; }
@@ -910,7 +909,7 @@ input[type=range]:focus { box-shadow: none; }
   .ov-kpi-sub { grid-column: 1 / -1; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ov-row2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); gap: 20px; align-items: stretch; }
   .ov-row2 > .card { display: flex; flex-direction: column; margin: 0; }
-  .ov-map { flex: 1; min-height: 420px; position: relative; }
+  .ov-map { flex: 1; min-height: 260px; position: relative; }
   .ov-map .trips-map.fill { position: absolute; inset: 0; height: auto; margin: 0; border-radius: 14px; }
   .ov-row2 .split { margin-top: 14px; }
   .ov-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
@@ -967,3 +966,47 @@ input[type=range]:focus { box-shadow: none; }
 }
 
 /* ---------- Kartstil (Mer → Karta) ---------- */
+
+/* Datorn, tillräckligt hög skärm: Översikt, Mätare och Rapporter fyller exakt skärmens höjd.
+   Diagrammen anpassas efter höjden och bara långa listor scrollar inuti sina kort. */
+@media (min-width: 1100px) and (min-height: 700px) {
+  body:has(.view > .page > :is(.ov-wide, .odo-wide, .rep-wide)) { padding-bottom: 0; overflow: hidden; }
+  .page:has(> :is(.ov-wide, .odo-wide, .rep-wide)) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 24px; }
+  .page:has(> :is(.ov-wide, .odo-wide, .rep-wide)) > .page-header { padding-bottom: 16px; }
+  :is(.ov-wide, .odo-wide, .rep-wide) { flex: 1; min-height: 0; }
+  .inner-scroll, .odo-side, .rep-side, .ov-col { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+    padding: 2px 6px 8px; margin: -2px -6px -8px; scrollbar-width: thin; }
+
+  /* Diagram som krymper efter höjden (behåller proportionerna, centreras) */
+  .fit-chart, .fit-line { flex: 1 1 0; min-height: 110px; }
+  .fit-chart .chart-wrap { width: min(100%, calc((var(--fit-h, 400px) - 64px) * 320 / 150)); margin-inline: auto; }
+  .fit-line .odo-svg { width: min(100%, calc(var(--fit-h, 300px) * 640 / 220)); margin-inline: auto; }
+
+  /* Översikt */
+  .ov-wide { gap: 16px; }
+  .ov-kpis .ov-kpi { padding-block: 14px; }
+  .ov-row2 { flex: 1.5 1 0; min-height: 0; }
+  .ov-row2 > .card { min-height: 0; }
+  .ov-map { min-height: 0; }
+  .ov-row3 { flex: 1 1 0; min-height: 0; align-items: stretch; gap: 20px; }
+
+  /* Mätare */
+  .odo-wide { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .odo-charts { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+  .odo-charts > * { margin: 0; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .odo-charts .chart { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* Rapporter: tabellen scrollar inuti kortet, rubrikraden står kvar */
+  .rep-wide { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .rep-preview { align-self: start; max-height: 100%; display: flex; flex-direction: column; margin: 0; }
+  .rep-table-wrap { flex: 1; min-height: 0; overflow: auto; }
+}
+/* Låg skärm (t.ex. 1366×768): tätare nyckeltal och årskortet utan den extra fördelningsstapeln. */
+@media (min-width: 1100px) and (min-height: 700px) and (max-height: 880px) {
+  .page:has(> :is(.ov-wide, .odo-wide, .rep-wide)) > .page-header { padding-top: 18px; padding-bottom: 12px; }
+  .ov-kpis .ov-kpi { padding-block: 10px; }
+  .ov-kpi strong { margin-top: 4px; font-size: 1.5rem; }
+}
+@media (min-width: 1100px) and (min-height: 700px) and (max-height: 980px) {
+  .ov-row2 .split { display: none; }
+}

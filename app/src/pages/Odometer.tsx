@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Card, Empty, Field, PageHeader, PeriodStepper, useWide } from '../components/ui';
-import { MonthBars } from '../components/charts';
+import { FitBox, MonthBars } from '../components/charts';
 import { IconGauge, IconTrash } from '../components/icons';
 import { km, MONTHS, num0, periodBounds, shortDate } from '../lib/format';
 import { readingFor, readingsWithPending } from '../lib/odometer';
@@ -161,7 +161,7 @@ function OdoCharts({ year, ys, ye, readings }: { year: number; ys: number | null
     <div class="odo-charts">
       <Card title={ys != null ? `Mätarställning ${year}` : `Körda km ${year}`}
         actions={<span class="card-total">{ys != null ? `≈ ${num0(line[line.length - 1][1])} km` : km(acc)}</span>}>
-        <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg odo-svg" role="img"
+        <FitBox class="fit-line"><svg viewBox={`0 0 ${W} ${H}`} class="chart-svg odo-svg" role="img"
           aria-label={ys != null ? `Beräknad mätarställning under ${year}` : `Körda kilometer under ${year}`}>
           {[0, 0.5, 1].map((f) => {
             const v = lo + (hi - lo) * f;
@@ -176,12 +176,12 @@ function OdoCharts({ year, ys, ye, readings }: { year: number; ys: number | null
           {line.length > 1 && <path d={area} class="odo-area" />}
           {line.length > 1 && <path d={path} class="odo-line" />}
           {dots.map((d) => <circle key={d.label} cx={X(d.x)} cy={Y(d.v)} r={5} class="odo-dot"><title>{d.label}</title></circle>)}
-        </svg>
+        </svg></FitBox>
         <p class="muted small">{ys != null
           ? 'Linjen är årets början plus registrerade km. Prickarna är dina avläsningar – ligger de långt från linjen saknas körning i journalen.'
           : 'Ange mätarställningen vid årets början för att se den beräknade mätarställningen.'}</p>
       </Card>
-      <Card title={`Km per månad ${year}`}><MonthBars months={months} highlight={year === now.getFullYear() ? now.getMonth() + 1 : undefined} /></Card>
+      <Card title={`Km per månad ${year}`}><FitBox class="fit-chart"><MonthBars months={months} highlight={year === now.getFullYear() ? now.getMonth() + 1 : undefined} /></FitBox></Card>
     </div>
   );
 }

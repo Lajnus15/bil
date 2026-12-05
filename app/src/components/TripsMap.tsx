@@ -34,6 +34,7 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
   const fromList = useRef(false);
   const select = (id: number | null, viaList = false) => {
     fromList.current = viaList;
+    if (id != null) userMoved.current = true;
     setSel(id);
     if (id != null && !viaList && snap === 'peek') setSnap('half');
   };
@@ -41,6 +42,13 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
   // Vilka resor kartan senast zoomades in på. Uppdateringar i bakgrunden (synk, nya rutter) ritar om
   // linjerna men flyttar inte kartan – bara ett nytt urval av resor gör det.
   const fitted = useRef('');
+  const fitOpts = useRef<() => L.FitBoundsOptions>(() => ({}));
+  // Marginal för etiketter/ark över kartan – aldrig mer än en del av höjden (annars zoomar Leaflet in max på en liten karta).
+  const padY = (v: number) => Math.min(v, Math.round((el.current?.clientHeight ?? 600) * 0.18));
+  fitOpts.current = () => ({ paddingTopLeft: [24, padY(96)], paddingBottomRight: [24, padY(!fill ? 140 : 120)], maxZoom: 15 });
+  const lastFit = useRef<L.LatLngBounds | null>(null);
+  // Har användaren själv flyttat/zoomat kartan? Då zoomar vi inte om när ytan ändrar storlek.
+  const userMoved = useRef(false);
 
   // Kartan fyller ytan ner till menyraden (räknas om när t.ex. periodvalet öppnas).
   const fit = () => {
@@ -64,7 +72,17 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     m.on('click', () => select(null));
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
-    return () => { m.remove(); map.current = null; };
+    const moved = () => { userMoved.current = true; };
+    m.on('dragstart', moved);
+    el.current.addEventListener('wheel', moved, { passive: true });
+    el.current.addEventListener('dblclick', moved);
+    // Ytan ändrar storlek (t.ex. fönstret eller panelen på datorn): rita om och zooma in resorna igen.
+    const ro = new ResizeObserver(() => {
+      m.invalidateSize();
+      if (!userMoved.current && lastFit.current) m.fitBounds(lastFit.current, fitOpts.current());
+    });
+    ro.observe(el.current);
+    return () => { ro.disconnect(); m.remove(); map.current = null; };
   }, []);
   useBaseMap(map);
 
@@ -101,7 +119,9 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     const ids = trips.map((t) => t.id).join(',');
     if (all.length && ids !== fitted.current) {
       fitted.current = ids;
-      m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [24, 96], paddingBottomRight: [24, sheet ? 140 : 120], maxZoom: 15 });
+      userMoved.current = false;
+      lastFit.current = L.latLngBounds(all);
+      m.fitBounds(lastFit.current, fitOpts.current());
     }
   }, [trips, routeCache.value]);
 
