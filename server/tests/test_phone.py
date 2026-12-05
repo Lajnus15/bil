@@ -279,3 +279,27 @@ def test_gzip_upload_and_bomb(server):
     bomb = gzip.compress(b" " * (100 * 1024 * 1024))
     r = server["client"].post("/api/phone/points", content=bomb, headers={"Content-Encoding": "gzip"})
     assert r.status_code == 413
+
+
+def test_drive_end_after_walk_home_ends_at_car(server):
+    """Telefonen följer med föraren hem (150 m) innan körningen anses slut: resan och rutten slutar vid bilen."""
+    tr = Track().stand(30).drive(3000).stand(20)
+    car = (tr.lat, tr.lon)
+    tr.drive(150, kmh=5, bearing="E").stand(60)
+    pts = _pts(tr)
+    ph = Phone(server["client"])
+    ph.send("a", pts)
+    body = {"device_id": "tel-1", "sessions": [{"key": "a", "start": pts[0][1], "points": [],
+                                                 "drive_end": pts[-1][1] + 1000}]}
+    assert server["client"].post("/api/phone/points", json=body).status_code == 200
+    trips = _trips(server["client"])
+    assert len(trips) == 1 and trips[0]["status"] == "closed"
+    assert abs(trips[0]["distance_km"] - 3.0) < 0.05
+    detail = server["client"].get(f"/api/trips/{trips[0]['id']}").json()
+    assert abs(detail["end"]["lat"] - car[0]) < 1e-4 and abs(detail["end"]["lon"] - car[1]) < 1e-4
+    # Rutten slutar också vid bilen.
+    pts_out = server["client"].get(f"/api/trips/{trips[0]['id']}/points").json()
+    pts_out = pts_out["points"] if isinstance(pts_out, dict) else pts_out
+    last = pts_out[-1]
+    lat, lon = (last["lat"], last["lon"]) if isinstance(last, dict) else (last[0], last[1])
+    assert abs(lat - car[0]) < 1e-4 and abs(lon - car[1]) < 1e-4

@@ -218,3 +218,38 @@ def test_two_hz_parked_jitter_adds_no_distance():
     _, ev = run(_at_2hz(tr.fixes))
     assert len(starts(ev)) == 1
     assert abs(ends(ev)[0].stats.distance_m - 2000) < 80
+
+
+def test_walk_from_parked_car_not_part_of_trip():
+    """Föraren parkerar, går 150 m hem med telefonen (som fortfarande loggar): resan slutar vid bilen."""
+    tr = Track().stand(30).drive(3000, kmh=50).stand(20)
+    park_pos = (tr.lat, tr.lon)
+    # Samma resa utan promenad, som facit för sluttiden.
+    park_ts = ends(run(Track().stand(30).drive(3000, kmh=50).stand(400).fixes)[1])[0].end_ts
+    tr.drive(150, kmh=5, bearing="E").stand(400)
+    det, ev = run(tr.fixes)
+    assert len(starts(ev)) == 1 and len(ends(ev)) == 1
+    end = ends(ev)[0]
+    assert end.end_ts == park_ts
+    assert (round(end.end_lat, 6), round(end.end_lon, 6)) == (round(park_pos[0], 6), round(park_pos[1], 6))
+    assert abs(end.stats.distance_m - 3000) < 30
+    assert end.reason == "stopped+walk"
+    # Ingen ny resa av promenaden, och nästa resa börjar där bilen står.
+    assert det.trip is None
+
+
+def test_walk_then_drive_away_is_one_more_trip_from_car():
+    tr = Track().stand(30).drive(3000).stand(20).drive(150, kmh=5, bearing="E").stand(600)
+    tr.drive(150, kmh=5, bearing="W").stand(10).drive(2000).stand(400)
+    _, ev = run(tr.fixes)
+    assert len(starts(ev)) == 2 and len(ends(ev)) == 2
+    assert all(abs(e.stats.distance_m - d) < 60 for e, d in zip(ends(ev), (3000, 2000)))
+
+
+def test_slow_creep_into_garage_still_counts():
+    """Bilen stannar vid en bom och kryper sedan 40 m i gångfart in i garaget – det är fortfarande bilen,
+    men skillnaden är liten. Kör den igen i bilfart räknas sträckan som vanligt."""
+    tr = Track().stand(30).drive(3000).stand(20).drive(200, kmh=6).drive(1000).stand(400)
+    _, ev = run(tr.fixes)
+    assert len(ends(ev)) == 1
+    assert abs(ends(ev)[0].stats.distance_m - 4200) < 60

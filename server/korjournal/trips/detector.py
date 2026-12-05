@@ -29,6 +29,13 @@ from ..config import TripConfig
 from ..geo import haversine_m
 
 KMH = 1 / 3.6
+# Gång: fart över detta (två fixar i rad) räknas som bilkörning. Under det kan det vara föraren som
+# går från den parkerade bilen med telefonen.
+WALK_MAX_KMH = 9.0
+# Har telefonen rört sig minst så här långt i gångfart efter att bilen stannat, slutar resan där bilen stod.
+WALK_MIN_M = 25.0
+# Längre än så hinner man inte gå innan telefonen slutar logga (5 min); längre i låg fart är bilkö.
+WALK_MAX_M = 500.0
 
 
 @dataclass
@@ -109,6 +116,10 @@ class TripDetector:
         self.session_start: datetime | None = None
         # Sant efter ett strömavbrott (bilen har stängts av) tills nästa fix har behandlats.
         self._restored = False
+        # Där bilen senast stannade efter körning: (tid, lat, lon, sträcka, bortfallssträcka, körtid).
+        # Nollställs när bilen kör igen; används för att inte räkna promenaden från bilen.
+        self._park: tuple | None = None
+        self._fast_count = 0
 
     # ------------------------------------------------------------------ återställning
     def restore_anchor(self, lat: float, lon: float, ts: datetime) -> None:
@@ -207,11 +218,14 @@ class TripDetector:
         speed = self._speed(fix, prev)
         dist_from_anchor = haversine_m(self.anchor.lat, self.anchor.lon, fix.lat, fix.lon)
 
+        # Långt från ankarpunkten räcker som start bara efter ett bortfall (bilen flyttades utan fix),
+        # inte när telefonen går därifrån i gångfart (föraren på väg från den parkerade bilen).
+        jumped = dist_from_anchor >= c.start_distance_m and (prev is None or fix.after_gap)
         if speed >= c.start_speed_kmh * KMH:
             if self._moving_since is None:
                 self._moving_since = fix.ts
             self._pending.append(fix)
-        elif dist_from_anchor >= c.start_distance_m:
+        elif jumped:
             self._pending.append(fix)
         else:
             # Står still: uppdatera ankarets tid, släng buffert.
@@ -223,7 +237,7 @@ class TripDetector:
         moving_long = self._moving_since is not None and (
             (fix.ts - self._moving_since).total_seconds() >= c.start_duration_s
         )
-        if moving_long or dist_from_anchor >= c.start_distance_m:
+        if moving_long or (jumped and self._pending):
             return [self._start_trip()]
         return []
 
@@ -279,6 +293,7 @@ class TripDetector:
         self._accumulate(fix, prev, gap)
         events: list[Event] = [PointAdded(fix, self.trip)]
         speed = self._speed(fix, prev)
+        self._track_park(fix, speed)
 
         if speed < c.stop_speed_kmh * KMH:
             if self.state == MOVING or self._stop_pos is None:
@@ -302,6 +317,19 @@ class TripDetector:
                 events.append(end)
         return events
 
+    def _track_park(self, fix: Fix, speed: float) -> None:
+        """Minns var bilen stannade; glöms när bilen kör igen (bilfart två fixar i rad)."""
+        t = self.trip
+        assert t is not None
+        if speed >= WALK_MAX_KMH * KMH and not fix.after_gap:
+            self._fast_count += 1
+            if self._fast_count >= 2:
+                self._park = None
+            return
+        self._fast_count = 0
+        if self._park is None and speed < self.cfg.stop_speed_kmh * KMH and fix.ts > t.start_ts:
+            self._park = (fix.ts, fix.lat, fix.lon, t.distance_m, t.gap_distance_m, t.moving_s)
+
     def _end_trip(self, reason: str) -> TripEnded:
         t = self.trip
         assert t is not None
@@ -309,7 +337,18 @@ class TripDetector:
             end_ts, (end_lat, end_lon) = self._stop_since, self._stop_pos
         else:
             end_ts, end_lat, end_lon = t.last_ts, t.last_lat, t.last_lon
+        park = self._park
+        if park is not None and WALK_MIN_M <= haversine_m(park[1], park[2], end_lat, end_lon) <= WALK_MAX_M \
+                and t.distance_m - park[3] <= WALK_MAX_M * 1.5:
+            # Efter att bilen stannade har telefonen bara rört sig i gångfart: föraren gick från bilen.
+            # Resan slutar där bilen parkerades; promenaden ingår inte i sträckan.
+            end_ts, end_lat, end_lon = park[0], park[1], park[2]
+            t.distance_m, t.gap_distance_m, t.moving_s = park[3], park[4], park[5]
+            t.last_ts, t.last_lat, t.last_lon = end_ts, end_lat, end_lon
+            reason += "+walk"
         ev = TripEnded(t, end_ts, end_lat, end_lon, reason)
+        self._park = None
+        self._fast_count = 0
         self.trip = None
         self.state = IDLE
         self._stop_since = None

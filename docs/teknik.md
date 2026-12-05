@@ -115,9 +115,10 @@ fullt ut.
 
 | Situation | Regel |
 |---|---|
-| **Start** | Hastighet över 7 km/h i 10 s, eller över 100 m från parkeringspositionen. Start = sista stillastående position |
+| **Start** | Hastighet över 7 km/h i 10 s, eller över 100 m från parkeringspositionen efter ett GPS-bortfall. Start = sista stillastående position. Att gå därifrån med telefonen startar ingen resa |
 | **Kort stopp** (under 5 min) | Samma resa |
 | **Stopp över 5 min** | Resan avslutas vid tidpunkten då bilen stannade |
+| **Promenad från bilen** | Telefonen loggar tills körningen anses slut och följer med föraren. Har den efter att bilen stannade bara rört sig i gångfart (under 9 km/h, 25–500 m), slutar resan där bilen stannade. Promenaden räknas inte i sträckan och ritas inte i rutten |
 | **Ny session** (beaconen var borta en stund) | Kort uppehåll och kort förflyttning ger samma resa (t.ex. tankning), annars avslutas resan vid sista position |
 | **GPS-bortfall** (tunnel, garage) | Sträckan överbryggas om förflyttningen är rimlig för körning, upp till 60 min. Den räknas fågelvägen, markeras som "utan GPS-täckning" och ritas streckad på kartan |
 | **Brus** | Dålig noggrannhet och orimliga hopp kastas. GPS-drift när bilen står still ger ingen sträcka |
