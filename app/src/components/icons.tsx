@@ -16,6 +16,7 @@ export const IconGear = mk(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1
 export const IconBriefcase = mk(<><rect x="3" y="7" width="18" height="13" rx="2.5" /><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18" /></>);
 export const IconUser = mk(<><circle cx="12" cy="8" r="3.6" /><path d="M5 20a7 7 0 0 1 14 0" /></>);
 export const IconChevronRight = mk(<path d="m9 6 6 6-6 6" />);
+export const IconGrip = mk(<>{[6, 12, 18].flatMap((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.3" fill="currentColor" stroke="none" />))}</>);
 export const IconChevronLeft = mk(<path d="m15 6-6 6 6 6" />);
 export const IconCheck = mk(<path d="m5 12.5 4.5 4.5L19 7" />);
 export const IconWifi = mk(<><path d="M2 8.8a15 15 0 0 1 20 0M5.5 12.4a10 10 0 0 1 13 0M9 15.9a5 5 0 0 1 6 0" /><circle cx="12" cy="19.3" r="1" /></>);

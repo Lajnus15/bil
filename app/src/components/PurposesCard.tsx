@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { Card, Field, openCard } from './ui';
 import { Combo } from './Combo';
-import { IconBriefcase, IconChevronLeft, IconPlus, IconTrash } from './icons';
+import { IconBriefcase, IconGrip, IconPlus, IconTrash } from './icons';
+import { haptic } from '../lib/haptics';
 import { DEFAULT_PURPOSES, OWN_COMPANY, presetPurposes, savePurposes, trips, vehicleNow, withPending, type Preset } from '../lib/store';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -43,20 +44,14 @@ export function PurposesCard() {
   const [edit, setEdit] = useState<{ i: number; p: Preset } | null>(null);
   const has = (v: string, except = -1) => list.some((p, j) => j !== except && same(p.name, v));
 
-  // Vanligaste ärendena och kunderna från tidigare tjänsteresor.
-  const counts = new Map<string, number>();
+  // Kunder från tidigare tjänsteresor (förslag i kundfältet), vanligast först.
   const custCounts = new Map<string, number>();
   for (const t of trips.value) {
-    const w = withPending(t);
-    const p = w.purpose?.trim();
-    if (p && !has(p)) counts.set(p, (counts.get(p) ?? 0) + 1);
-    const c = w.customer?.trim();
+    const c = withPending(t).customer?.trim();
     if (c) custCounts.set(c, (custCounts.get(c) ?? 0) + 1);
   }
-  const top = (m: Map<string, number>, n: number) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([v]) => v);
-  const common = top(counts, 8);
-  const customers = top(custCounts, 30).filter((c) => !company || !same(c, company));
-  const missingDefaults = DEFAULT_PURPOSES.filter((d) => !has(d.name));
+  const customers = [...custCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([v]) => v)
+    .filter((c) => !company || !same(c, company));
   const needsCompany = !company && list.some((p) => p.customer === OWN_COMPANY);
 
   const add = (vals: Preset[]) => {
@@ -65,7 +60,62 @@ export function PurposesCard() {
     if (next.length !== list.length) void savePurposes(next);
   };
   const remove = (i: number) => { setEdit(null); void savePurposes(list.filter((_, j) => j !== i)); };
-  const up = (i: number) => { if (i <= 0) return; setEdit(null); const n = [...list]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; void savePurposes(n); };
+  const move = (from: number, to: number) => {
+    if (to === from || to < 0 || to >= list.length) return;
+    const n = [...list];
+    const [x] = n.splice(from, 1);
+    n.splice(to, 0, x);
+    void savePurposes(n);
+  };
+
+  // Dra i handtaget för att sortera (mus och finger). Raderna mäts vid första rörelsen.
+  const ul = useRef<HTMLUListElement>(null);
+  const geo = useRef<{ startY: number; mids: number[]; slot: number } | null>(null);
+  const [drag, setDrag] = useState<{ from: number; over: number; dy: number } | null>(null);
+  const pageY = (e: PointerEvent) => e.clientY + window.scrollY;
+  const onDown = (i: number) => (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setEdit(null);
+    geo.current = null;
+    setDrag({ from: i, over: i, dy: 0 });
+    (e.currentTarget as HTMLElement).dataset.y = String(pageY(e));
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag) return;
+    if (!geo.current) {
+      const rows = [...(ul.current?.children ?? [])].map((el) => el.getBoundingClientRect());
+      const r = rows[drag.from];
+      if (!r) return;
+      geo.current = {
+        startY: Number((e.currentTarget as HTMLElement).dataset.y),
+        mids: rows.map((x) => x.top + window.scrollY + x.height / 2),
+        slot: r.height + (rows[1] ? Math.abs(rows[1].top - rows[0].bottom) : 0),
+      };
+    }
+    const g = geo.current;
+    const dy = pageY(e) - g.startY;
+    const mid = g.mids[drag.from] + dy;
+    let over = drag.from;
+    // Byter plats när den dragna raden passerat halva grannraden.
+    for (let j = drag.from + 1; j < g.mids.length; j++) if (mid > g.mids[j] - g.slot / 2) over = j;
+    for (let j = drag.from - 1; j >= 0; j--) if (mid < g.mids[j] + g.slot / 2) over = j;
+    if (over !== drag.over) haptic(6);
+    setDrag({ ...drag, over, dy });
+  };
+  const onUp = () => {
+    if (drag && drag.over !== drag.from) { move(drag.from, drag.over); haptic(12); }
+    setDrag(null);
+    geo.current = null;
+  };
+  const shiftOf = (i: number) => {
+    if (!drag || !geo.current || i === drag.from) return 0;
+    const { from, over } = drag;
+    if (from < over && i > from && i <= over) return -geo.current.slot;
+    if (over < from && i >= over && i < from) return geo.current.slot;
+    return 0;
+  };
   const submit = (e: Event) => {
     e.preventDefault();
     if (draft.name.trim() && !has(draft.name)) { add([draft]); setDraft(EMPTY); }
@@ -82,14 +132,14 @@ export function PurposesCard() {
     <Card title="Förvalda ärenden" fold icon={<IconBriefcase size={18} />} tone={needsCompany ? 'warn' : undefined}
       summary={list.length ? list.slice(0, 3).map((p) => p.name).join(' · ') + (list.length > 3 ? ` +${list.length - 3}` : '') : 'Välj vilka ärenden som visas i listan'}>
       <p class="muted small">Visas i listan under <strong>Syfte / ärende</strong> när du fyller i en tjänsteresa. Det går alltid att skriva
-        något annat. Ett ärende kan ha en kund och en anteckning som fylls i på resan när du väljer det. Tryck på ett ärende för att ändra det.</p>
+        något annat. Ett ärende kan ha en kund och en anteckning som fylls i på resan när du väljer det. Tryck på ett ärende för att ändra det och dra i handtaget för att ändra ordning.</p>
       {needsCompany && (
         <p class="small warn-text preset-warn">Ange företagsnamn under{' '}
           <a href="#/settings" onClick={(e) => { e.preventDefault(); openCard('fordon'); }}>Fordon och förare</a>{' '}
           så att ärenden med kunden ”eget företag” kan fylla i den.</p>
       )}
       {list.length > 0 && (
-        <ul class="preset-list">
+        <ul class={`preset-list ${drag ? 'sorting' : ''}`} ref={ul}>
           {list.map((p, i) => (edit?.i === i ? (
             <li key={`e${i}`} class="editing">
               <form class="form" onSubmit={saveEdit}>
@@ -102,14 +152,19 @@ export function PurposesCard() {
               </form>
             </li>
           ) : (
-            <li key={p.name}>
+            <li key={p.name} class={drag?.from === i ? 'dragging' : ''}
+              style={drag ? { transform: `translateY(${drag.from === i ? drag.dy : shiftOf(i)}px)` } : undefined}>
+              <button type="button" class="preset-grip" aria-label={`Dra för att flytta ${p.name} (pil upp/ned)`}
+                onPointerDown={onDown(i)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); move(i, i + (e.key === 'ArrowUp' ? -1 : 1)); }
+                }}><IconGrip size={18} /></button>
               <button type="button" class="preset-main" aria-label={`Ändra ${p.name}`} onClick={() => setEdit({ i, p: { ...p } })}>
                 <span class="preset-text">{p.name}</span>
                 {p.description && <span class="preset-sub">{p.description}</span>}
                 {p.notes && <span class="preset-note">{p.notes}</span>}
                 {tag(p) && <span class="preset-tag">{tag(p)}</span>}
               </button>
-              <button class="icon-btn small-icon" aria-label={`Flytta upp ${p.name}`} disabled={i === 0} onClick={() => up(i)}><IconChevronLeft size={16} class="rot-up" /></button>
               <button class="icon-btn small-icon danger" aria-label={`Ta bort ${p.name}`} onClick={() => remove(i)}><IconTrash size={16} /></button>
             </li>
           )))}
@@ -122,18 +177,9 @@ export function PurposesCard() {
         </div>
         {draft.name.trim() && <PresetFields p={draft} set={setDraft} customers={customers} company={company} withName={false} />}
       </form>
-      {missingDefaults.length > 0 && (
+      {list.length === 0 && (
         <div class="preset-actions">
-          <button class="btn-ghost" onClick={() => add(missingDefaults)}><IconPlus size={16} />
-            {missingDefaults.length === DEFAULT_PURPOSES.length ? 'Lägg in standardärenden' : `Lägg in saknade standardärenden (${missingDefaults.length})`}</button>
-        </div>
-      )}
-      {common.length > 0 && (
-        <div class="preset-common">
-          <span class="muted small">Från tidigare resor:</span>
-          <div class="chips-wrap">
-            {common.map((c) => <button key={c} class="chip-btn" onClick={() => add([{ ...EMPTY, name: c }])}><IconPlus size={14} />{c}</button>)}
-          </div>
+          <button class="btn-ghost" onClick={() => add(DEFAULT_PURPOSES)}><IconPlus size={16} />Lägg in standardärenden</button>
         </div>
       )}
     </Card>

@@ -1021,7 +1021,14 @@ input[type=range]:focus { box-shadow: none; }
 
 /* ---------- Förvalda ärenden (Mer) ---------- */
 .preset-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.preset-list li { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--surface-2); }
+.preset-list li { position: relative; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 0; border-radius: 12px; background: var(--surface-2); }
+.preset-list.sorting { user-select: none; -webkit-user-select: none; }
+.preset-list.sorting li { transition: transform 0.18s var(--ease); }
+.preset-list.sorting li.dragging { z-index: 2; transition: none; background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1.5px var(--primary); }
+.preset-grip { flex: none; align-self: stretch; width: 36px; display: grid; place-items: center; padding: 0; border: 0; background: none;
+  color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 12px 0 0 12px; }
+.preset-grip:active, .preset-list li.dragging .preset-grip { cursor: grabbing; color: var(--primary); }
+.preset-grip:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .preset-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 0; background: none; border: 0;
   text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .preset-text { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1036,10 +1043,6 @@ input[type=range]:focus { box-shadow: none; }
 .preset-check input { width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; border: 0; box-shadow: none; accent-color: var(--primary); flex: none; }
 .preset-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .preset-warn { margin-top: 10px; }
-.preset-list .rot-up { transform: rotate(90deg); }
 .preset-add { margin-top: 12px; }
 .preset-add .btn-primary { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-.preset-common { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips-wrap .chip-btn { height: 34px; font-size: var(--fs-sm); }
 .combo-list li.combo-add { color: var(--primary); font-weight: 600; font-size: var(--fs-md); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; margin-top: 2px; }
