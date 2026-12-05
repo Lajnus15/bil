@@ -282,15 +282,17 @@ def test_gzip_upload_and_bomb(server):
 
 
 def test_drive_end_after_walk_home_ends_at_car(server):
-    """Telefonen följer med föraren hem (150 m) innan körningen anses slut: resan och rutten slutar vid bilen."""
+    """Telefonen följer med föraren hem (150 m) och säger när den slutade höra beaconen: resan och rutten
+    slutar vid bilen."""
     tr = Track().stand(30).drive(3000).stand(20)
     car = (tr.lat, tr.lon)
     tr.drive(150, kmh=5, bearing="E").stand(60)
     pts = _pts(tr)
     ph = Phone(server["client"])
     ph.send("a", pts)
+    left = pts[-1][1] - 90_000          # telefonen slutade höra beaconen under promenaden
     body = {"device_id": "tel-1", "sessions": [{"key": "a", "start": pts[0][1], "points": [],
-                                                 "drive_end": pts[-1][1] + 1000}]}
+                                                 "left_car": left, "drive_end": pts[-1][1] + 1000}]}
     assert server["client"].post("/api/phone/points", json=body).status_code == 200
     trips = _trips(server["client"])
     assert len(trips) == 1 and trips[0]["status"] == "closed"

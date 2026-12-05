@@ -147,6 +147,10 @@ class PhoneLogger:
         start = _ts(s.get("start")) if s.get("start") is not None else None
         row = self._session(conn, str(s["key"]), start)
         last_seq = row["last_seq"]
+        # När telefonen slutade höra beaconen i bilen (föraren gick därifrån). Skickas med varje uppladdning
+        # så länge den gäller; saknas den hör telefonen bilen igen.
+        left = s.get("left_car")
+        self.detector.car_left = _ts(left) if left is not None else None
         pts = sorted((p for p in s.get("points", []) if int(p[0]) > last_seq), key=lambda p: int(p[0]))
         first_fix = last_fix = None
         for p in pts:

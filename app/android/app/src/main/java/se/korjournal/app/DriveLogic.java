@@ -34,6 +34,8 @@ public final class DriveLogic {
     public static final double MAX_ACCURACY_M = 50;
     /** Så många missade skanningar i rad innan beaconen räknas som borta (om Android inte märkt det). */
     public static final int SCAN_MISSES = 2;
+    /** Under körning skannas efter beaconen när bilen inte haft fart på så här länge (då kan föraren ha gått). */
+    public static final long DRIVE_SCAN_AFTER_MS = 20_000L;
 
     public Mode mode = Mode.OFF;
     public String sessionKey;
@@ -55,6 +57,10 @@ public final class DriveLogic {
     public boolean goneByScan;
     /** Körningen har slutat men servern har inte fått veta det än (först när bilen stått still lika länge som servern kräver). */
     public boolean driveEndPending;
+    /** Första missade skanningen i en följd (-1 = ingen). */
+    public long firstMissTs = -1;
+    /** När telefonen lämnade bilen efter en körning: beaconen hördes inte längre (-1 = är kvar / okänt). */
+    public long leftCarTs = -1;
 
     /** Resultat av en händelse: vad tjänsten ska göra. */
     public static final class Out {
@@ -69,6 +75,9 @@ public final class DriveLogic {
         /** Körningen tog slut (tidpunkt, och i vilken session) – servern avslutar resan direkt i stället för att vänta. */
         public long driveEndTs = -1;
         public String driveEndKey;
+        /** Ändrat besked om att telefonen lämnat bilen (i sessionen leftCarKey): tid, eller -1 = rensa. */
+        public String leftCarKey;
+        public long leftCarTs = -1;
     }
 
     private final java.util.function.Supplier<String> keys;
@@ -85,7 +94,14 @@ public final class DriveLogic {
         if (present) {
             beaconGoneSince = -1;
             scanMisses = 0;
+            firstMissTs = -1;
             goneByScan = false;
+            if (leftCarTs >= 0 && sessionKey != null) {
+                // Tillbaka vid bilen (eller så var det ett glapp i Bluetooth): beskedet gäller inte längre.
+                leftCarTs = -1;
+                o.leftCarKey = sessionKey;
+                o.leftCarTs = -1;
+            }
             if (mode == Mode.OFF) {
                 sessionKey = keys.get();
                 sessionStart = now;
@@ -98,6 +114,14 @@ public final class DriveLogic {
             }
         } else if (beaconGoneSince < 0) {
             beaconGoneSince = now;
+            if ((mode == Mode.DRIVE || driveEndPending) && sessionKey != null) {
+                // Föraren har gått från bilen. Servern kortar av resan vid sista stoppet före denna tid,
+                // så tiden ska vara så tidig som möjligt men aldrig innan telefonen faktiskt lämnat bilen:
+                // den första missade skanningen (beaconen hördes inte alls under den).
+                leftCarTs = firstMissTs >= 0 ? firstMissTs : now;
+                o.leftCarKey = sessionKey;
+                o.leftCarTs = leftCarTs;
+            }
         }
         return o;
     }
@@ -108,11 +132,12 @@ public final class DriveLogic {
      */
     public Out scan(boolean seen, long now) {
         if (seen) {
-            if (beaconPresent && mode != Mode.OFF) { scanMisses = 0; return new Out(); }
+            if (beaconPresent && mode != Mode.OFF) { scanMisses = 0; firstMissTs = -1; return new Out(); }
             return beacon(true, now);
         }
         Out o = new Out();
         if (!beaconPresent) return o;
+        if (scanMisses == 0) firstMissTs = now;
         if (++scanMisses >= SCAN_MISSES) {
             o = beacon(false, now);
             goneByScan = true;
@@ -124,7 +149,7 @@ public final class DriveLogic {
     /** Ska telefonen skanna efter beaconen nu? Inte under körning i fart (då är bilen uppenbart där). */
     public boolean wantsScan(long now) {
         if (mode == Mode.OFF) return false;
-        if (mode == Mode.DRIVE && beaconPresent) return lastFastTs >= 0 && now - lastFastTs >= 60_000L;
+        if (mode == Mode.DRIVE && beaconPresent) return lastFastTs >= 0 && now - lastFastTs >= DRIVE_SCAN_AFTER_MS;
         return true;
     }
 
@@ -159,6 +184,7 @@ public final class DriveLogic {
                 driveStart = ts;
                 driveEndPending = false;
                 stillSince = -1;
+                leftCarTs = -1;
                 setMode(o, Mode.DRIVE);
                 o.keep = true;
                 remember(lat, lon, acc);

@@ -182,4 +182,41 @@ public class DriveLogicTest {
         for (int i = 0; i < 70; i++) fix(0, 0);
         assertTrue(l.wantsScan(t));
     }
+
+    @Test
+    public void leavingCarAfterDriveIsReportedFromFirstMissedScan() {
+        double pos = drive(60);
+        for (int i = 0; i < 25; i++) fix(pos, 0);           // parkerad
+        assertTrue(l.wantsScan(t));
+        assertNull(l.scan(true, t).leftCarKey);            // föraren sitter kvar
+        for (int i = 0; i < 30; i++) { pos += 1.4; assertTrue(fix(pos, 5).keep); }   // går iväg
+        long firstMiss = t;
+        DriveLogic.Out o = l.scan(false, t);
+        assertNull(o.leftCarKey);
+        for (int i = 0; i < 30; i++) { pos += 1.4; fix(pos, 5); }
+        o = l.scan(false, t);
+        assertEquals("s1", o.leftCarKey);
+        assertEquals(firstMiss, o.leftCarTs);
+        assertFalse(fix(pos + 2, 5).keep);                  // promenaden efter det skickas inte alls
+        // Tillbaka vid bilen: beskedet tas tillbaka.
+        o = l.beacon(true, t += 60_000);
+        assertEquals("s1", o.leftCarKey);
+        assertEquals(-1, o.leftCarTs);
+    }
+
+    @Test
+    public void scanSoonAfterStopDuringDrive() {
+        double pos = drive(60);
+        for (int i = 0; i < 10; i++) fix(pos, 0);
+        assertFalse(l.wantsScan(t));
+        for (int i = 0; i < 15; i++) fix(pos, 0);
+        assertTrue(l.wantsScan(t));
+    }
+
+    @Test
+    public void beaconGoneWhileJustNearCarIsNotLeavingAfterDrive() {
+        l.beacon(true, t);
+        fix(0, 0);
+        assertNull(l.beacon(false, t += 1000).leftCarKey);
+    }
 }

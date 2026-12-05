@@ -26,7 +26,7 @@ public final class DriveDb extends SQLiteOpenHelper {
         return instance;
     }
 
-    private DriveDb(Context c) { super(c, "drive.db", null, 2); }
+    private DriveDb(Context c) { super(c, "drive.db", null, 3); }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
@@ -34,12 +34,13 @@ public final class DriveDb extends SQLiteOpenHelper {
                 + "lat REAL NOT NULL, lon REAL NOT NULL, speed REAL, heading REAL, alt REAL, acc REAL)");
         db.execSQL("CREATE INDEX points_session ON points(session, seq)");
         db.execSQL("CREATE TABLE sessions (key TEXT PRIMARY KEY, start INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0, "
-                + "drive_end INTEGER)");
+                + "drive_end INTEGER, left_car INTEGER)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
         if (oldV < 2) db.execSQL("ALTER TABLE sessions ADD COLUMN drive_end INTEGER");
+        if (oldV < 3) db.execSQL("ALTER TABLE sessions ADD COLUMN left_car INTEGER");
     }
 
     public synchronized void startSession(String key, long start) {
@@ -59,6 +60,13 @@ public final class DriveDb extends SQLiteOpenHelper {
     public synchronized void setDriveEnd(String key, long ts) {
         ContentValues v = new ContentValues();
         v.put("drive_end", ts);
+        getWritableDatabase().update("sessions", v, "key = ?", new String[] { key });
+    }
+
+    /** Telefonen lämnade bilen vid tiden (eller null: är tillbaka vid bilen). */
+    public synchronized void setLeftCar(String key, Long ts) {
+        ContentValues v = new ContentValues();
+        if (ts == null) v.putNull("left_car"); else v.put("left_car", ts);
         getWritableDatabase().update("sessions", v, "key = ?", new String[] { key });
     }
 
@@ -94,9 +102,9 @@ public final class DriveDb extends SQLiteOpenHelper {
         JSONArray sessions = new JSONArray();
         int left = limit;
         List<String[]> rows = new ArrayList<>();
-        try (Cursor c = db.rawQuery("SELECT key, start, ended, drive_end FROM sessions ORDER BY start", null)) {
+        try (Cursor c = db.rawQuery("SELECT key, start, ended, drive_end, left_car FROM sessions ORDER BY start", null)) {
             while (c.moveToNext()) rows.add(new String[] { c.getString(0), Long.toString(c.getLong(1)), Integer.toString(c.getInt(2)),
-                    c.isNull(3) ? null : Long.toString(c.getLong(3)) });
+                    c.isNull(3) ? null : Long.toString(c.getLong(3)), c.isNull(4) ? null : Long.toString(c.getLong(4)) });
         }
         for (String[] s : rows) {
             if (left <= 0) break;
@@ -122,6 +130,8 @@ public final class DriveDb extends SQLiteOpenHelper {
             o.put("end", all && "1".equals(s[2]));
             // Först när alla punkter före slutet följer med, annars avslutas resan för tidigt.
             if (all && s[3] != null) o.put("drive_end", Long.parseLong(s[3]));
+            // När telefonen lämnade bilen: servern räknar inte promenaden efter sista stoppet dessförinnan.
+            if (s[4] != null) o.put("left_car", Long.parseLong(s[4]));
             sessions.put(o);
             left -= pts.length();
             if (!all) break;

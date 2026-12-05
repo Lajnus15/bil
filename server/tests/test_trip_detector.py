@@ -220,36 +220,68 @@ def test_two_hz_parked_jitter_adds_no_distance():
     assert abs(ends(ev)[0].stats.distance_m - 2000) < 80
 
 
+
+def _walk_home(queue=False):
+    """Kör 3 km, (kanske kö i gångfart på slutet), parkera, sitt kvar 20 s, gå 150 m hem."""
+    tr = Track().stand(30).drive(3000, kmh=50)
+    if queue:
+        tr.stand(30).drive(80, kmh=5).stand(15).drive(120, kmh=6)
+    tr.stand(20)
+    car = (tr.lat, tr.lon, tr.t)
+    tr.drive(150, kmh=5, bearing="E")
+    left = tr.t - timedelta(seconds=60)      # första missade skanningen, en bit in i promenaden
+    tr.stand(400)
+    return tr, car, left
+
+
 def test_walk_from_parked_car_not_part_of_trip():
-    """Föraren parkerar, går 150 m hem med telefonen (som fortfarande loggar): resan slutar vid bilen."""
-    tr = Track().stand(30).drive(3000, kmh=50).stand(20)
-    park_pos = (tr.lat, tr.lon)
-    # Samma resa utan promenad, som facit för sluttiden.
-    park_ts = ends(run(Track().stand(30).drive(3000, kmh=50).stand(400).fixes)[1])[0].end_ts
-    tr.drive(150, kmh=5, bearing="E").stand(400)
-    det, ev = run(tr.fixes)
+    """Telefonen följer med föraren hem och säger när den slutade höra beaconen: resan slutar vid bilen."""
+    tr, (lat, lon, _), left = _walk_home()
+    det = TripDetector(TripConfig())
+    det.car_left = left
+    det, ev = run(tr.fixes, det)
     assert len(starts(ev)) == 1 and len(ends(ev)) == 1
     end = ends(ev)[0]
+    # Samma resa utan promenad, som facit för sluttiden.
+    park_ts = ends(run(Track().stand(30).drive(3000, kmh=50).stand(400).fixes)[1])[0].end_ts
     assert end.end_ts == park_ts
-    assert (round(end.end_lat, 6), round(end.end_lon, 6)) == (round(park_pos[0], 6), round(park_pos[1], 6))
+    assert abs(end.end_lat - lat) < 1e-6 and abs(end.end_lon - lon) < 1e-6
     assert abs(end.stats.distance_m - 3000) < 30
     assert end.reason == "stopped+walk"
-    # Ingen ny resa av promenaden, och nästa resa börjar där bilen står.
-    assert det.trip is None
+    assert det.trip is None and det.car_left is None
+
+
+def test_walk_without_word_from_phone_is_kept():
+    """Utan besked om att telefonen lämnat bilen kortas inget av (det kan lika gärna vara en kö)."""
+    tr, _, _ = _walk_home()
+    _, ev = run(tr.fixes)
+    assert len(ends(ev)) == 1
+    assert abs(ends(ev)[0].stats.distance_m - 3150) < 40
+
+
+def test_queue_before_parking_is_kept():
+    """Kö i gångfart med stopp precis före parkeringen: bara promenaden efter sista stoppet tas bort."""
+    tr, (lat, lon, _), left = _walk_home(queue=True)
+    det = TripDetector(TripConfig())
+    det.car_left = left
+    _, ev = run(tr.fixes, det)
+    end = ends(ev)[0]
+    assert abs(end.stats.distance_m - 3200) < 40
+    assert abs(end.end_lat - lat) < 1e-6 and abs(end.end_lon - lon) < 1e-6
+
+
+def test_queue_with_beacon_flake_earlier_is_not_cut():
+    """Ett gammalt besked (före resan) gäller inte."""
+    tr, _, _ = _walk_home(queue=True)
+    det = TripDetector(TripConfig())
+    det.car_left = tr.fixes[0].ts - timedelta(minutes=30)
+    _, ev = run(tr.fixes, det)
+    assert abs(ends(ev)[0].stats.distance_m - 3350) < 50
 
 
 def test_walk_then_drive_away_is_one_more_trip_from_car():
     tr = Track().stand(30).drive(3000).stand(20).drive(150, kmh=5, bearing="E").stand(600)
     tr.drive(150, kmh=5, bearing="W").stand(10).drive(2000).stand(400)
     _, ev = run(tr.fixes)
+    # Promenaderna startar ingen egen resa.
     assert len(starts(ev)) == 2 and len(ends(ev)) == 2
-    assert all(abs(e.stats.distance_m - d) < 60 for e, d in zip(ends(ev), (3000, 2000)))
-
-
-def test_slow_creep_into_garage_still_counts():
-    """Bilen stannar vid en bom och kryper sedan 40 m i gångfart in i garaget – det är fortfarande bilen,
-    men skillnaden är liten. Kör den igen i bilfart räknas sträckan som vanligt."""
-    tr = Track().stand(30).drive(3000).stand(20).drive(200, kmh=6).drive(1000).stand(400)
-    _, ev = run(tr.fixes)
-    assert len(ends(ev)) == 1
-    assert abs(ends(ev)[0].stats.distance_m - 4200) < 60

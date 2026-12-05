@@ -51,7 +51,7 @@ flowchart TB
   telefonen kan) och *vila* (rörelsesensorn väcker). Se tabellen i [telefon.md](telefon.md).
 - Androids bevakning märker ibland inte (eller mycket sent) att beaconen försvunnit. Därför kontrollerar
   `DriveService` själv med en kort Bluetooth-skanning (8 s, filter på adressen): varje minut nära bilen, var 3:e
-  minut i vila, och under körning när bilen inte haft fart på en minut. Två missar i rad = beaconen är borta. Då
+  minut i vila, och under körning var 20–30:e sekund när bilen stått still i 20 s (för att se när föraren går från bilen). Två missar i rad = beaconen är borta. Då
   startas Androids bevakning om, så att den säger till nästa gång beaconen dyker upp.
 - **Körningen slutar** när bilen inte haft bilfart (över 7 km/h) på 5 minuter – även om telefonen bärs omkring i
   gångfart eller inte får några GPS-punkter inomhus. Telefonen skickar då `drive_end` med sessionen, och servern
@@ -118,7 +118,7 @@ fullt ut.
 | **Start** | Hastighet över 7 km/h i 10 s, eller över 100 m från parkeringspositionen efter ett GPS-bortfall. Start = sista stillastående position. Att gå därifrån med telefonen startar ingen resa |
 | **Kort stopp** (under 5 min) | Samma resa |
 | **Stopp över 5 min** | Resan avslutas vid tidpunkten då bilen stannade |
-| **Promenad från bilen** | Telefonen loggar tills körningen anses slut och följer med föraren. Har den efter att bilen stannade bara rört sig i gångfart (under 9 km/h, 25–500 m), slutar resan där bilen stannade. Promenaden räknas inte i sträckan och ritas inte i rutten |
+| **Promenad från bilen** | Telefonen loggar tills den märker att beaconen är borta, och följer under tiden med föraren. När bilen stått still i 20 s skannar telefonen efter beaconen var 20–30:e sekund; två missar i rad = föraren har gått, och telefonen skickar tiden för den första missen (`left_car`). Servern avslutar då resan vid det sista stoppet före den tiden, där föraren klev ur. Promenaden räknas inte i sträckan och ritas inte i rutten. Utan `left_car` kortas inget av, så en kö i gångfart (beaconen hörs hela tiden) räknas alltid som körning |
 | **Ny session** (beaconen var borta en stund) | Kort uppehåll och kort förflyttning ger samma resa (t.ex. tankning), annars avslutas resan vid sista position |
 | **GPS-bortfall** (tunnel, garage) | Sträckan överbryggas om förflyttningen är rimlig för körning, upp till 60 min. Den räknas fågelvägen, markeras som "utan GPS-täckning" och ritas streckad på kartan |
 | **Brus** | Dålig noggrannhet och orimliga hopp kastas. GPS-drift när bilen står still ger ingen sträcka |

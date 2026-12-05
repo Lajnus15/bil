@@ -42,8 +42,12 @@ public class DriveService extends Service {
     private static final String ACTION_BEACON = "se.korjournal.app.BEACON";
     private static final String EXTRA_PRESENT = "present";
     private static final long TICK_MS = 15_000;
-    /** Kontroll med Bluetooth-skanning att beaconen finns kvar: 8 s, varje minut nära bilen, var 3:e minut i vila. */
-    private static final long SCAN_MS = 8_000, SCAN_EVERY_MS = 60_000, SCAN_REST_EVERY_MS = 3 * 60_000;
+    /**
+     * Kontroll med Bluetooth-skanning att beaconen finns kvar: 8 s, varje minut nära bilen, var 3:e minut i vila,
+     * och var 20:e sekund när bilen stannat under körning (så att det syns nästan direkt när föraren går därifrån).
+     */
+    private static final long SCAN_MS = 8_000, SCAN_EVERY_MS = 60_000, SCAN_REST_EVERY_MS = 3 * 60_000,
+            SCAN_DRIVE_EVERY_MS = 20_000;
     private static final long UPLOAD_EVERY_MS = 60_000;
 
     /** Läget, för appen (status) – null när tjänsten inte körs. */
@@ -150,7 +154,8 @@ public class DriveService extends Service {
     /** Androids bevakning märker ibland inte att beaconen försvunnit – kontrollera själv med en kort skanning. */
     private void maybeScan(long now) {
         if (scanning || !logic.wantsScan(now)) return;
-        long every = logic.mode == DriveLogic.Mode.REST ? SCAN_REST_EVERY_MS : SCAN_EVERY_MS;
+        long every = logic.mode == DriveLogic.Mode.REST ? SCAN_REST_EVERY_MS
+                : logic.mode == DriveLogic.Mode.DRIVE ? SCAN_DRIVE_EVERY_MS : SCAN_EVERY_MS;
         if (now - lastScan < every) return;
         lastScan = now;
         scanning = true;
@@ -201,6 +206,10 @@ public class DriveService extends Service {
         if (o.driveEndTs > 0 && o.driveEndKey != null) {
             // Servern avslutar resan direkt när den får veta att körningen är slut.
             DriveDb.get(this).setDriveEnd(o.driveEndKey, o.driveEndTs);
+        }
+        if (o.leftCarKey != null) {
+            // Telefonen har lämnat bilen (eller är tillbaka): servern kortar av resan vid bilen.
+            DriveDb.get(this).setLeftCar(o.leftCarKey, o.leftCarTs >= 0 ? o.leftCarTs : null);
         }
         if (o.sessionEnded) {
             // Sessionsnyckeln är redan nollställd i logiken; avsluta alla öppna sessioner i bufferten.
