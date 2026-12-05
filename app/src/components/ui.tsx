@@ -107,6 +107,13 @@ export function Card({ title, children, actions, class: cls = '', fold, summary,
   );
 }
 
+/** Öppna och scrolla till ett kort på Mer-sidan (id="kort-…"). */
+export function openCard(target: string) {
+  const el = document.getElementById(`kort-${target}`);
+  el?.querySelectorAll('.fold').forEach((d) => d.dispatchEvent(new Event('fold:open')));
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 /** Hopfällbart kort med mjuk öppning. Öppnas också av sig självt när ``open`` blir sant (t.ex. när något
  *  behöver åtgärdas) och av händelsen ``fold:open`` (länkar som #/settings?visa=…). */
 function Fold({ title, summary, open = false, tone, icon, cls, children }: {

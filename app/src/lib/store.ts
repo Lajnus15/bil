@@ -281,8 +281,29 @@ export const vehicleNow = computed<Vehicle | null>(() => {
   return v;
 });
 /** Förvalda ärenden (Mer → Förvalda ärenden), i vald ordning. */
-export const presetPurposes = computed(() => (vehicleNow.value?.purposes ?? '').split('\n').map((s) => s.trim()).filter(Boolean));
-export const savePurposes = (list: string[]) => saveVehicle({ purposes: list.length ? list.join('\n') : null });
+/** Förvalt ärende. `customer` fylls i som Kund / företag när ärendet väljs; OWN_COMPANY = företagsnamnet under Fordon och förare. */
+export interface Preset { name: string; description: string; customer: string }
+export const OWN_COMPANY = '@företag';
+const clean = (s: string) => s.replace(/[\t\n\r]+/g, ' ').trim();
+// Sparas som en rad per ärende: "Namn<TAB>Beskrivning<TAB>Kund" (äldre rader har bara namnet).
+export const presetPurposes = computed<Preset[]>(() => (vehicleNow.value?.purposes ?? '').split('\n')
+  .map((line) => { const [name = '', description = '', customer = ''] = line.split('\t').map((s) => s.trim()); return { name, description, customer }; })
+  .filter((p) => p.name));
+export const savePurposes = (list: Preset[]) => saveVehicle({
+  purposes: list.length ? list.map((p) => [clean(p.name), clean(p.description), clean(p.customer)].join('\t').replace(/\t+$/, '')).join('\n') : null,
+});
+/** Kunden ett förvalt ärende ska fylla i ('' = ingen, eller eget företag saknar namn). */
+export const resolveCustomer = (p: Preset) => (p.customer === OWN_COMPANY ? (vehicleNow.value?.company ?? '').trim() : p.customer);
+export const DEFAULT_PURPOSES: Preset[] = [
+  { name: 'Installation', description: 'Installation och driftsättning hos kund', customer: '' },
+  { name: 'Service / felsökning', description: 'Service, reparation och teknisk support', customer: '' },
+  { name: 'Kundbesök / arbetsmöte', description: 'Möten och uppföljningar', customer: '' },
+  { name: 'Kontorsarbete', description: 'Administration, planering och dokumentation', customer: OWN_COMPANY },
+  { name: 'Materialhantering', description: 'Hämta eller lämna material och utrustning', customer: OWN_COMPANY },
+  { name: 'Utbildning', description: 'Kurser och utbildningar', customer: OWN_COMPANY },
+  { name: 'Tjänsteresa / övrigt', description: 'Övriga arbetsrelaterade resor', customer: '' },
+  { name: 'Tillfälligt boende', description: 'Resa till eller från hotell vid uppdrag på annan ort', customer: OWN_COMPANY },
+];
 export const savePlace = (data: Record<string, any>, id?: number, applyToPast = false) =>
   enqueue('place', { data, id, apply_to_past: applyToPast });
 /** Slå ihop resan med nästa (snabbt stopp) / dela upp igen. Görs på servern vid synk. */

@@ -64,7 +64,7 @@ def _norm(field: str, value: Any) -> Any:
     if not isinstance(value, str):
         value = str(value)
     value = value.strip()
-    if len(value) > 2000:
+    if len(value) > (8000 if field == "purposes" else 2000):
         raise ValidationError(f"{field} är för lång")
     return value or None
 

@@ -6,7 +6,7 @@ import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, Icon
 import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
 import { newPlaceHref } from '../lib/places';
-import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending, missingInfo, presetPurposes, savePurposes } from '../lib/store';
+import { acceptSuggestion, audit, fetchTripDetail, suggestionChanges, suggestionFor, hasPending, mergeWithNext, rawTrips, odometerReadings, online, outbox, places, saveTrip, showToast, trips, unmergeTrip, withPending, missingInfo, presetPurposes, savePurposes, resolveCustomer, OWN_COMPANY, type Preset } from '../lib/store';
 import { MergeCard, StopsCard } from '../components/Merge';
 import type { AuditEntry, Classification, Trip, TripEditable } from '../lib/types';
 
@@ -70,11 +70,12 @@ function diff(t: Trip, f: Form): Partial<TripEditable> {
 
 /** Förvalda ärenden om sådana finns – de som använts för vald kund först, annars i vald ordning.
  *  Utan förvalda: tidigare skrivna ärenden. */
-function purposeOptions(presets: string[], history: string[], list: Trip[], customer: string) {
+function purposeOptions(presets: Preset[], history: string[], list: Trip[], customer: string) {
   if (!presets.length) return history;
   const c = customer.trim().toLowerCase();
   const used = new Set(c ? list.filter((t) => t.customer?.trim().toLowerCase() === c).map((t) => t.purpose?.trim().toLowerCase()) : []);
-  return [...presets.filter((p) => used.has(p.toLowerCase())), ...presets.filter((p) => !used.has(p.toLowerCase()))];
+  const opts = presets.map((p) => ({ value: p.name, sub: p.description || undefined }));
+  return [...opts.filter((p) => used.has(p.value.toLowerCase())), ...opts.filter((p) => !used.has(p.value.toLowerCase()))];
 }
 
 /** Tidigare värden för ett fält, vanligast först. Med `customer` kommer värden som använts för den kunden först. */
@@ -95,6 +96,8 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   const [form, setForm] = useState<Form | null>(null);
   const [reason, setReason] = useState('');
   const purposeRef = useRef<HTMLInputElement>(null);
+  // Senaste kund som fyllts i automatiskt från ett förvalt ärende – bara den får skrivas över av nästa val.
+  const autoCustomer = useRef('');
   const trip = cached ? withPending(cached, outbox.value) : undefined;
 
   // Historik från den lokala kopian av ändringsloggen + egna ändringar som väntar på synk.
@@ -140,6 +143,26 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
 
   const set = (k: keyof Form) => (e: Event) => setForm({ ...form, [k]: (e.target as HTMLInputElement).value });
   const setV = (k: keyof Form) => (v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
+  // Syfte ändrat: ett förvalt ärende med kund fyller i Kund / företag om fältet är tomt eller autoifyllt.
+  function setPurpose(v: string) {
+    const preset = presetPurposes.value.find((p) => p.name.toLowerCase() === v.trim().toLowerCase());
+    const cur = form!.customer.trim();
+    const free = !cur || cur === autoCustomer.current;
+    if (!preset?.customer || !free) { setV('purpose')(v); return; }
+    const cust = resolveCustomer(preset);
+    if (!cust) {
+      setV('purpose')(v);
+      if (preset.customer === OWN_COMPANY) {
+        showToast('Ange företagsnamn under Mer → Fordon och förare så fylls kunden i', {
+          tone: 'warn', action: { label: 'Öppna', run: () => { location.hash = '#/settings?visa=fordon'; } },
+        });
+      }
+      return;
+    }
+    autoCustomer.current = cust;
+    setForm((f) => (f ? { ...f, purpose: v, customer: cust } : f));
+    if (cust !== cur) showToast(`Kund ifylld: ${cust}`, { tone: 'ok' });
+  }
   const changes = diff(trip, form);
   const dirty = Object.keys(changes).length > 0;
   // Tjänsteresa: Skatteverket vill ha ärende och vem som besökts – går inte att spara utan dem.
@@ -252,8 +275,8 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           {c === 'business' && (
             <div class="form reveal">
               <Field label="Syfte / ärende" required hint={!form.purpose.trim() ? 'Krävs – vad gällde resan? (t.ex. servicebesök, möte, leverans)' : undefined} warn>
-                <Combo inputRef={purposeRef} label="Syfte / ärende" value={form.purpose} onChange={setV('purpose')} options={sugg.purpose} placeholder="t.ex. Servicebesök"
-                  onAdd={(v) => { void savePurposes([...presetPurposes.value, v]); setV('purpose')(v); showToast(`”${v}” finns nu i listan`, { tone: 'ok' }); }} />
+                <Combo inputRef={purposeRef} label="Syfte / ärende" value={form.purpose} onChange={setPurpose} options={sugg.purpose} placeholder="t.ex. Servicebesök"
+                  onAdd={(v) => { void savePurposes([...presetPurposes.value, { name: v, description: '', customer: '' }]); setV('purpose')(v); showToast(`”${v}” finns nu i listan`, { tone: 'ok' }); }} />
               </Field>
               <Field label="Kund / företag" required hint={!form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><Combo label="Kund / företag" value={form.customer} onChange={setV('customer')} options={sugg.customer} placeholder="Företagsnamn" /></Field>
               <Field label="Besöksadress"><Combo label="Besöksadress" value={form.visit_address} onChange={setV('visit_address')} options={sugg.visit_address} placeholder={trip.end_address ?? 'Adress'} /></Field>

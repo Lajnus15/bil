@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Card, Field, ListRow, PageHeader } from '../components/ui';
+import { Card, Field, ListRow, openCard, PageHeader } from '../components/ui';
 import { IconAlert, IconCar, IconChevronRight, IconDoc, IconDatabase, IconRoute, IconClock, IconDownload, IconGlobe, IconLogout, IconPin, IconShield, IconSync, IconWifi } from '../components/icons';
 import { api, apiBlob, setToken } from '../lib/api';
 import { appVersionLabel } from '../lib/version';
@@ -167,11 +167,7 @@ export function Settings() {
   useEffect(() => {
     const target = new URLSearchParams(location.hash.split('?')[1] ?? '').get('visa');
     if (!target) return;
-    setTimeout(() => {
-      const el = document.getElementById(`kort-${target}`);
-      el?.querySelectorAll('.fold').forEach((d) => d.dispatchEvent(new Event('fold:open')));
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 150);
+    setTimeout(() => openCard(target), 150);
   }, []);
   return (
     <div class="page">
@@ -181,8 +177,8 @@ export function Settings() {
           <div id="kort-beacon" class="anchor"><BeaconCard /></div>
           <SyncCard />
           {!isNative && <ImportCard />}
-          <VehicleCard />
-          <PurposesCard />
+          <div id="kort-fordon" class="anchor"><VehicleCard /></div>
+          <div id="kort-arenden" class="anchor"><PurposesCard /></div>
           <PlacesRow />
         </div>
         <div class="col">

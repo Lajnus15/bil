@@ -1016,11 +1016,25 @@ input[type=range]:focus { box-shadow: none; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .combo-list li.active, .combo-list li:hover { background: var(--surface-2); }
 .combo-list li.on { color: var(--primary); font-weight: 650; }
+.combo-list .combo-main, .combo-list .combo-sub { display: block; overflow: hidden; text-overflow: ellipsis; }
+.combo-list .combo-sub { font-size: var(--fs-sm); font-weight: 450; color: var(--muted); margin-top: 1px; }
 
 /* ---------- Förvalda ärenden (Mer) ---------- */
 .preset-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .preset-list li { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--surface-2); }
-.preset-text { flex: 1; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 0; background: none; border: 0;
+  text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.preset-text { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset-sub { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset-tag { align-self: flex-start; margin-top: 3px; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-xs, 12px); font-weight: 600;
+  color: var(--primary); background: var(--primary-soft, color-mix(in srgb, var(--primary) 12%, transparent)); }
+.preset-list li.editing { display: block; padding: 12px; background: var(--surface); box-shadow: 0 0 0 1.5px var(--primary); margin: 4px 0; }
+.preset-list li.editing .form { margin-top: 0; gap: 10px; }
+.preset-edit-row { display: flex; gap: 8px; justify-content: flex-end; }
+.preset-check { display: flex; align-items: center; gap: 10px; font-size: var(--fs-md); color: var(--text-2); cursor: pointer; }
+.preset-check input { width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; border: 0; box-shadow: none; accent-color: var(--primary); flex: none; }
+.preset-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.preset-warn { margin-top: 10px; }
 .preset-list .rot-up { transform: rotate(90deg); }
 .preset-add { margin-top: 12px; }
 .preset-add .btn-primary { flex: none; display: inline-flex; align-items: center; gap: 6px; }

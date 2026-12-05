@@ -441,3 +441,9 @@ def test_vehicle_purposes_and_old_backup(client, cfg):
     assert import_manual(fresh, old)["imported"]
     v = dict(fresh.execute("SELECT * FROM vehicle").fetchone())
     assert v["registration"] == "ABC123" and v["revision"] == 3 and v["purposes"] is None
+
+    # Ärenden med beskrivning och kund (tabbseparerat) – får vara längre än vanliga textfält.
+    rows = "\n".join(f"Ärende {i}\tEn ganska lång beskrivning av ärendet nummer {i}\t@företag" for i in range(60))
+    assert len(rows) > 2000
+    r = client.put("/api/vehicle", json={"changes": {"purposes": rows}})
+    assert r.status_code == 200 and r.json()["vehicle"]["purposes"].split("\n")[1].split("\t") == ["Ärende 1", "En ganska lång beskrivning av ärendet nummer 1", "@företag"]

@@ -65,6 +65,16 @@ Nya resor är **Ej klassificerade**. Under *Resor → Att göra*, eller direkt p
   Skriver du ett nytt ärende på en resa kan du trycka **Lägg till … i listan**. Listan sparas på servern och är
   densamma i telefonen och på datorn.
 
+  Tryck **Lägg in standardärenden** för att få en färdig lista: Installation, Service / felsökning,
+  Kundbesök / arbetsmöte, Kontorsarbete, Materialhantering, Utbildning, Tjänsteresa / övrigt och Tillfälligt boende.
+  Varje ärende har en kort beskrivning som syns i rullgardinen, och du kan söka på beskrivningen
+  (t.ex. "hotell" hittar Tillfälligt boende).
+
+  Ärenden märkta **Kund: …** fyller i *Kund / företag* åt dig när du väljer dem. Det gäller från början för
+  Kontorsarbete, Materialhantering, Utbildning och Tillfälligt boende, och kunden blir ditt eget företag, det vill
+  säga namnet under **Mer → Fordon och förare → Företag**. Tryck på ett ärende i listan för att ändra namn och
+  beskrivning, eller för att slå av och på kundifyllningen. En kund du själv har skrivit skrivs aldrig över.
+
 Tjänsteresor som klassats med svep, knapp eller notis men saknar syfte eller kund markeras **Saknar syfte/kund**.
 De ligger kvar under *Att göra* tills de är kompletta, och Rapporter varnar om dem. Skatteverket vill för varje
 tjänsteresa veta vad resan gällde och vem du besökte. Datum, tider, adresser, sträcka och mätarställning fyller
