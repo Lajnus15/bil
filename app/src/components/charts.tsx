@@ -1,7 +1,6 @@
 /** Diagram i SVG (inga bibliotek). Färger: tjänst, privat, ej klassificerad (validerad palett,
  * se style.css --c-*). Identitet bärs också av förklaring med namn och värde – aldrig bara färg. */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
 import { km, MONTHS } from '../lib/format';
 
 export interface Split { business: number; private: number; unclassified: number }
@@ -35,7 +34,7 @@ export function SplitBar({ data, compact = false }: { data: Split; compact?: boo
 }
 
 // PAD_R: plats till höger för skalans siffror, så att staplarna aldrig täcker dem.
-const W = 320, H = 150, PAD_L = 4, PAD_R = 26, PAD_B = 20, PAD_T = 8, GAP = 2, R = 4;
+const W0 = 320, H0 = 150, PAD_L = 4, PAD_R = 26, PAD_B = 20, PAD_T = 8, GAP = 2, R = 4;
 
 function niceMax(v: number) {
   if (v <= 0) return 100;
@@ -51,11 +50,16 @@ function topRounded(x: number, y: number, w: number, h: number, r: number) {
 }
 
 /** Staplat stapeldiagram per månad (km), med tryck/hover-tooltip. */
-export function MonthBars({ months, highlight, onOpen }: {
+export function MonthBars({ months, highlight, onOpen, fill = false }: {
   months: (Split & { month: number })[]; highlight?: number;
   /** Tryck på en månad visar en länk till månadens resor. */
   onOpen?: (month: number) => void;
+  /** Datorn: fyll kortets lediga yta (diagrammet får ytans proportioner i stället för fast 320×150). */
+  fill?: boolean;
 }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const box = useBoxSize(wrap, fill);
+  const [W, H] = box ? fitView(box, W0, 110) : [W0, H0];
   const [sel, setSel] = useState<number | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const totals = months.map((m) => m.business + m.private + m.unclassified);
@@ -68,11 +72,11 @@ export function MonthBars({ months, highlight, onOpen }: {
   const am = active != null ? months[active] : null;
 
   return (
-    <div class="chart">
+    <div class={`chart ${fill ? 'fill' : ''}`}>
       <ul class="legend legend-top">
         {SERIES.map(([k, l]) => <li key={k}><span class={`swatch c-${k}`} />{l}</li>)}
       </ul>
-      <div class="chart-wrap" onPointerLeave={() => setSel(null)}>
+      <div class="chart-wrap" ref={wrap} onPointerLeave={() => setSel(null)}>
         <svg viewBox={`0 0 ${W} ${H}`} class="chart-svg" role="img" aria-label="Kilometer per månad, tjänst och privat">
           {[0.5, 1].map((f) => (
             <g key={f}>
@@ -123,28 +127,37 @@ export function MonthBars({ months, highlight, onOpen }: {
           Visa resorna i {MONTHS[months[picked].month - 1]} →
         </button>
       )}
-      <details class="table-view">
-        <summary>Visa som tabell</summary>
-        <table class="table">
+      {/* Samma siffror som tabell för skärmläsare (visas inte). */}
+      <table class="sr-only">
+          <caption>Kilometer per månad</caption>
           <thead><tr><th>Månad</th><th>Tjänst</th><th>Privat</th><th>Ej klass.</th></tr></thead>
           <tbody>{months.filter((m) => m.business + m.private + m.unclassified > 0).map((m) => (
             <tr key={m.month}><td>{MONTHS[m.month - 1]}</td><td>{km(m.business)}</td><td>{km(m.private)}</td><td>{km(m.unclassified)}</td></tr>
           ))}</tbody>
-        </table>
-      </details>
+      </table>
     </div>
   );
 }
 
-/** Datorn: låda som fyller ledig höjd; diagrammet inuti krymper efter höjden (via --fit-h) och behåller proportionerna. */
-export function FitBox({ class: cls, children }: { class: string; children: ComponentChildren }) {
-  const ref = useRef<HTMLDivElement>(null);
+/** Storleken (px) på ett element, uppdaterad när det ändras. `null` när mätningen är avstängd eller ännu inte gjord. */
+export function useBoxSize(ref: { current: HTMLElement | null }, on = true) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => el.style.setProperty('--fit-h', `${el.clientHeight}px`));
+    if (!on || !el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (w > 0 && h > 0) setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return <div ref={ref} class={cls}>{children}</div>;
+  }, [on]);
+  return on ? size : null;
+}
+
+/** viewBox som har ytans proportioner: minst `minW` bred och skalad högst 1,2× så att text och staplar
+ *  får ungefär samma storlek oavsett kortets storlek. */
+export function fitView(box: { w: number; h: number }, minW: number, minH: number): [number, number] {
+  const w = Math.max(minW, box.w / 1.2);
+  return [Math.round(w), Math.max(minH, Math.round((w * box.h) / box.w))];
 }
