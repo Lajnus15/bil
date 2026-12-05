@@ -34,7 +34,7 @@
   --fs-lg: 0.92rem;   /* knappar, sekundär text */
   --fs-base: 1rem;    /* brödtext, kortrubriker */
   --r-ctl: 14px;
-  --tabbar-h: 0px;   /* ingen flikrad i telefonen (hamburgermeny); datorn har sidomeny */
+  --tabbar-h: 0px;   /* ingen flikrad – hamburgermeny både i telefonen och på datorn */
   /* Systemfält: Capacitor (SystemBars) sätter --safe-area-inset-*; env() som reserv i webbläsare. */
   --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
@@ -584,22 +584,6 @@ a.list-row, button.list-row { cursor: pointer; }
   .menu-panel, .menu-item, .menu-backdrop, .menu-layer.closing .menu-panel, .menu-layer.closing .menu-backdrop { animation-duration: 0.01ms; animation-delay: 0ms; }
 }
 
-/* ---------- Flikrad (bara datorns sidomeny, se längre ner) ---------- */
-.tabbar {
-  position: fixed; z-index: 1000; left: 12px; right: 12px; bottom: calc(8px + var(--sab));
-  max-width: 560px; margin: 0 auto; height: var(--tabbar-h); display: grid; grid-template-columns: repeat(5, 1fr);
-  padding: 6px; border-radius: 28px; background: color-mix(in srgb, var(--surface) 80%, transparent);
-  backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  box-shadow: var(--shadow-lg), inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
-}
-.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 22px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; transition: color 0.2s, background 0.25s var(--ease); }
-.tab-icon { display: grid; place-items: center; transition: transform 0.25s var(--ease); }
-.tabbar a.active { color: var(--primary); background: var(--accent-soft); }
-.tabbar a.active .tab-icon { transform: translateY(-1px) scale(1.06); }
-.tabbar a:active .tab-icon { transform: scale(0.9); }
-
-@media (max-width: 1099.98px) { .tabbar { display: none; } }
-
 /* ---------- Toast ---------- */
 .toast-host { position: fixed; z-index: 2000; left: 0; right: 0; bottom: calc(var(--tabbar-h) + 22px + var(--sab)); display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
 .toast {
@@ -628,7 +612,6 @@ body:has(.login) { padding-bottom: 0; }
 @keyframes view-in { from { opacity: 0; transform: translateY(8px); } }
 @supports (view-transition-name: none) {
   .view { animation: none; view-transition-name: page; }
-  .tabbar { view-transition-name: tabbar; }
   ::view-transition-old(page) { animation: 0.16s ease-in both vt-out; }
   ::view-transition-new(page) { animation: 0.28s var(--ease) both vt-in; }
   html[data-nav='forward'] ::view-transition-new(page) { animation-name: vt-in-right; }
@@ -827,27 +810,11 @@ input[type=range]:focus { box-shadow: none; }
 
 /* ---------- Kolumner (alla bredder: en kolumn i telefonen) ---------- */
 .dash-main > *, .dash-side > *, .cols > .card, .cols > section { margin-bottom: 14px; }
-.tabbar a.tab-brand { display: none; }   /* bara i datorns sidomeny */
 
-/* ---------- Dator (bred skärm): sidomeny, bredare innehåll och flera kolumner ---------- */
+/* ---------- Dator (bred skärm): hamburgermeny som i telefonen, bredare innehåll och flera kolumner ---------- */
 @media (min-width: 1100px) {
-  :root { --side-w: 232px; }
-  body { padding: 0 0 0 var(--side-w); }
-
-  /* Sidomeny i stället för flytande menyrad */
-  .tabbar {
-    top: 0; bottom: 0; left: 0; right: auto; width: var(--side-w); height: auto; max-width: none; margin: 0;
-    display: flex; flex-direction: column; gap: 4px; padding: 22px 14px; border-radius: 0;
-    background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none;
-    box-shadow: 1px 0 0 var(--line);
-  }
-  .tabbar a.tab-brand { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px; padding: 0 10px 22px; color: var(--text); font-weight: 750; font-size: 1.1rem; letter-spacing: -0.02em; }
-  .tab-brand img { border-radius: 9px; }
-  .tabbar a:not(.tab-brand) { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; height: 46px; padding: 0 14px; border-radius: 14px; font-size: var(--fs-lg); }
-  .tabbar a:not(.tab-brand):not(.active):hover { background: var(--surface-2); color: var(--text); }
-  .tabbar a.active .tab-icon { transform: none; }
-  .tab-icon svg { width: 22px; height: 22px; }
-  .menu-btn, .menu-layer { display: none; }
+  .menu-item:hover { background: var(--surface-2); }
+  .menu-item:hover .menu-icon { color: var(--text); }
 
   /* Bredare innehåll; rubriken krymper inte (inget kompakt fält behövs med mus) */
   .view { max-width: 1680px; }
@@ -856,9 +823,8 @@ input[type=range]:focus { box-shadow: none; }
   .ph-bar { display: none; }
   .ph-view { transform: none !important; opacity: 1 !important; }
   .page-header h1 { font-size: 2.2rem; }
-  .toast-host { bottom: 24px; padding-left: calc(var(--side-w) + 16px); }
+  .toast-host { bottom: 24px; }
   .fab { bottom: 28px; right: 32px; }
-  .sheet-backdrop { padding-left: var(--side-w); }
 
   /* Mätare: diagram till höger, avläsningarna till vänster */
   .odo-wide { display: grid; grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }

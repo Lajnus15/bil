@@ -20,7 +20,7 @@ beaconen i bilen (se [kom igång](telefon.md)). Det enda du gör
 
 Tryck på menyknappen (☰) uppe till vänster för att byta mellan **Översikt**, **Resor**, **Mätare**,
 **Rapporter** och **Mer**. Menyn fälls ut över sidan; tryck utanför den, på krysset eller bakåt för att stänga
-den. På datorn finns menyn i stället som en sidomeny till vänster.
+den. Menyn ser likadan ut på datorn; där stänger även Esc den.
 
 ## Översikt
 

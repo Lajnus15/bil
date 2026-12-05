@@ -16,7 +16,7 @@ import { Places } from './pages/Places';
 import { PlaceEdit } from './pages/PlaceEdit';
 import { Toast } from './components/Toast';
 import { PendingSheet } from './components/PendingSheet';
-import { activeNav, NAV, NavMenu } from './components/NavMenu';
+import { NavMenu } from './components/NavMenu';
 
 // Statusfältets skydd blir täckande när sidan scrollats (innehåll under klockan/kamerahålet).
 let scrollFrame = 0;
@@ -104,21 +104,11 @@ function App() {
   else if (/^\/places\/\d+$/.test(path)) page = <PlaceEdit id={Number(path.split('/')[2])} params={params} key={path} />;
   else page = <Overview />;
 
-  const active = activeNav(hash);
   return (
     <>
       <div class="status-scrim" aria-hidden="true" />
       <main class="view" key={path}>{page}</main>
-      {/* Sidomeny på datorn; i telefonen används hamburgermenyn (NavMenu) uppe till vänster. */}
-      <nav class="tabbar" aria-label="Huvudmeny">
-        <a class="tab-brand" href="#/" tabIndex={-1} aria-hidden="true"><img src="icon.svg" alt="" width={32} height={32} />Körjournal</a>
-        {NAV.map(([href, label, , Icon]) => (
-          <a href={href} class={active === href ? 'active' : ''} key={href} aria-current={active === href ? 'page' : undefined}>
-            <span class="tab-icon"><Icon size={24} /></span>
-            <span class="tab-label">{label}</span>
-          </a>
-        ))}
-      </nav>
+      {/* Hamburgermenyn (☰ uppe till vänster i sidhuvudet) – samma i telefonen och på datorn. */}
       <NavMenu hash={hash} />
       <PendingSheet />
       <Toast />

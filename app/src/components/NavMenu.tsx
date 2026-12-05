@@ -11,6 +11,7 @@ export const NAV = [
 ] as const;
 
 export const menuOpen = signal(false);
+const BAR_H = 56;   // --bar-h, höjden på menyns rubrikrad
 
 /** Aktiv huvudsida för en adress (delsidor hör till sin huvudsida). */
 export function activeNav(hash: string) {
@@ -32,9 +33,16 @@ export function MenuButton({ tabIndex }: { tabIndex?: number }) {
 export function NavMenu({ hash }: { hash: string }) {
   const open = menuOpen.value;
   const [shown, setShown] = useState(false);
+  // Datorn: lägg panelen så att stängknappen hamnar exakt där menyknappen sitter (innehållet är centrerat).
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
-    if (open) { setShown(true); return; }
+    if (open) {
+      const b = innerWidth >= 1100 ? document.querySelector('.ph-row .menu-btn')?.getBoundingClientRect() : undefined;
+      setAt(b ? { left: Math.max(10, b.left - 12), top: Math.max(6, b.top - (BAR_H - b.height) / 2 - 6) } : null);
+      setShown(true);
+      return;
+    }
     const t = setTimeout(() => setShown(false), 220);   // låt stängningsanimationen spelas klart
     return () => clearTimeout(t);
   }, [open]);
@@ -67,7 +75,7 @@ export function NavMenu({ hash }: { hash: string }) {
   return (
     <div class={`menu-layer ${open ? 'open' : 'closing'}`}>
       <div class="menu-backdrop" onClick={close} />
-      <nav class="menu-panel" aria-label="Huvudmeny">
+      <nav class="menu-panel" aria-label="Huvudmeny" style={at ? { left: `${at.left}px`, top: `${at.top}px` } : undefined}>
         <div class="menu-head">
           <button class="icon-btn menu-btn" aria-label="Stäng menyn" aria-expanded="true" onClick={close} autoFocus>
             <span class="burger x" aria-hidden="true"><span /><span /><span /></span>
