@@ -446,7 +446,8 @@ textarea { resize: vertical; min-height: 72px; }
 .savebar .btn-primary { box-shadow: var(--shadow-lg); }
 
 .map { height: 260px; overflow: hidden; background: var(--bg-2); z-index: 0; }
-.map.leaflet-container { font-family: inherit; background: #262626; }   /* samma ton som den mörka kartan */
+/* Samma ton som den mörka kartan, så att det inte blinkar ljust medan kartbitarna laddas vid zoomning. */
+div.leaflet-container { font-family: inherit; background: #262626; }   /* före leaflet.css i ordningen – därav div */
 
 /* ---------- Mätare, rapporter ---------- */
 .odo-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }

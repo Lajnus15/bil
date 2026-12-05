@@ -17,6 +17,8 @@ export function RouteMap({ route, start, end, gaps, stops }: {
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  // Samma rutt ritas om när resan uppdateras i bakgrunden; då ska kartan inte hoppa tillbaka till hela rutten.
+  const fitted = useRef('');
 
   useEffect(() => {
     if (!el.current) return;
@@ -33,7 +35,10 @@ export function RouteMap({ route, start, end, gaps, stops }: {
     const pts: L.LatLngExpression[] = route && route.length ? smoothRoute(route) : [];
     if (start.lat != null && start.lon != null && !pts.length) pts.push([start.lat, start.lon]);
     if (end.lat != null && end.lon != null && pts.length < 2) pts.push([end.lat, end.lon]);
-    if (!pts.length) { m.setView([62, 15], 4); return; }
+    const key = JSON.stringify([pts[0], pts[pts.length - 1], pts.length]);
+    const refit = key !== fitted.current;
+    fitted.current = key;
+    if (!pts.length) { if (refit) m.setView([62, 15], 4); return; }
     const line = L.polyline(pts, { color: '#5b9bff', weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(m);
     const dot = (p: L.LatLngExpression, color: string, title: string) =>
       L.circleMarker(p, { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).bindTooltip(tipText(title)).addTo(m);
@@ -49,7 +54,7 @@ export function RouteMap({ route, start, end, gaps, stops }: {
     }
     dot(pts[0], '#2e8b57', 'Start');
     dot(pts[pts.length - 1], '#c0392b', 'Slut');
-    m.fitBounds(line.getBounds(), { padding: [24, 24], maxZoom: 16 });
+    if (refit) m.fitBounds(line.getBounds(), { padding: [24, 24], maxZoom: 16 });
   }, [route, gaps, stops, start.lat, start.lon, end.lat, end.lon]);
 
   return <div class="map" ref={el} />;

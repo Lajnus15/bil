@@ -27,6 +27,9 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
   const lines = useRef(new Map<number, L.Polyline>());
   const [sel, setSel] = useState<number | null>(null);
   const [height, setHeight] = useState(420);
+  // Vilka resor kartan senast zoomades in på. Uppdateringar i bakgrunden (synk, nya rutter) ritar om
+  // linjerna men flyttar inte kartan – bara ett nytt urval av resor gör det.
+  const fitted = useRef('');
 
   // Kartan fyller ytan ner till menyraden (räknas om när t.ex. periodvalet öppnas).
   const fit = () => {
@@ -84,7 +87,11 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
       lines.current.set(t.id, line);
       all.push(...pts);
     }
-    if (all.length) m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [24, 96], paddingBottomRight: [24, 120], maxZoom: 15 });
+    const ids = trips.map((t) => t.id).join(',');
+    if (all.length && ids !== fitted.current) {
+      fitted.current = ids;
+      m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [24, 96], paddingBottomRight: [24, 120], maxZoom: 15 });
+    }
   }, [trips, routeCache.value]);
 
   // Markera vald resa (eller den musen är över i listan).
