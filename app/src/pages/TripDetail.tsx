@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Badge, Card, Empty, Field, ListRow, StatusPill } from '../components/ui';
+import { Combo } from '../components/Combo';
 import { RouteMap } from '../components/RouteMap';
 import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconToll, IconUser } from '../components/icons';
 import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
@@ -67,10 +68,17 @@ function diff(t: Trip, f: Form): Partial<TripEditable> {
   return out as Partial<TripEditable>;
 }
 
-function suggestions(list: Trip[], key: 'customer' | 'purpose' | 'contact' | 'visit_address') {
+/** Tidigare värden för ett fält, vanligast först. Med `customer` kommer värden som använts för den kunden först. */
+function suggestions(list: Trip[], key: 'customer' | 'purpose' | 'contact' | 'visit_address', customer?: string) {
   const counts = new Map<string, number>();
-  for (const t of list) { const v = t[key]; if (v) counts.set(v, (counts.get(v) ?? 0) + 1); }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([v]) => v);
+  const c = customer?.trim().toLowerCase();
+  for (const t of list) {
+    const v = t[key]?.trim();
+    if (!v) continue;
+    const boost = c && t.customer?.trim().toLowerCase() === c ? 1000 : 0;
+    counts.set(v, Math.max(counts.get(v) ?? 0, 0) + 1 + boost);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'sv')).slice(0, 40).map(([v]) => v);
 }
 
 export function TripDetail({ id, focus }: { id: number; focus?: string | null }) {
@@ -106,10 +114,11 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     if (form && focus === 'purpose') setTimeout(() => purposeRef.current?.focus(), 350);
   }, [!!form]);
 
+  const formCustomer = form?.customer ?? '';
   const sugg = useMemo(() => ({
-    customer: suggestions(trips.value, 'customer'), purpose: suggestions(trips.value, 'purpose'),
-    contact: suggestions(trips.value, 'contact'), visit_address: suggestions(trips.value, 'visit_address'),
-  }), [trips.value.length]);
+    customer: suggestions(trips.value, 'customer'), purpose: suggestions(trips.value, 'purpose', formCustomer),
+    contact: suggestions(trips.value, 'contact', formCustomer), visit_address: suggestions(trips.value, 'visit_address', formCustomer),
+  }), [trips.value, formCustomer]);
 
   if (!trip || !form) {
     return (
@@ -121,6 +130,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   }
 
   const set = (k: keyof Form) => (e: Event) => setForm({ ...form, [k]: (e.target as HTMLInputElement).value });
+  const setV = (k: keyof Form) => (v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
   const changes = diff(trip, form);
   const dirty = Object.keys(changes).length > 0;
   // Tjänsteresa: Skatteverket vill ha ärende och vem som besökts – går inte att spara utan dem.
@@ -172,7 +182,6 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
     });
   }
 
-  const dl = (k: keyof typeof sugg) => <datalist id={`dl-${k}`}>{sugg[k].map((v) => <option value={v} key={v} />)}</datalist>;
   const c = form.classification as Classification;
 
   return (
@@ -234,11 +243,11 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           {c === 'business' && (
             <div class="form reveal">
               <Field label="Syfte / ärende" required hint={!form.purpose.trim() ? 'Krävs – vad gällde resan? (t.ex. servicebesök, möte, leverans)' : undefined} warn>
-                <input ref={purposeRef} list="dl-purpose" value={form.purpose} onInput={set('purpose')} placeholder="t.ex. Servicebesök" />{dl('purpose')}
+                <Combo inputRef={purposeRef} label="Syfte / ärende" value={form.purpose} onChange={setV('purpose')} options={sugg.purpose} placeholder="t.ex. Servicebesök" />
               </Field>
-              <Field label="Kund / företag" required hint={!form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><input list="dl-customer" value={form.customer} onInput={set('customer')} placeholder="Företagsnamn" />{dl('customer')}</Field>
-              <Field label="Besöksadress"><input list="dl-visit_address" value={form.visit_address} onInput={set('visit_address')} placeholder={trip.end_address ?? 'Adress'} />{dl('visit_address')}</Field>
-              <Field label="Kontaktperson"><input list="dl-contact" value={form.contact} onInput={set('contact')} placeholder="Namn" />{dl('contact')}</Field>
+              <Field label="Kund / företag" required hint={!form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><Combo label="Kund / företag" value={form.customer} onChange={setV('customer')} options={sugg.customer} placeholder="Företagsnamn" /></Field>
+              <Field label="Besöksadress"><Combo label="Besöksadress" value={form.visit_address} onChange={setV('visit_address')} options={sugg.visit_address} placeholder={trip.end_address ?? 'Adress'} /></Field>
+              <Field label="Kontaktperson"><Combo label="Kontaktperson" value={form.contact} onChange={setV('contact')} options={sugg.contact} placeholder="Namn" /></Field>
             </div>
           )}
           <div class="form">
