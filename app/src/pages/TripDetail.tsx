@@ -98,6 +98,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   const purposeRef = useRef<HTMLInputElement>(null);
   // Senaste kund som fyllts i automatiskt från ett förvalt ärende – bara den får skrivas över av nästa val.
   const autoCustomer = useRef('');
+  const autoNotes = useRef('');
   const trip = cached ? withPending(cached, outbox.value) : undefined;
 
   // Historik från den lokala kopian av ändringsloggen + egna ändringar som väntar på synk.
@@ -146,22 +147,28 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   // Syfte ändrat: ett förvalt ärende med kund fyller i Kund / företag om fältet är tomt eller autoifyllt.
   function setPurpose(v: string) {
     const preset = presetPurposes.value.find((p) => p.name.toLowerCase() === v.trim().toLowerCase());
-    const cur = form!.customer.trim();
-    const free = !cur || cur === autoCustomer.current;
-    if (!preset?.customer || !free) { setV('purpose')(v); return; }
-    const cust = resolveCustomer(preset);
-    if (!cust) {
-      setV('purpose')(v);
-      if (preset.customer === OWN_COMPANY) {
-        showToast('Ange företagsnamn under Mer → Fordon och förare så fylls kunden i', {
-          tone: 'warn', action: { label: 'Öppna', run: () => { location.hash = '#/settings?visa=fordon'; } },
-        });
+    const next: Partial<Form> = { purpose: v };
+    const filled: string[] = [];
+    if (preset) {
+      // Kund och anteckning skrivs bara in i tomma fält eller över det som fyllts i automatiskt tidigare.
+      const cur = form!.customer.trim();
+      const cust = resolveCustomer(preset);
+      if (preset.customer && (!cur || cur === autoCustomer.current)) {
+        if (cust) { next.customer = cust; autoCustomer.current = cust; if (cust !== cur) filled.push(`kund ${cust}`); }
+        else if (preset.customer === OWN_COMPANY) {
+          showToast('Ange företagsnamn under Mer → Fordon och förare så fylls kunden i', {
+            tone: 'warn', action: { label: 'Öppna', run: () => { location.hash = '#/settings?visa=fordon'; } },
+          });
+        }
       }
-      return;
+      const notes = form!.notes.trim();
+      if (preset.notes && (!notes || notes === autoNotes.current)) {
+        next.notes = preset.notes; autoNotes.current = preset.notes;
+        if (preset.notes !== notes) filled.push('anteckning');
+      }
     }
-    autoCustomer.current = cust;
-    setForm((f) => (f ? { ...f, purpose: v, customer: cust } : f));
-    if (cust !== cur) showToast(`Kund ifylld: ${cust}`, { tone: 'ok' });
+    setForm((f) => (f ? { ...f, ...next } : f));
+    if (filled.length) showToast(`Ifyllt: ${filled.join(' och ')}`, { tone: 'ok' });
   }
   const changes = diff(trip, form);
   const dirty = Object.keys(changes).length > 0;
@@ -276,7 +283,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
             <div class="form reveal">
               <Field label="Syfte / ärende" required hint={!form.purpose.trim() ? 'Krävs – vad gällde resan? (t.ex. servicebesök, möte, leverans)' : undefined} warn>
                 <Combo inputRef={purposeRef} label="Syfte / ärende" value={form.purpose} onChange={setPurpose} options={sugg.purpose} placeholder="t.ex. Servicebesök"
-                  onAdd={(v) => { void savePurposes([...presetPurposes.value, { name: v, description: '', customer: '' }]); setV('purpose')(v); showToast(`”${v}” finns nu i listan`, { tone: 'ok' }); }} />
+                  onAdd={(v) => { void savePurposes([...presetPurposes.value, { name: v, description: '', customer: '', notes: '' }]); setV('purpose')(v); showToast(`”${v}” finns nu i listan`, { tone: 'ok' }); }} />
               </Field>
               <Field label="Kund / företag" required hint={!form.customer.trim() ? 'Krävs – vilket företag eller vilken kund besökte du?' : undefined} warn><Combo label="Kund / företag" value={form.customer} onChange={setV('customer')} options={sugg.customer} placeholder="Företagsnamn" /></Field>
               <Field label="Besöksadress"><Combo label="Besöksadress" value={form.visit_address} onChange={setV('visit_address')} options={sugg.visit_address} placeholder={trip.end_address ?? 'Adress'} /></Field>

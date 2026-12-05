@@ -70,10 +70,12 @@ Nya resor är **Ej klassificerade**. Under *Resor → Att göra*, eller direkt p
   Varje ärende har en kort beskrivning som syns i rullgardinen, och du kan söka på beskrivningen
   (t.ex. "hotell" hittar Tillfälligt boende).
 
-  Ärenden märkta **Kund: …** fyller i *Kund / företag* åt dig när du väljer dem. Det gäller från början för
-  Kontorsarbete, Materialhantering, Utbildning och Tillfälligt boende, och kunden blir ditt eget företag, det vill
-  säga namnet under **Mer → Fordon och förare → Företag**. Tryck på ett ärende i listan för att ändra namn och
-  beskrivning, eller för att slå av och på kundifyllningen. En kund du själv har skrivit skrivs aldrig över.
+  Ett ärende kan ha en **kund** och en **anteckning**. När du väljer ärendet på en resa fylls *Kund / företag*
+  och *Anteckningar* i åt dig. Kunden skriver du fritt (t.ex. "Kunden AB"), eller så väljer du **Eget företag**
+  i listan. Då används namnet under **Mer → Fordon och förare → Företag**. Från början har Kontorsarbete,
+  Materialhantering, Utbildning och Tillfälligt boende eget företag som kund.
+  Tryck på ett ärende i listan för att ändra namn, beskrivning, kund och anteckning. Kund och anteckning
+  som du själv har skrivit på resan skrivs aldrig över.
 
 Tjänsteresor som klassats med svep, knapp eller notis men saknar syfte eller kund markeras **Saknar syfte/kund**.
 De ligger kvar under *Att göra* tills de är kompletta, och Rapporter varnar om dem. Skatteverket vill för varje

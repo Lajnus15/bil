@@ -447,3 +447,5 @@ def test_vehicle_purposes_and_old_backup(client, cfg):
     assert len(rows) > 2000
     r = client.put("/api/vehicle", json={"changes": {"purposes": rows}})
     assert r.status_code == 200 and r.json()["vehicle"]["purposes"].split("\n")[1].split("\t") == ["Ärende 1", "En ganska lång beskrivning av ärendet nummer 1", "@företag"]
+    r = client.put("/api/vehicle", json={"changes": {"purposes": "Installation\tHos kund\tKunden AB\tTa med verktygslåda"}})
+    assert r.json()["vehicle"]["purposes"].split("\t") == ["Installation", "Hos kund", "Kunden AB", "Ta med verktygslåda"]
