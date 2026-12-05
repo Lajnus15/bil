@@ -110,7 +110,6 @@ export function TripCard({ trip, quick = true, onOpen }: {
               <Badge c={t.classification} />
               {t.customer && <span class="tc-sub">{t.customer}</span>}
               {!t.customer && t.purpose && <span class="tc-sub">{t.purpose}</span>}
-              {t.stops?.length ? <span class="tc-sub">{t.stops.length === 1 ? '1 stopp' : `${t.stops.length} stopp`}</span> : null}
               {missing.length > 0 && <span class="tc-missing"><IconAlert size={13} />{missingText(missing)}</span>}
               {hasPending(t.id) && <span class="tc-pending" title="Väntar på synk"><IconSync size={14} /></span>}
             </div>
