@@ -4,24 +4,21 @@
 import { Card, ListRow } from './ui';
 import { IconPin, IconRoute } from './icons';
 import { duration, km, place, time } from '../lib/format';
-import { discardOp, nextMergeable, outbox, rawTrips, showToast, trips } from '../lib/store';
+import { discardOp, mergeWithNext, nextMergeable, outbox, rawTrips, showToast, trips, unmergeTrip } from '../lib/store';
 import type { Trip } from '../lib/types';
 
 const secs = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 1000;
 const pendingMerges = (id: number) => outbox.value.filter((o) => o.kind === 'merge' && o.trip_id === id && o.state !== 'failed');
 
-export function MergeCard({ trip, onMerge }: { trip: Trip; onMerge: () => void }) {
+export function MergeCard({ trip, onMerge }: { trip: Trip; onMerge: () => void | Promise<unknown> }) {
   const next = nextMergeable(trip, trips.value);
   if (!next) return null;
   const stop = secs(trip.end_ts!, next.start_ts);
   function merge() {
-    const own = next!.classification !== 'unclassified' && next!.classification !== trip.classification;
-    const extra = own || next!.purpose
-      ? '\n\nNästa resa har egna uppgifter (klassning/syfte). De döljs men kommer tillbaka om du delar upp resan igen.'
-      : '';
-    if (!confirm(`Slå ihop med nästa resa? Stoppet på ${duration(stop)} blir en del av den här resan.${extra}`)) return;
-    onMerge();
-    showToast('Resorna är sammanslagna', { tone: 'ok' });
+    // Ingen fråga först: det går att ångra direkt, och att dela upp igen senare.
+    void Promise.resolve(onMerge()).then(() => showToast('Resorna är sammanslagna', {
+      tone: 'ok', action: { label: 'Ångra', run: () => void undoMerge(trip.id) },
+    }));
   }
   return (
     <Card title="Snabbt stopp?">
@@ -39,11 +36,13 @@ export function StopsCard({ trip, onSplit }: { trip: Trip; onSplit: () => void }
   const parts = trip.parts?.length ?? stops.length + 1;
   const pending = pendingMerges(trip.id);
   async function split() {
-    if (!confirm(`Dela upp i ${parts} resor igen? Varje resa får tillbaka sina egna uppgifter.`)) return;
     // Sammanslagningar som inte nått servern än tas bort ur utkorgen; redan synkade delas upp på servern.
     for (const op of pending) await discardOp(op);
     if (rawTrips.value.find((t) => t.id === trip.id)?.parts?.length) onSplit();
-    showToast('Resan är uppdelad', { tone: 'ok' });
+    showToast('Resan är uppdelad', {
+      tone: 'ok',
+      action: { label: 'Ångra', run: () => { for (let i = 0; i < parts - 1; i++) void mergeWithNext(trip.id); } },
+    });
   }
   return (
     <Card title={`Sammanslagen av ${parts} resor`}>
@@ -57,4 +56,12 @@ export function StopsCard({ trip, onSplit }: { trip: Trip; onSplit: () => void }
       <div class="buttons"><button class="btn-ghost" onClick={split}>Dela upp igen</button></div>
     </Card>
   );
+}
+
+/** Ångra en sammanslagning: ta bort den ur utkorgen om den inte skickats, annars dela upp på servern. */
+async function undoMerge(id: number) {
+  const queued = pendingMerges(id);
+  if (queued.length) { for (const op of queued) await discardOp(op); }
+  else await unmergeTrip(id);
+  showToast('Ångrat', { tone: 'info' });
 }

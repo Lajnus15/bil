@@ -5,7 +5,8 @@ import { tipText, useBaseMap } from '../lib/basemap';
 import { smoothRoute } from '../lib/smooth';
 import 'leaflet/dist/leaflet.css';
 import { TripCard } from './TripCard';
-import { km } from '../lib/format';
+import { dayKey, km } from '../lib/format';
+import { haptic } from '../lib/haptics';
 import { currentPlaces } from '../lib/places';
 import { routeCache, routeKey } from '../lib/store';
 import type { Trip } from '../lib/types';
@@ -26,6 +27,16 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
   const layer = useRef<L.LayerGroup | null>(null);
   const lines = useRef(new Map<number, L.Polyline>());
   const [sel, setSel] = useState<number | null>(null);
+  // Telefonen: listan ligger som ett ark över kartan (datorn har listan bredvid).
+  const sheet = !fill;
+  const [snap, setSnap] = useState<Snap>('peek');
+  const sheetH = useRef(0);
+  const fromList = useRef(false);
+  const select = (id: number | null, viaList = false) => {
+    fromList.current = viaList;
+    setSel(id);
+    if (id != null && !viaList && snap === 'peek') setSnap('half');
+  };
   const [height, setHeight] = useState(420);
   // Vilka resor kartan senast zoomades in på. Uppdateringar i bakgrunden (synk, nya rutter) ritar om
   // linjerna men flyttar inte kartan – bara ett nytt urval av resor gör det.
@@ -50,7 +61,7 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     const m = L.map(el.current, { zoomControl: false, attributionControl: false });
     L.control.attribution({ position: 'topright', prefix: false }).addTo(m);
     m.setView([62, 15], 5);
-    m.on('click', () => setSel(null));
+    m.on('click', () => select(null));
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
     return () => { m.remove(); map.current = null; };
@@ -78,8 +89,8 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
       const color = css(TONE[t.classification] ?? '--muted');
       const line = L.polyline(pts, { color, weight: 4, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(g);
       // Bredare osynlig linje som träffyta för fingret.
-      L.polyline(pts, { color, weight: 22, opacity: 0 }).on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(t.id); }).addTo(g);
-      line.on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(t.id); });
+      L.polyline(pts, { color, weight: 22, opacity: 0 }).on('click', (e) => { L.DomEvent.stopPropagation(e); select(t.id); }).addTo(g);
+      line.on('click', (e) => { L.DomEvent.stopPropagation(e); select(t.id); });
       for (const [a, b, c, d] of r?.gaps ?? t.gaps ?? []) {
         L.polyline([[a, b], [c, d]], { color: '#2a2a2a', weight: 6, opacity: 1 }).addTo(g);
         L.polyline([[a, b], [c, d]], { color, weight: 3, dashArray: '2 8', lineCap: 'round' }).addTo(g);
@@ -90,7 +101,7 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     const ids = trips.map((t) => t.id).join(',');
     if (all.length && ids !== fitted.current) {
       fitted.current = ids;
-      m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [24, 96], paddingBottomRight: [24, 120], maxZoom: 15 });
+      m.fitBounds(L.latLngBounds(all), { paddingTopLeft: [24, 96], paddingBottomRight: [24, sheet ? 140 : 120], maxZoom: 15 });
     }
   }, [trips, routeCache.value]);
 
@@ -103,8 +114,17 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
     }
   }, [active, trips, routeCache.value]);
 
+  // Vald i listan: zooma till resan, ovanför arket.
+  useEffect(() => {
+    const m = map.current, line = sel != null ? lines.current.get(sel) : null;
+    if (!m || !line || !fromList.current) return;
+    m.flyToBounds(line.getBounds(), { paddingTopLeft: [32, 90], paddingBottomRight: [32, sheetH.current + 24], maxZoom: 16,
+      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.6 });
+  }, [sel]);
+
   const total = trips.reduce((a, t) => a + t.distance_km, 0);
   const selected = trips.find((t) => t.id === sel);
+  const summary = `${trips.length} ${trips.length === 1 ? 'resa' : 'resor'} · ${km(total)}`;
   return (
     <div class={`trips-map dark-tiles ${fill ? 'fill' : ''}`} style={fill ? undefined : { height: `${height}px` }}>
       <div ref={el} class="trips-map-canvas" />
@@ -116,10 +136,112 @@ export function TripsMap({ trips, filter, filters, onFilter, fill = false, highl
             ))}
           </div>
         )}
-        <div class="map-summary">{trips.length} {trips.length === 1 ? 'resa' : 'resor'} · {km(total)}</div>
+        {!sheet && <div class="map-summary">{summary}</div>}
       </div>
-      {selected && <div class="map-selected"><TripCard trip={selected} quick={false} /></div>}
+      {!sheet && selected && <div class="map-selected"><TripCard trip={selected} quick={false} /></div>}
+      {sheet && trips.length > 0 && (
+        <TripSheet trips={trips} summary={summary} snap={snap} onSnap={setSnap} sel={sel} heightRef={sheetH}
+          onPick={(id) => { if (id === sel) location.hash = `#/trips/${id}`; else select(id, true); }} />
+      )}
       {trips.length === 0 && <div class="map-empty">Inga resor för vald period.</div>}
+    </div>
+  );
+}
+
+type Snap = 'peek' | 'half' | 'full';
+const PEEK = 84;
+
+/** Lista över resorna som ett ark över kartan. Dra i handtaget (eller tryck) för att visa mer eller mindre.
+ *  Tryck på en resa: den markeras och kartan zoomar dit. Tryck igen: öppna resan. */
+function TripSheet({ trips, summary, snap, onSnap, sel, onPick, heightRef }: {
+  trips: Trip[]; summary: string; snap: Snap; onSnap: (s: Snap) => void; sel: number | null;
+  onPick: (id: number) => void; heightRef: { current: number };
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; h: number; moved: boolean } | null>(null);
+  const [dragH, setDragH] = useState<number | null>(null);
+  const [box, setBox] = useState(600);
+
+  useEffect(() => {
+    const parent = el.current?.parentElement;
+    if (!parent) return;
+    const ro = new ResizeObserver(() => setBox(parent.clientHeight));
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, []);
+  const heights: Record<Snap, number> = { peek: PEEK, half: Math.round(box * 0.46), full: Math.max(PEEK, box - 64) };
+  const h = dragH ?? heights[snap];
+  heightRef.current = h;
+
+  // Vald på kartan: visa resan i listan.
+  useEffect(() => {
+    if (sel == null) return;
+    const row = body.current?.querySelector(`[data-trip-id="${sel}"]`);
+    row?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [sel, snap]);
+
+  const onDown = (e: PointerEvent) => {
+    drag.current = { y: e.clientY, h, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dy = d.y - e.clientY;
+    if (Math.abs(dy) > 4) d.moved = true;
+    if (d.moved) setDragH(Math.max(PEEK - 20, Math.min(heights.full + 20, d.h + dy)));
+  };
+  const onUp = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    let next: Snap;
+    if (!d.moved) next = snap === 'peek' ? 'half' : 'peek';              // tryck: växla
+    else {
+      const cur = d.h + (d.y - e.clientY);
+      // Närmaste läge; ett tydligt drag tar nästa läge åt det hållet.
+      const order: Snap[] = ['peek', 'half', 'full'];
+      next = order.reduce((a, b) => Math.abs(heights[b] - cur) < Math.abs(heights[a] - cur) ? b : a);
+      if (next === snap && Math.abs(cur - d.h) > 40) {
+        const i = order.indexOf(snap) + (cur > d.h ? 1 : -1);
+        next = order[Math.max(0, Math.min(2, i))];
+      }
+    }
+    setDragH(null);
+    if (next !== snap) haptic(6);
+    onSnap(next);
+  };
+
+  const groups: [string, Trip[]][] = [];
+  for (const t of trips) {
+    const k = dayKey(t.start_ts);
+    if (groups.length && groups[groups.length - 1][0] === k) groups[groups.length - 1][1].push(t);
+    else groups.push([k, [t]]);
+  }
+  const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' });
+
+  return (
+    <div ref={el} class={`tsheet ${dragH != null ? 'dragging' : ''} snap-${snap}`} style={{ height: `${h}px` }}>
+      <div class="tsheet-head" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+        role="button" tabIndex={0} aria-expanded={snap !== 'peek'} aria-label={`${summary}. Visa ${snap === 'peek' ? 'listan' : 'mindre'}`}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSnap(snap === 'peek' ? 'half' : 'peek'); } }}>
+        <span class="sheet-grip" />
+        <span class="tsheet-summary">{summary}</span>
+      </div>
+      <div class="tsheet-body" ref={body} inert={snap === 'peek' ? true : undefined}>
+        {groups.map(([k, ts]) => (
+          <section key={k}>
+            <h3 class="tsheet-day"><span>{fmtDay(ts[0].start_ts)}</span><span>{km(ts.reduce((a, t) => a + t.distance_km, 0))}</span></h3>
+            {ts.map((t) => (
+              <div key={t.id} class={`tsheet-row ${t.id === sel ? 'on' : ''}`}>
+                <TripCard trip={t} quick={false} onOpen={() => onPick(t.id)} />
+                {t.id === sel && <a class="tsheet-open" href={`#/trips/${t.id}`}>Öppna resan →</a>}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

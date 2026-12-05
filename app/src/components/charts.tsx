@@ -50,15 +50,20 @@ function topRounded(x: number, y: number, w: number, h: number, r: number) {
 }
 
 /** Staplat stapeldiagram per månad (km), med tryck/hover-tooltip. */
-export function MonthBars({ months, highlight }: { months: (Split & { month: number })[]; highlight?: number }) {
+export function MonthBars({ months, highlight, onOpen }: {
+  months: (Split & { month: number })[]; highlight?: number;
+  /** Tryck på en månad visar en länk till månadens resor. */
+  onOpen?: (month: number) => void;
+}) {
   const [sel, setSel] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
   const totals = months.map((m) => m.business + m.private + m.unclassified);
   const max = niceMax(Math.max(...totals, 1));
   const plotH = H - PAD_B - PAD_T;
   const colW = (W - PAD_L - PAD_R) / 12;
   const barW = Math.min(16, colW - 8);
   const y = (v: number) => PAD_T + plotH - (v / max) * plotH;
-  const active = sel ?? null;
+  const active = sel ?? picked;
   const am = active != null ? months[active] : null;
 
   return (
@@ -82,7 +87,7 @@ export function MonthBars({ months, highlight }: { months: (Split & { month: num
             let acc = 0;
             const segs = SERIES.map(([k]) => ({ k, v: m[k] })).filter((s) => s.v > 0);
             return (
-              <g key={m.month} class={`col ${active === i ? 'on' : ''} ${active != null && active !== i ? 'dim' : ''}`}>
+              <g key={m.month} class={`col ${active === i ? 'on' : ''} ${active != null && active !== i ? 'dim' : ''}`} style={{ '--i': i }}>
                 {segs.map((s, j) => {
                   const y0 = y(acc), y1 = y(acc + s.v);
                   acc += s.v;
@@ -97,7 +102,8 @@ export function MonthBars({ months, highlight }: { months: (Split & { month: num
                   {MONTHS[m.month - 1][0].toUpperCase()}
                 </text>
                 <rect x={PAD_L + colW * i} y={0} width={colW} height={H} fill="transparent"
-                  onPointerEnter={() => setSel(i)} onPointerDown={() => setSel(i)} />
+                  onPointerEnter={(e) => { if (e.pointerType === 'mouse') setSel(i); }}
+                  onClick={() => { setPicked(picked === i ? null : i); setSel(null); }} />
               </g>
             );
           })}
@@ -111,6 +117,11 @@ export function MonthBars({ months, highlight }: { months: (Split & { month: num
           </div>
         )}
       </div>
+      {onOpen && picked != null && (
+        <button class="chart-open reveal" onClick={() => onOpen(months[picked].month)}>
+          Visa resorna i {MONTHS[months[picked].month - 1]} →
+        </button>
+      )}
       <details class="table-view">
         <summary>Visa som tabell</summary>
         <table class="table">

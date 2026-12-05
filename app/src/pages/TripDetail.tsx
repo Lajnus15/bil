@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Badge, Card, Empty, Field, ListRow, StatusPill } from '../components/ui';
 import { RouteMap } from '../components/RouteMap';
+import { Playback, type PlayPoint } from '../components/Playback';
 import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconToll, IconUser } from '../components/icons';
 import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
 import { estimateOdometers } from '../lib/odometer';
@@ -78,6 +79,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   const [form, setForm] = useState<Form | null>(null);
   const [reason, setReason] = useState('');
   const purposeRef = useRef<HTMLInputElement>(null);
+  const [cursor, setCursor] = useState<PlayPoint | null>(null);
   const trip = cached ? withPending(cached, outbox.value) : undefined;
 
   // Historik från den lokala kopian av ändringsloggen + egna ändringar som väntar på synk.
@@ -174,7 +176,8 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   return (
     <div class="page detail">
       <div class="detail-map">
-        <RouteMap route={trip.route ?? trip.route_preview} gaps={trip.gaps} stops={trip.stops} start={trip.start} end={trip.end} />
+        <RouteMap route={trip.route ?? trip.route_preview} gaps={trip.gaps} stops={trip.stops} start={trip.start} end={trip.end}
+          tolls={trip.tolls} cursor={cursor} />
         <div class="detail-top">
           <a class="icon-btn glass" href="#/trips" aria-label="Tillbaka"><IconChevronLeft /></a>
           <StatusPill />
@@ -202,6 +205,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           <div class="tile"><IconSpeed size={18} /><strong>{num0(trip.avg_speed_kmh)}<small> km/h</small></strong><span>Snitt · max {num0(trip.max_speed_kmh)}</span></div>
         </div>
         {trip.gap_distance_km > 0.05 && <p class="muted small center">{km(trip.gap_distance_km)} kördes utan GPS-täckning (t.ex. tunnel) – streckat på kartan.</p>}
+        {trip.status === 'closed' && <Playback trip={trip} onCursor={setCursor} />}
         {trip.walk_m ? <p class="muted small center">Avslutad vid bilen – promenaden därifrån ({Math.round(trip.walk_m)} m) räknas inte.</p> : null}
 
         <TollCard trip={trip} />

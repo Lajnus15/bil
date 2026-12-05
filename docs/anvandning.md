@@ -29,6 +29,9 @@ den. På datorn finns menyn i stället som en sidomeny till vänster.
 Översikten visar månadens körning med fördelningen tjänst och privat, resor som behöver klassificeras, ett
 diagram över året och status för beaconen, servern och säkerhetskopian.
 
+Tryck på en månad i diagrammet för att se dess siffror, och på **Visa resorna i …** för att gå till månadens resor.
+Under körning visar översikten **Pågående resa** med sträcka och tid som räknas upp medan du kör.
+
 Uppe till höger syns anslutningen:
 
 | | |
@@ -52,6 +55,9 @@ Nya resor är **Ej klassificerade**. Under *Resor → Att göra*, eller direkt p
   **syfte/ärende** (krävs av Skatteverket), **kund/företag**, **besöksadress** och eventuell **kontaktperson**.
 
 Råkade du välja fel? Tryck **Ångra** i rutan som visas längst ner.
+
+Svepet fungerar på alla avslutade resor i listan, även klassade: svep en privatresa åt höger för att göra den till
+tjänst, och tvärtom. Telefonen vibrerar kort när svepet är tillräckligt långt.
 
 **Förslag.** När du har kört samma sträcka förut (mellan samma platser, åt något håll) föreslår appen hur resan
 ska klassas: *Förslag: Tjänst · Acme AB – 5 av 5 liknande resor var tjänsteresor*. Tryck **Godkänn** så sparas
@@ -80,12 +86,16 @@ Servern delar en resa när bilen stått still i mer än 5 minuter. Var det bara 
 tankning, kan du slå ihop resorna:
 
 1. Öppna den första resan. Startade nästa resa inom 2 timmar visas kortet **Snabbt stopp?**.
-2. Tryck **Slå ihop med nästa resa**. Upprepa för fler stopp.
+2. Tryck **Slå ihop med nästa resa**. Upprepa för fler stopp. Ångrar du dig, tryck **Ångra** i rutan längst ner.
 
 Den sammanslagna resan visar total sträcka och körtid, och stoppen listas och syns på kartan. Klassning och syfte
 gäller hela resan. **Dela upp igen** återställer resorna med sina egna uppgifter. Båda ändringarna syns i
 ändringshistoriken. Det fungerar även utan nät: ändringen syns direkt i telefonen och skickas till servern vid nästa
 synk.
+
+**Spela upp resan.** Under resans siffror finns **Spela upp resan**. En punkt följer rutten på kartan medan klockslag
+och fart visas; dra i reglaget för att gå till en viss tidpunkt. Passerade betalstationer för trängselskatt syns på
+kartan med belopp. Uppspelningen hämtar resans GPS-punkter från servern och kräver därför kontakt med den.
 
 **Tunnlar och GPS-tapp.** Tappar GPS:en kontakten under körning, till exempel i en tunnel eller ett garage, fortsätter
 resan. Sträckan utan GPS räknas fågelvägen och ritas streckad på kartan.
@@ -100,7 +110,9 @@ Resans sida visar det: *Avslutad vid bilen – promenaden därifrån (142 m) rä
 eller **Eget** (två datum). Filtret *Alla / Att göra / Tjänst / Privat* gäller båda vyerna.
 
 Kartan visar alla resor i perioden i sina färger: blått för tjänst, grönt för privat och orange för oklassificerat.
-Tryck på en linje för att se resan och öppna den. Sparade platser visas som små prickar. Rutterna sparas i
+Resorna listas i ett ark längst ner. Dra i handtaget (eller tryck på det) för att visa mer eller mindre av listan.
+Tryck på en resa i listan så markeras den och kartan zoomar dit; tryck igen eller på **Öppna resan** för att öppna
+den. Trycker du på en linje på kartan visas resan i listan. Sparade platser visas som små prickar. Rutterna sparas i
 telefonen, så kartan fungerar utan kontakt med servern. Kartbilderna kräver mobildata första gången. Utan nät
 visar resekorten en tecknad rutt i stället för kartbilden.
 

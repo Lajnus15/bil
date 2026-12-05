@@ -75,6 +75,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Kort vibration som kvittens när en resa klassas med ett svep. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Plats: telefonen loggar körningarna med sin GPS när beaconen i bilen syns. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

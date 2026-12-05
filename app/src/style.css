@@ -188,6 +188,18 @@ html.scrolled .status-scrim {
 .all-done { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: var(--r-card); background: var(--private-soft); color: var(--ok); font-weight: 600; }
 .all-done-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--c-private); color: #fff; }
 .live { display: inline-flex; align-items: center; gap: 8px; }
+.live-card { display: block; background: var(--surface); border-radius: var(--r-card); padding: 16px 18px; box-shadow: var(--shadow);
+  color: inherit; text-decoration: none; position: relative; overflow: hidden; }
+.live-card::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: linear-gradient(90deg, transparent, var(--ok), transparent); background-size: 50% 100%; background-repeat: no-repeat;
+  animation: live-sweep 2.4s linear infinite; }
+@keyframes live-sweep { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+.live-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.live-stats { display: flex; gap: 28px; margin: 10px 0 6px; }
+.live-stats div { display: flex; align-items: baseline; gap: 6px; }
+.live-stats strong { font-size: 1.9rem; font-weight: 760; letter-spacing: -0.02em; }
+.live-stats span { color: var(--muted); font-weight: 600; }
+.tabular { font-variant-numeric: tabular-nums; }
 .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); animation: pulse 1.8s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 9px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 
@@ -216,6 +228,13 @@ html.scrolled .status-scrim {
 .chart-svg .axis { fill: var(--muted); font-size: 9.5px; font-family: inherit; }
 .chart-svg .axis-strong { fill: var(--text); font-weight: 700; }
 .chart-svg .col { transition: opacity 0.15s; }
+/* Staplarna växer upp en i taget när diagrammet visas. */
+.chart-svg .col path, .chart-svg .col rect:not([fill]) { transform-box: fill-box; transform-origin: 50% 100%;
+  animation: bar-grow 0.55s var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }
+@keyframes bar-grow { from { transform: scaleY(0); } }
+.chart-svg .col rect[fill] { cursor: pointer; }
+.chart-open { display: block; margin: 8px 0 0 auto; border: 0; background: none; padding: 6px 2px; font: inherit; font-weight: 650;
+  font-size: var(--fs-sm); color: var(--primary); cursor: pointer; }
 .chart-svg .col.dim { opacity: 0.35; }
 .tip {
   position: absolute; top: -6px; transform: translate(-50%, -100%); pointer-events: none; z-index: 2;
@@ -615,6 +634,18 @@ body:has(.login) { padding-bottom: 0; }
   html[data-nav='forward'] ::view-transition-new(page) { animation-name: vt-in-right; }
   html[data-nav='back'] ::view-transition-new(page) { animation-name: vt-in-left; }
 }
+@supports (view-transition-name: none) {
+  ::view-transition-group(trip-hero) { animation-duration: 0.38s; animation-timing-function: var(--ease); z-index: 2; }
+  ::view-transition-old(trip-hero), ::view-transition-new(trip-hero) { height: 100%; width: 100%; object-fit: cover; overflow: clip; }
+  ::view-transition-old(trip-hero) { animation: 0.2s ease-out both vt-out; }
+  ::view-transition-new(trip-hero) { animation: 0.3s var(--ease) both fade-in; }
+}
+/* Listor glider in, ett kort i taget (bara när de visas första gången). */
+.view .stack > * { animation: view-in 0.32s var(--ease) backwards; }
+.view .stack > :nth-child(2) { animation-delay: 30ms; }
+.view .stack > :nth-child(3) { animation-delay: 60ms; }
+.view .stack > :nth-child(4) { animation-delay: 90ms; }
+.view .stack > :nth-child(n+5) { animation-delay: 120ms; }
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes vt-in-right { from { opacity: 0; transform: translateX(28px); } }
@@ -754,6 +785,37 @@ input[type=range]:focus { box-shadow: none; }
 .range-bar-label.open .range-bar-chev { transform: rotate(-90deg); }
 .map-selected { position: absolute; z-index: 600; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + var(--sab) + 20px); animation: view-in 0.2s var(--ease); }
 .map-selected .tc-shell { box-shadow: var(--shadow-lg); }
+/* Spela upp resan */
+.playback-start { display: block; margin: 4px auto 0; }
+.playback { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--r-card); padding: 12px 14px; box-shadow: var(--shadow); }
+.play-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: var(--primary); color: var(--on-primary); transition: transform 0.15s var(--ease); }
+.play-btn:active { transform: scale(0.92); }
+.playback-track { flex: 1; min-width: 0; }
+.playback-track input[type=range] { width: 100%; accent-color: var(--primary); margin: 0; }
+.playback-read { display: flex; justify-content: space-between; font-size: var(--fs-sm); color: var(--muted); margin-top: 2px; }
+.playback-read strong { color: var(--text); }
+.toll-pin { display: inline-block; padding: 2px 7px; border-radius: 999px; background: #e8a33d; color: #1b1206; font-size: 11px; font-weight: 750;
+  white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); border: 2px solid #fff; }
+.car-dot { filter: drop-shadow(0 0 6px rgba(91, 155, 255, 0.9)); }
+
+/* Resorna som ett ark över kartan (telefonen) */
+.tsheet { position: absolute; z-index: 650; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+  background: var(--surface); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+  transition: height 0.32s var(--ease); padding-bottom: calc(var(--tabbar-h) + var(--sab)); }
+.tsheet.dragging { transition: none; }
+.tsheet-head { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 16px 12px;
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.tsheet-head .sheet-grip { margin: 4px auto 6px; }
+.tsheet-summary { font-weight: 700; font-size: var(--fs-md); }
+.tsheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 16px; }
+.tsheet.snap-peek .tsheet-body { overflow: hidden; }
+.tsheet-day { display: flex; justify-content: space-between; margin: 10px 4px 6px; font-size: var(--fs-sm); font-weight: 650;
+  color: var(--muted); text-transform: capitalize; }
+.tsheet-row { margin-bottom: 8px; border-radius: var(--r-card); transition: box-shadow 0.2s var(--ease); }
+.tsheet-row.on .tc-shell { box-shadow: var(--shadow), 0 0 0 2px var(--primary); }
+.tsheet-open { display: block; text-align: right; padding: 6px 8px 0; font-weight: 650; font-size: var(--fs-sm); color: var(--primary); text-decoration: none;
+  animation: reveal 0.2s var(--ease); }
 .map-empty { position: absolute; z-index: 500; inset: auto 0 45% 0; text-align: center; color: var(--muted); font-weight: 600; }
 .map-credit { text-align: center; color: var(--muted); font-size: var(--fs-xs); margin: 18px 0 0; }
 .gps-rate { padding: 12px 6px 4px; border-bottom: 1px solid var(--line); }

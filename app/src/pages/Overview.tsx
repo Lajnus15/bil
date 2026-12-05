@@ -1,4 +1,5 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import type { Trip } from '../lib/types';
 import { Card, CountUp, PageHeader, Skeleton, SyncedLine, useWide } from '../components/ui';
 import { checkUpdates, UpdateBanner, updatesAvailable } from '../components/Updates';
 import { ListRow } from '../components/ui';
@@ -7,7 +8,7 @@ import { isNative } from '../lib/native';
 import { MonthBars, SplitBar } from '../components/charts';
 import { TripCard } from '../components/TripCard';
 import { IconCheck, IconShield, IconCar, IconGlobe } from '../components/icons';
-import { ago, backupTime, dateTime, km, kr, MONTHS, periodBounds } from '../lib/format';
+import { ago, backupTime, dateTime, km, kr, MONTHS, periodBounds, place, time } from '../lib/format';
 import { lastSync, odometerReadings, online, status, trips, withPending } from '../lib/store';
 import { summarize } from '../lib/summary';
 import { beaconStatus, fixProblem, refreshBeacon, seriousProblems } from '../lib/beacon';
@@ -63,6 +64,30 @@ function OdometerReminder() {
         <ListRow icon={<IconGauge size={18} />} tone="warn" label={text} value="Tryck för att ange under Mätare" href="#/odometer" />
       </div>
     </Card>
+  );
+}
+
+/** Pågående resa i realtid: tiden tickar varje sekund, sträckan från telefonens loggning (eller servern). */
+function LiveTrip({ trip }: { trip: Trip }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const drive = isNative && beaconStatus.value?.mode === 'drive' ? beaconStatus.value.drive : undefined;
+  const start = drive?.start || new Date(trip.start_ts).getTime();
+  const dist = drive ? drive.distanceM / 1000 : trip.distance_km;
+  const s = Math.max(0, Math.floor((now - start) / 1000));
+  const clock = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  return (
+    <a class="live-card" href={`#/trips/${trip.id}`}>
+      <div class="live-head"><span class="live"><span class="live-dot" />Pågående resa</span><span class="muted small">sedan {time(trip.start_ts)}</span></div>
+      <div class="live-stats">
+        <div><strong><CountUp value={dist} format={(v) => nf1.format(v)} /></strong><span>km</span></div>
+        <div><strong class="tabular">{clock}</strong><span>tid</span></div>
+      </div>
+      <div class="live-from muted small">Från {place(trip.start_address, trip.start)}</div>
+    </a>
   );
 }
 
@@ -130,11 +155,7 @@ export function Overview() {
           <LoggingWarning />
           <OdometerReminder />
 
-          {current && (
-            <Card title={<span class="live"><span class="live-dot" />Pågående resa</span>}>
-              <TripCard trip={current} quick={false} />
-            </Card>
-          )}
+          {current && <LiveTrip trip={current} />}
 
           {unclassified.length > 0 ? (
             <Card title={`Att klassificera`} actions={<a class="chip-link" href="#/trips?filter=unclassified">{unclassified.length} st</a>}>
@@ -150,7 +171,11 @@ export function Overview() {
 
           </div><div class="dash-side">
           <Card title={`År ${year}`} actions={<span class="card-total">{km(ySum.total_km)}</span>}>
-            <MonthBars months={months} highlight={month} />
+            <MonthBars months={months} highlight={month} onOpen={(m) => {
+              const mm = String(m).padStart(2, '0'), last = new Date(year, m, 0).getDate();
+              try { sessionStorage.setItem('korjournal.trips.range', JSON.stringify({ kind: 'month', from: `${year}-${mm}-01`, to: `${year}-${mm}-${last}` })); } catch { /* privat läge */ }
+              location.hash = '#/trips';
+            }} />
             {ySum.total_toll > 0 && (
               <p class="muted small">Trängselskatt {kr(ySum.total_toll)} i år, varav {kr(ySum.business_toll)} i tjänsten.</p>
             )}

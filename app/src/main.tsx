@@ -29,6 +29,18 @@ addEventListener('scroll', () => {
 }, { passive: true });
 
 function routeOf(h: string) { return (h || '#/').slice(1).split('?')[0]; }
+const tripOf = (h: string) => routeOf(h).match(/^\/trips\/(\d+)$/)?.[1] ?? null;
+
+/** Resekortet "växer" in i resans sida (och tillbaka): samma namn på kortet och sidans karta under övergången. */
+const HERO = 'trip-hero';
+function heroEl(id: string | null, detail: boolean): HTMLElement | null {
+  if (!id) return null;
+  if (detail) return document.querySelector<HTMLElement>('.detail-map');
+  // Bara ett kort som syns på skärmen (annars blir övergången ett hopp från ingenstans).
+  const el = document.querySelector<HTMLElement>(`.view .tc-shell[data-trip-id="${id}"]`);
+  const r = el?.getBoundingClientRect();
+  return el && r && r.bottom > 0 && r.top < innerHeight ? el : null;
+}
 
 /** Hash-router med mjuka sidbyten (View Transitions där webbläsaren stöder det). */
 function useHash() {
@@ -40,12 +52,27 @@ function useHash() {
       const depth = (h: string) => { const r = routeOf(h); return /^\/(trips|places)\/(\d+|new)/.test(r) ? 3 : r === '/places' ? 2 : r === '/settings' ? 1.5 : 1; };
       const dir = depth(next) > depth(prev) ? 'forward' : depth(next) < depth(prev) ? 'back' : 'tab';
       document.documentElement.dataset.nav = dir;
+      const old = prev;
       prev = next;
       const doc = document as any;
+      const from = tripOf(old), to = tripOf(next);
       const apply = () => { setHash(next); window.scrollTo(0, 0); };
       if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // Lista → resa: kortet blir sidans karta. Resa → lista: kartan blir kortet igen.
+        const named: HTMLElement[] = [];
+        const name = (el: HTMLElement | null) => { if (el) { el.style.viewTransitionName = HERO; named.push(el); } };
+        const open = !from && to, close = from && !to;
+        const before = open ? heroEl(to, false) : close ? heroEl(from, true) : null;
+        name(before);
+        const t = doc.startViewTransition(async () => {
+          for (const el of named.splice(0)) el.style.viewTransitionName = '';
+          apply();
+          if (!before) return;
+          await new Promise((r) => setTimeout(r, 40));   // låt Preact rita den nya sidan
+          name(open ? heroEl(to, true) : heroEl(from, false));
+        });
+        t.finished?.finally?.(() => { for (const el of named) el.style.viewTransitionName = ''; });
         // Snabba sidbyten avbryter föregående övergång – det är förväntat och ska inte ge fel.
-        const t = doc.startViewTransition(apply);
         for (const pr of [t.ready, t.finished, t.updateCallbackDone]) pr?.catch?.(() => undefined);
       }
       else apply();

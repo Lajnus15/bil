@@ -5,14 +5,20 @@ import { acceptSuggestion, hasPending, quickClassify, suggestionFor, withPending
 import { RouteThumb } from './RouteThumb';
 import { Badge } from './ui';
 import { IconBriefcase, IconCheck, IconSync, IconUser } from './icons';
+import { haptic } from '../lib/haptics';
 
 const THRESHOLD = 80;
 
-/** Resekort med ruttminiatyr. Oklassificerade resor kan klassificeras direkt med knappar
- * eller genom att svepa: höger = tjänst, vänster = privat. */
-export function TripCard({ trip, quick = true }: { trip: Trip; quick?: boolean }) {
+/** Resekort med ruttminiatyr. Oklassificerade resor kan klassificeras direkt med knappar.
+ * Alla avslutade resor kan klassas (om) genom att svepa: höger = tjänst, vänster = privat. Kan ångras. */
+export function TripCard({ trip, quick = true, onOpen }: {
+  trip: Trip; quick?: boolean;
+  /** Tryck på kortet gör detta i stället för att öppna resan (t.ex. markera den på kartan). */
+  onOpen?: () => void;
+}) {
   const t = withPending(trip);
   const canQuick = quick && t.status === 'closed' && t.classification === 'unclassified';
+  const canSwipe = quick && t.status === 'closed';
   const [dx, setDx] = useState(0);
   const [leaving, setLeaving] = useState<null | 'business' | 'private'>(null);
   const start = useRef<{ x: number; y: number; id: number; locked: boolean | null } | null>(null);
@@ -30,16 +36,18 @@ export function TripCard({ trip, quick = true }: { trip: Trip; quick?: boolean }
   }
 
   async function classify(c: 'business' | 'private') {
+    if (c === t.classification) { setDx(0); return; }
+    haptic(18);
     setLeaving(c);
     await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220));
     await quickClassify(trip, c);
-    if (c === 'business') location.hash = `#/trips/${trip.id}?focus=purpose`;
+    if (c === 'business' && !t.purpose && !t.customer) location.hash = `#/trips/${trip.id}?focus=purpose`;
     setLeaving(null);
     setDx(0);
   }
 
   const onDown = (e: PointerEvent) => {
-    if (!canQuick) return;
+    if (!canSwipe) return;
     start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, locked: null };
     moved.current = false;
   };
@@ -51,7 +59,14 @@ export function TripCard({ trip, quick = true }: { trip: Trip; quick?: boolean }
       s.locked = Math.abs(ddx) > Math.abs(ddy);
       if (s.locked) (e.currentTarget as HTMLElement).setPointerCapture(s.id);
     }
-    if (s.locked) { moved.current = true; setDx(Math.max(-140, Math.min(140, ddx))); }
+    if (s.locked) {
+      moved.current = true;
+      // Åt samma håll som resan redan är klassad: bara ett litet motstånd, inget val.
+      const same = (ddx > 0 && t.classification === 'business') || (ddx < 0 && t.classification === 'private');
+      const next = same ? ddx / 6 : Math.max(-140, Math.min(140, ddx));
+      if ((Math.abs(next) > THRESHOLD) !== (Math.abs(dx) > THRESHOLD)) haptic(8);   // passerar gränsen
+      setDx(next);
+    }
   };
   const onUp = () => {
     const s = start.current;
@@ -62,22 +77,23 @@ export function TripCard({ trip, quick = true }: { trip: Trip; quick?: boolean }
     else setDx(0);
   };
 
-  const reveal = dx > 0 ? 'business' : dx < 0 ? 'private' : null;
+  const reveal = dx > 0 && t.classification !== 'business' ? 'business' : dx < 0 && t.classification !== 'private' ? 'private' : null;
   const armed = Math.abs(dx) > THRESHOLD;
 
   return (
     <div class={`trip-card-wrap ${leaving ? `leaving leaving-${leaving}` : ''}`}>
-      {canQuick && reveal && (
+      {canSwipe && reveal && (
         <div class={`swipe-bg swipe-${reveal} ${armed ? 'armed' : ''}`} aria-hidden="true">
           {reveal === 'business'
             ? <span><IconBriefcase size={20} /> Tjänst</span>
             : <span class="right">Privat <IconUser size={20} /></span>}
         </div>
       )}
-      <div class="tc-shell" style={dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : undefined}
+      <div class="tc-shell" data-trip-id={t.id} style={dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : undefined}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
         onClickCapture={(e) => { if (moved.current) { e.preventDefault(); e.stopPropagation(); moved.current = false; } }}>
-      <a class="trip-card" href={`#/trips/${t.id}`}>
+      <a class="trip-card" href={`#/trips/${t.id}`} draggable={false}
+        onClick={onOpen ? (e) => { e.preventDefault(); onOpen(); } : undefined}>
         <RouteThumb route={t.route_preview ?? t.route} tone={t.classification} />
         <div class="tc-body">
           <div class="tc-top">
