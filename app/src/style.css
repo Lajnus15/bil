@@ -871,8 +871,13 @@ input[type=range]:focus { box-shadow: none; }
   .cols > .card, .cols > section { display: block; }
 
   /* Resor: lista till vänster, karta till höger (följer med vid scroll) */
-  .trips-split { display: grid; grid-template-columns: clamp(350px, 32vw, 480px) minmax(0, 1fr); gap: 24px; align-items: start; }
-  .trips-split-map { position: sticky; top: 20px; height: calc(100vh - 40px); display: flex; flex-direction: column; }
+  /* Kartan fyller höjden under rubriken och står still; bara listan scrollar. */
+  body:has(.view > .page > .trips-split) { padding-bottom: 0; overflow: hidden; }
+  .page:has(> .trips-split) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 24px; }
+  .trips-split { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(350px, 32vw, 480px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr); gap: 24px; align-items: stretch; }
+  .trips-split-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 8px 2px; margin: 0 -6px 0 -2px; scrollbar-gutter: stable; }
+  .trips-split-map { position: relative; min-height: 0; display: flex; flex-direction: column; }
   .trips-split-map .trips-map.fill { flex: 1; height: auto; margin: 0; border-radius: var(--r-card); box-shadow: var(--shadow); }
   .trips-split-map .map-credit { margin: 6px 0 0; }
   .trips-split .day-h { top: 0; }
