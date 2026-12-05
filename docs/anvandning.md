@@ -16,6 +16,12 @@ beaconen i bilen (se [kom igång](telefon.md)). Det enda du gör
 - [Uppdateringar](#uppdateringar)
 - [Säkerhetskopia](#säkerhetskopia)
 
+## Menyn
+
+Tryck på menyknappen (☰) uppe till vänster för att byta mellan **Översikt**, **Resor**, **Mätare**,
+**Rapporter** och **Mer**. Menyn fälls ut över sidan; tryck utanför den, på krysset eller bakåt för att stänga
+den. På datorn finns menyn i stället som en sidomeny till vänster.
+
 ## Översikt
 
 <img src="images/oversikt.png" width="260" align="right" alt="Översikt">
@@ -118,7 +124,7 @@ Du kan också öppna en resa och trycka **Spara slutpunkten som plats**.
 
 ## Mätarställning
 
-Fliken **Mätare**:
+Sidan **Mätare**:
 
 - Ange mätarställningen **1 januari** och **31 december** varje år.
 - Lägg gärna in avläsningar under året, till exempel vid service.
@@ -149,7 +155,7 @@ rapporterna visar summan, uppdelad på tjänst och privat.
 
 <img src="images/rapporter.png" width="260" align="right" alt="Rapporter">
 
-Fliken **Rapporter**:
+Sidan **Rapporter**:
 
 1. Välj månad, eller tryck **År** för hela året.
 2. Tryck **PDF** (för utskrift och arkiv) eller **Excel** (för bokföring).

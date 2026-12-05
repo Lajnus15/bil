@@ -4,6 +4,7 @@ import type { Classification } from '../lib/types';
 import { ago, CLASS_LABEL, dateTime, MONTHS } from '../lib/format';
 import { lastSync, online, pendingCount, problemOps, syncing } from '../lib/store';
 import { pendingSheetOpen } from './PendingSheet';
+import { MenuButton } from './NavMenu';
 import { IconAlert, IconChevronLeft, IconGlobe, IconChevronRight, IconSync, IconWifiOff } from './icons';
 
 const SHORT: Record<Classification, string> = { unclassified: 'Ej klassificerad', business: 'Tjänst', private: 'Privat' };
@@ -74,7 +75,7 @@ export function PageHeader({ title, subtitle, back }: { title: string; subtitle?
       {/* Kompakt fält som tonas in vid scroll (titel, tillbakapil och anslutning). */}
       <div class="ph-bar">
         <div class="ph-bar-inner">
-          {back && <a class="icon-btn back-btn" href={back} aria-label="Tillbaka" tabIndex={-1}><IconChevronLeft /></a>}
+          {back ? <a class="icon-btn back-btn" href={back} aria-label="Tillbaka" tabIndex={-1}><IconChevronLeft /></a> : <MenuButton tabIndex={-1} />}
           <span class={`ph-bar-title ${back ? 'with-back' : ''}`} aria-hidden="true">{title}</span>
           <div class="ph-actions"><StatusPill /></div>
         </div>
@@ -82,7 +83,7 @@ export function PageHeader({ title, subtitle, back }: { title: string; subtitle?
       {/* Utfällt läge: rubrik och anslutning på samma rad, direkt under statusfältet. */}
       <div class="ph-view">
         <div class="ph-row">
-          {back && <a class="icon-btn back-btn" href={back} aria-label="Tillbaka"><IconChevronLeft /></a>}
+          {back ? <a class="icon-btn back-btn" href={back} aria-label="Tillbaka"><IconChevronLeft /></a> : <MenuButton />}
           <h1>{title}</h1>
           <div class="ph-actions"><StatusPill /></div>
         </div>
