@@ -202,6 +202,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
           <div class="tile"><IconSpeed size={18} /><strong>{num0(trip.avg_speed_kmh)}<small> km/h</small></strong><span>Snitt · max {num0(trip.max_speed_kmh)}</span></div>
         </div>
         {trip.gap_distance_km > 0.05 && <p class="muted small center">{km(trip.gap_distance_km)} kördes utan GPS-täckning (t.ex. tunnel) – streckat på kartan.</p>}
+        {trip.walk_m ? <p class="muted small center">Avslutad vid bilen – promenaden därifrån ({Math.round(trip.walk_m)} m) räknas inte.</p> : null}
 
         <TollCard trip={trip} />
 

@@ -39,6 +39,8 @@ export interface Trip {
   classification: Classification;
   /** Uppskattad trängselskatt för resan (kr), efter flerpassageregeln och dagsmax. */
   toll_sek?: number;
+  /** Promenad från bilen (m) som inte räknats med: resan slutar där bilen parkerades. */
+  walk_m?: number | null;
   /** Passager av betalstationer (bara i resans detaljvy). */
   tolls?: TollPassage[] | null;
   purpose: string | null;

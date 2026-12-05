@@ -201,12 +201,12 @@ class Store:
                 """UPDATE trips SET status = 'closed', end_ts = ?, end_lat = ?, end_lon = ?,
                        last_ts = ?, last_lat = ?, last_lon = ?, distance_m = ?, gap_distance_m = ?,
                        moving_s = ?, max_speed = ?, duration_s = ?, start_place_id = ?, end_place_id = ?,
-                       route_polyline = ?, closed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       route_polyline = ?, walk_m = ?, closed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
                    WHERE id = ?""",
                 (iso(ev.end_ts), ev.end_lat, ev.end_lon, iso(s.last_ts), s.last_lat, s.last_lon,
                  s.distance_m, s.gap_distance_m, s.moving_s, s.max_speed,
                  max(0.0, (ev.end_ts - s.start_ts).total_seconds()),
-                 sp["id"] if sp else None, ep["id"] if ep else None, json.dumps(route), trip_id),
+                 sp["id"] if sp else None, ep["id"] if ep else None, json.dumps(route), round(ev.walk_m) if ev.walk_m else None, trip_id),
             )
             # Förifyll från sparad plats (t.ex. kund) – användaren klassificerar själv.
             customer = ep.get("default_customer") if ep else None

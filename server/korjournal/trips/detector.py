@@ -86,7 +86,8 @@ class TripEnded:
     end_ts: datetime
     end_lat: float
     end_lon: float
-    reason: str                  # 'stopped', 'gap', 'resume_stationary'
+    reason: str                  # 'stopped', 'gap', 'resume_stationary' (+ '+walk')
+    walk_m: float = 0.0          # bortklippt promenad efter parkeringen
 
 
 Event = Union[TripStarted, PointAdded, TripEnded]
@@ -365,14 +366,16 @@ class TripDetector:
         else:
             end_ts, end_lat, end_lon = t.last_ts, t.last_lat, t.last_lon
         park = self._walk_start(end_lat, end_lon)
+        walk_m = 0.0
         if park is not None:
+            walk_m = max(0.0, t.distance_m - park[3])
             # Föraren gick från bilen med telefonen: resan slutar där bilen parkerades,
             # och promenaden ingår inte i sträckan.
             end_ts, end_lat, end_lon = park[0], park[1], park[2]
             t.distance_m, t.gap_distance_m, t.moving_s = park[3], park[4], park[5]
             t.last_ts, t.last_lat, t.last_lon = end_ts, end_lat, end_lon
             reason += "+walk"
-        ev = TripEnded(t, end_ts, end_lat, end_lon, reason)
+        ev = TripEnded(t, end_ts, end_lat, end_lon, reason, walk_m)
         self._stops = []
         self._fast_count = 0
         self._was_still = False

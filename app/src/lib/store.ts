@@ -154,7 +154,7 @@ function combineLocal(a: Trip, b: Trip): Trip {
     ...a,
     end_ts: b.end_ts, end: b.end, end_address: b.end_address, end_address_auto: b.end_address_auto,
     end_address_source: b.end_address_source, end_place: b.end_place, end_address_manual: b.end_address_manual,
-    odometer_end: b.odometer_end,
+    odometer_end: b.odometer_end, walk_m: b.walk_m,
     gps_distance_km: gps, gap_distance_km: a.gap_distance_km + b.gap_distance_km,
     distance_km: a.distance_km_override ?? gps, duration_s: dur, moving_s: (a.moving_s ?? 0) + (b.moving_s ?? 0),
     avg_speed_kmh: dur ? Math.round((gps / (dur / 3600)) * 10) / 10 : 0, max_speed_kmh: Math.max(a.max_speed_kmh, b.max_speed_kmh),
@@ -174,7 +174,7 @@ function splitLocal(a: Trip): Trip {
   if (!first || !stop) return a;
   return {
     ...a, end_ts: first.end_ts, end: { lat: stop.lat, lon: stop.lon }, end_address: stop.address, end_place: stop.place,
-    end_address_auto: stop.address, end_address_manual: null, odometer_end: null,
+    end_address_auto: stop.address, end_address_manual: null, odometer_end: null, walk_m: null,
     gps_distance_km: first.distance_km, distance_km: a.distance_km_override ?? first.distance_km,
     duration_s: secsBetween(first.start_ts, first.end_ts), parts: null, stops: null, route: null,
     route_preview: a.route_preview, gaps: null, tolls: null,

@@ -90,6 +90,10 @@ synk.
 **Tunnlar och GPS-tapp.** Tappar GPS:en kontakten under körning, till exempel i en tunnel eller ett garage, fortsätter
 resan. Sträckan utan GPS räknas fågelvägen och ritas streckad på kartan.
 
+**Promenaden från bilen.** Telefonen loggar en kort stund efter att du parkerat, och följer med om du går därifrån.
+När telefonen märker att den inte hör beaconen längre slutar resan där bilen stod, och promenaden räknas inte.
+Resans sida visar det: *Avslutad vid bilen – promenaden därifrån (142 m) räknas inte.*
+
 ## Karta över resor
 
 Överst på **Resor** väljer du **Lista** eller **Karta**. Välj period med **Idag**, **7 dagar**, **Månad**, **År**

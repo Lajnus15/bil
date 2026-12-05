@@ -230,6 +230,7 @@ def test_drive_end_from_phone_closes_trip_at_once(server):
     trips = _trips(server["client"])
     assert len(trips) == 1 and trips[0]["status"] == "closed"
     assert abs(trips[0]["distance_km"] - 3.0) < 0.1
+    assert trips[0]["walk_m"] is None          # ingen promenad borttagen
 
     # Ny körning i samma session; den gamla slutsignalen skickas igen men rör inte den nya resan.
     tr2 = Track(t=tr.t + timedelta(minutes=10), lat=tr.lat, lon=tr.lon).stand(10).drive(2000).stand(30)
@@ -299,6 +300,7 @@ def test_drive_end_after_walk_home_ends_at_car(server):
     assert abs(trips[0]["distance_km"] - 3.0) < 0.05
     detail = server["client"].get(f"/api/trips/{trips[0]['id']}").json()
     assert abs(detail["end"]["lat"] - car[0]) < 1e-4 and abs(detail["end"]["lon"] - car[1]) < 1e-4
+    assert 130 < detail["walk_m"] < 170 and trips[0]["walk_m"] == detail["walk_m"]
     # Rutten slutar också vid bilen.
     pts_out = server["client"].get(f"/api/trips/{trips[0]['id']}/points").json()
     pts_out = pts_out["points"] if isinstance(pts_out, dict) else pts_out

@@ -143,6 +143,8 @@ class Journal:
             "max_speed_kmh": round((d["max_speed"] or 0) * 3.6, 1),
             "classification": d["classification"] or "unclassified",
             "toll_sek": round(d["toll_sek"] or 0, 2),
+            # Promenad från bilen som inte räknats med (resan slutar där bilen parkerades).
+            "walk_m": d.get("walk_m"),
             "revision": d["revision"],
             "updated_at": d["updated_at"],
         }
@@ -334,7 +336,7 @@ class Journal:
         last = parts[-1]
         t = dict(primary)
         for f in ("end_ts", "end", "end_address", "end_address_auto", "end_address_source", "end_place",
-                  "end_address_manual", "odometer_end"):
+                  "end_address_manual", "odometer_end", "walk_m"):
             t[f] = last[f]
         gps = sum(p["gps_distance_km"] for p in parts)
         t["gps_distance_km"] = round(gps, 3)
