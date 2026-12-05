@@ -332,7 +332,7 @@ html.scrolled .status-scrim {
 }
 
 .day { margin-top: 18px; }
-.day-h { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: baseline; padding: 8px 4px; font-size: var(--fs-md); font-weight: 650; color: var(--text-2); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.day-h { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: baseline; padding: 8px 4px; margin-bottom: 4px; font-size: var(--fs-md); font-weight: 650; color: var(--text-2); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .day-km { color: var(--muted); font-weight: 550; font-variant-numeric: tabular-nums; }
 
 /* ---------- Verktygsrad ---------- */
