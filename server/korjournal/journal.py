@@ -222,6 +222,62 @@ class Journal:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def trip_diagnostics(self, trip_id: int) -> dict:
+        """Felsökning av hur en resa avslutades: serverns händelser runt resan, de sista punkterna
+        (även efter slutet, t.ex. promenaden) och en sammanfattning."""
+        import re
+        from datetime import timedelta
+
+        from .geo import haversine_m
+        from .trips.detector import WALK_MAX_KMH
+        t = self.conn.execute("SELECT * FROM trips WHERE id = ?", (trip_id,)).fetchone()
+        if t is None:
+            raise NotFound(f"resa {trip_id} finns inte")
+        start = parse_ts(t["start_ts"])
+        end = parse_ts(t["end_ts"] or t["last_ts"])
+        end_lat, end_lon = (t["end_lat"], t["end_lon"]) if t["end_lat"] is not None else (t["last_lat"], t["last_lon"])
+        # Händelsernas tid är när servern tog emot dem (telefonen kan ladda upp i efterhand), så fönstret
+        # räknas från resans egen slutrad om den finns, annars från resans tider.
+        mine = re.compile(rf"^resa {trip_id} \(")
+        end_row = self.conn.execute("SELECT ts FROM system_events WHERE kind = 'trip_end' AND message LIKE ? "
+                                    "ORDER BY id DESC LIMIT 1", (f"resa {trip_id} (%",)).fetchone()
+        a, b = ((parse_ts(end_row["ts"]) - timedelta(minutes=60), parse_ts(end_row["ts"]) + timedelta(minutes=60))
+                if end_row else (start - timedelta(minutes=2), end + timedelta(minutes=30)))
+        events = [dict(r) for r in self.conn.execute(
+            "SELECT ts, kind, message FROM system_events WHERE ts >= ? AND ts <= ? ORDER BY ts, id", (iso(a), iso(b)))]
+        tail = []
+        last_car = None
+        for r in self.conn.execute(
+                "SELECT ts, lat, lon, speed, hdop, after_gap FROM gps_points WHERE ts >= ? AND ts <= ? ORDER BY ts",
+                (iso(end - timedelta(minutes=10)), iso(end + timedelta(minutes=20)))):
+            kmh = round(r["speed"] * 3.6, 1) if r["speed"] is not None else None
+            ts = parse_ts(r["ts"])
+            if kmh is not None and kmh >= WALK_MAX_KMH and ts <= end:
+                last_car = r["ts"]
+            tail.append({"ts": r["ts"], "kmh": kmh, "hdop": r["hdop"], "after_gap": bool(r["after_gap"]),
+                         "from_end_m": round(haversine_m(end_lat, end_lon, r["lat"], r["lon"])) if end_lat is not None else None,
+                         "after_end": ts > end})
+        end_ev = next((e for e in events if e["kind"] == "trip_end" and mine.match(e["message"] or "")), None)
+        m = re.match(r"^resa \d+ \(([^,]+),", end_ev["message"]) if end_ev else None
+        lefts = [e for e in events if e["kind"] == "car_left" and "lämnade bilen" in (e["message"] or "")]
+        drive_ends = [e for e in events if e["kind"] == "drive_end"]
+        left_after_close = bool(end_ev and "inget besked" in end_ev["message"] and any(e["ts"] > end_ev["ts"] for e in lefts))
+        return {
+            "trip": {"id": trip_id, "status": t["status"], "start_ts": t["start_ts"], "end_ts": t["end_ts"],
+                     "distance_km": round((t["distance_m"] or 0) / 1000, 2), "walk_m": t["walk_m"]},
+            "summary": {
+                "reason": m.group(1) if m else None,
+                "end_logged_at": end_ev["ts"] if end_ev else None,
+                "left_car": lefts[-1]["message"] if lefts else None,
+                "drive_end": drive_ends[-1]["message"] if drive_ends else None,
+                "left_car_after_close": left_after_close,
+                "last_car_speed_ts": last_car,
+                "minutes_last_car_to_end": round((end - parse_ts(last_car)).total_seconds() / 60, 1) if last_car else None,
+            },
+            "events": events,
+            "tail": tail,
+        }
+
     def trip_history(self, trip_id: int) -> list[dict]:
         rows = self.conn.execute(
             "SELECT * FROM audit_log WHERE entity = 'trip' AND entity_id = ? ORDER BY id", (trip_id,)

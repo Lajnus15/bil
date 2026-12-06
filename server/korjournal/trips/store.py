@@ -220,6 +220,7 @@ class Store:
                         "INSERT OR REPLACE INTO trip_geocode (trip_id, which, address, source) VALUES (?, ?, ?, 'place')",
                         (trip_id, which, f"{place['name']}, {place['address']}"),
                     )
-            log_event(self.conn, "trip_end", f"resa {trip_id} ({ev.reason}, {s.distance_m / 1000:.1f} km)"
+            left = f", lämnade bilen {iso(ev.car_left)}" if ev.car_left else ", inget besked om att föraren lämnat bilen"
+            log_event(self.conn, "trip_end", f"resa {trip_id} ({ev.reason}, {s.distance_m / 1000:.1f} km{left})"
                       + (f", slutplats {ep['name']}" if ep else "") + (f", kund {customer}" if customer else ""))
         self.trip_id = None

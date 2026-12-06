@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Badge, Card, Empty, Field, ListRow, StatusPill } from '../components/ui';
+import { Badge, Card, Empty, Field, ListRow, StatusPill, useWide } from '../components/ui';
 import { Combo } from '../components/Combo';
+import { TripDiag } from '../components/TripDiag';
 import { RouteMap } from '../components/RouteMap';
 import { IconBriefcase, IconCheck, IconChevronLeft, IconClock, IconHistory, IconPin, IconRoute, IconSpeed, IconToll, IconUser } from '../components/icons';
 import { date, dateTime, duration, km, kr, num0, place, time } from '../lib/format';
@@ -96,6 +97,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
   const [form, setForm] = useState<Form | null>(null);
   const [reason, setReason] = useState('');
   const purposeRef = useRef<HTMLInputElement>(null);
+  const wide = useWide();
   // Senaste kund som fyllts i automatiskt från ett förvalt ärende – bara den får skrivas över av nästa val.
   const autoCustomer = useRef('');
   const autoNotes = useRef('');
@@ -340,6 +342,7 @@ export function TripDetail({ id, focus }: { id: number; focus?: string | null })
             </ol>
           )}
         </details>
+        {wide && <TripDiag tripId={trip.id} />}
       </div>
 
       <div class={`savebar ${dirty ? 'show' : ''}`}>

@@ -273,6 +273,10 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     def trip_points(trip_id: int, j: Journal = Depends(journal)):
         return j.trip_points(trip_id)
 
+    @app.get("/api/trips/{trip_id}/diagnostics", dependencies=auth)
+    def trip_diagnostics(trip_id: int, j: Journal = Depends(journal)):
+        return j.trip_diagnostics(trip_id)
+
     @app.get("/api/trips/{trip_id}/history", dependencies=auth)
     def trip_history(trip_id: int, j: Journal = Depends(journal)):
         return j.trip_history(trip_id)

@@ -1049,3 +1049,11 @@ input[type=range]:focus { box-shadow: none; }
 .preset-add { margin-top: 12px; }
 .preset-add .btn-primary { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .combo-list li.combo-add { color: var(--primary); font-weight: 600; font-size: var(--fs-md); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; margin-top: 2px; }
+
+/* ---------- Felsökning av resans slut (datorn) ---------- */
+.trip-diag .diag-sum { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 14px; font-size: var(--fs-md); }
+.trip-diag .diag-sum dt { color: var(--muted); font-weight: 600; }
+.trip-diag .diag-sum dd { margin: 0; }
+.trip-diag .diag-h { font-size: var(--fs-md); margin: 18px 0 6px; }
+.trip-diag .diag-points { max-height: 360px; overflow-y: auto; }
+.trip-diag tr.muted td { color: var(--muted); }

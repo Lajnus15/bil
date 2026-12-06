@@ -67,6 +67,9 @@ class PhoneLogger:
         self.detector = TripDetector(cfg.trip)
         self.session_key: str | None = None
         self._last_kept: datetime | None = None
+        # Senast loggade besked per session (för felsökningen): skickas med varje uppladdning.
+        self._left_seen: dict[str, datetime | None] = {}
+        self._drive_end_seen: dict[str, datetime] = {}
         self._restore(conn)
 
     def _restore(self, conn: sqlite3.Connection) -> None:
@@ -151,6 +154,12 @@ class PhoneLogger:
         # så länge den gäller; saknas den hör telefonen bilen igen.
         left = s.get("left_car")
         self.detector.car_left = _ts(left) if left is not None else None
+        key = str(s["key"])
+        if self._left_seen.get(key, None) != self.detector.car_left and (key in self._left_seen or left is not None):
+            msg = (f"lämnade bilen {iso(self.detector.car_left)}" if self.detector.car_left else "hör bilen igen")
+            with transaction(conn):
+                _log(conn, "car_left", f"telefon {self._label(conn)}: {msg} (session {row['boot_session_id']})")
+        self._left_seen[key] = self.detector.car_left
         pts = sorted((p for p in s.get("points", []) if int(p[0]) > last_seq), key=lambda p: int(p[0]))
         first_fix = last_fix = None
         for p in pts:
@@ -167,7 +176,7 @@ class PhoneLogger:
         ended = bool(s.get("end"))
         self.store.flush()
         if s.get("drive_end") is not None:
-            self._drive_end(_ts(s["drive_end"]))
+            self._drive_end(conn, key, _ts(s["drive_end"]))
         with transaction(conn):
             conn.execute("UPDATE phone_sessions SET last_seq = ?, ended = MAX(ended, ?) WHERE device_id = ? AND session_key = ?",
                          (last_seq, int(ended), self.device_id, row["session_key"]))
@@ -183,14 +192,26 @@ class PhoneLogger:
             conn.execute("UPDATE phone_devices SET state = ? WHERE device_id = ?", (self.detector.state, self.device_id))
         return last_seq
 
-    def _drive_end(self, at: datetime) -> None:
+    def _drive_end(self, conn: sqlite3.Connection, key: str, at: datetime) -> None:
         """Telefonen säger att körningen tog slut (ingen bilfart på en stund, eller telefonen har lämnat
         bilen). Avsluta resan direkt i stället för att vänta på att sessionen tar slut. Skickas med varje
         uppladdning så länge sessionen pågår, så det måste tåla upprepning: en resa som började efter
         tidpunkten, eller som fått punkter i fart efteråt, rörs inte."""
         t = self.detector.trip
-        if t is None or t.start_ts > at or (t.last_ts - at).total_seconds() > 60:
+        first = self._drive_end_seen.get(key) != at
+        self._drive_end_seen[key] = at
+
+        def note(what: str) -> None:
+            if first:
+                with transaction(conn):
+                    _log(conn, "drive_end", f"telefon {self._label(conn)}: körningen slut {iso(at)} – {what}")
+        if t is None:
+            note("ingen öppen resa")
             return
+        if t.start_ts > at or (t.last_ts - at).total_seconds() > 60:
+            note("resan har punkter senare, ignoreras")
+            return
+        note("avslutar resan")
         ev = self.detector.force_end("phone_stop")
         if ev is None:
             return

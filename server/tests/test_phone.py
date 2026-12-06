@@ -328,3 +328,47 @@ def test_parking_garage_walk_home_ends_at_garage(server):
     detail = server["client"].get(f"/api/trips/{trips[0]['id']}").json()
     assert abs(detail["end"]["lat"] - car[0]) < 1e-4 and abs(detail["end"]["lon"] - car[1]) < 1e-4
     assert 300 < detail["walk_m"] < 420
+
+
+def _walk_trip():
+    tr = Track().stand(30).drive(3000).stand(20)
+    car = (tr.lat, tr.lon)
+    tr.drive(250, kmh=5, bearing="E").stand(60)
+    return tr, car
+
+
+def test_diagnostics_shows_left_car_and_trimmed_walk(server):
+    tr, _ = _walk_trip()
+    pts = _pts(tr)
+    c = server["client"]
+    Phone(c).send("a", pts)
+    body = {"device_id": "tel-1", "sessions": [{"key": "a", "start": pts[0][1], "points": [],
+                                                 "left_car": pts[-1][1] - 90_000, "drive_end": pts[-1][1] + 1000}]}
+    assert c.post("/api/phone/points", json=body).status_code == 200
+    tid = _trips(c)[0]["id"]
+    d = c.get(f"/api/trips/{tid}/diagnostics").json()
+    assert d["summary"]["reason"] == "phone_stop+walk"
+    assert "lämnade bilen" in d["summary"]["left_car"] and "avslutar resan" in d["summary"]["drive_end"]
+    assert not d["summary"]["left_car_after_close"]
+    assert any(e["kind"] == "trip_end" and "lämnade bilen" in e["message"] for e in d["events"])
+    assert d["tail"] and any(p["after_end"] for p in d["tail"]) and d["summary"]["last_car_speed_ts"]
+
+
+def test_diagnostics_shows_word_from_phone_came_after_close(server):
+    """Resan stängdes innan telefonen märkt att föraren gått: syns i felsökningen."""
+    tr, _ = _walk_trip()
+    pts = _pts(tr)
+    c = server["client"]
+    Phone(c).send("a", pts)
+    end = {"device_id": "tel-1", "sessions": [{"key": "a", "start": pts[0][1], "points": [], "drive_end": pts[-1][1] + 1000}]}
+    assert c.post("/api/phone/points", json=end).status_code == 200
+    late = {"device_id": "tel-1", "sessions": [{"key": "a", "start": pts[0][1], "points": [],
+                                                 "left_car": pts[-1][1] - 30_000, "drive_end": pts[-1][1] + 1000}]}
+    assert c.post("/api/phone/points", json=late).status_code == 200
+    assert c.post("/api/phone/points", json=late).status_code == 200    # samma besked igen loggas inte
+    tid = _trips(c)[0]["id"]
+    d = c.get(f"/api/trips/{tid}/diagnostics").json()
+    assert d["summary"]["reason"] == "phone_stop"
+    assert d["summary"]["left_car_after_close"]
+    assert sum(1 for e in d["events"] if e["kind"] == "car_left") == 1
+    assert sum(1 for e in d["events"] if e["kind"] == "drive_end") == 1   # samma besked loggas en gång
