@@ -285,3 +285,70 @@ def test_walk_then_drive_away_is_one_more_trip_from_car():
     _, ev = run(tr.fixes)
     # Promenaderna startar ingen egen resa.
     assert len(starts(ev)) == 2 and len(ends(ev)) == 2
+
+
+def _ended(tr, left):
+    det = TripDetector(TripConfig())
+    det.car_left = left
+    _, ev = run(tr.fixes, det)
+    assert len(ends(ev)) == 1
+    return ends(ev)[0]
+
+
+def test_walk_from_parking_garage_without_stop_fix():
+    """P-hus: GPS:en tappas när bilen kör in, och ute igen går föraren direkt (inget stopp med fix).
+    Resan slutar där GPS:en tappades, inte vid lägenheten."""
+    tr = Track().stand(30).drive(3000, kmh=50).drive(60, kmh=15)
+    car = (tr.lat, tr.lon)
+    tr.gap(60, meters=40, bearing="E").drive(300, kmh=5, bearing="E")
+    left = tr.t - timedelta(seconds=120)
+    tr.stand(400)
+    end = _ended(tr, left)
+    assert abs(end.end_lat - car[0]) < 1e-6 and abs(end.end_lon - car[1]) < 1e-6
+    assert abs(end.stats.distance_m - 3060) < 30
+    assert 300 < end.walk_m < 400 and end.reason == "stopped+walk"
+
+
+def test_walk_without_any_stop_ends_at_last_car_speed():
+    """Bilen bromsar in och föraren går direkt – ingen fix under stoppgränsen hinner komma."""
+    tr = Track().stand(30).drive(3000, kmh=50).drive(30, kmh=12)
+    car = (tr.lat, tr.lon)
+    tr.drive(250, kmh=5, bearing="E")
+    left = tr.t - timedelta(seconds=60)
+    tr.stand(400)
+    end = _ended(tr, left)
+    assert abs(end.end_lat - car[0]) < 1e-6 and abs(end.end_lon - car[1]) < 1e-6
+    assert abs(end.stats.distance_m - 3030) < 30 and end.reason == "stopped+walk"
+
+
+def test_walk_home_with_indoor_jitter_is_cut():
+    """400 m promenad och sedan GPS-brus inne i lägenheten: brusets sträcka stoppar inte avkortningen."""
+    tr = Track().stand(30).drive(3000, kmh=50).stand(20)
+    car = (tr.lat, tr.lon)
+    tr.drive(400, kmh=5, bearing="E")
+    left = tr.t - timedelta(seconds=200)
+    for _ in range(8):
+        tr.stand(30, jitter_m=15).drive(40, kmh=4, bearing="E").drive(40, kmh=4, bearing="W")
+    tr.stand(400)
+    end = _ended(tr, left)
+    assert abs(end.end_lat - car[0]) < 1e-6 and abs(end.end_lon - car[1]) < 1e-6
+    assert abs(end.stats.distance_m - 3000) < 30
+
+
+def test_too_long_walk_is_not_cut_and_says_why():
+    tr = Track().stand(30).drive(3000, kmh=50).stand(20).drive(1200, kmh=5, bearing="E")
+    left = tr.t - timedelta(seconds=600)
+    tr.stand(400)
+    end = _ended(tr, left)
+    assert end.reason == "stopped+walk-skipped:far"
+    assert abs(end.stats.distance_m - 4200) < 50
+
+
+def test_bluetooth_flake_while_driving_is_not_cut():
+    """Telefonen tappade beaconen en stund under körningen men satt kvar i bilen."""
+    tr = Track().stand(30).drive(3000, kmh=50)
+    left = tr.t - timedelta(seconds=20)
+    tr.drive(400, kmh=40).stand(400)
+    end = _ended(tr, left)
+    assert end.reason == "stopped+walk-skipped:drove-after-left"
+    assert abs(end.stats.distance_m - 3400) < 40

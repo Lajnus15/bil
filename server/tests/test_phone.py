@@ -307,3 +307,24 @@ def test_drive_end_after_walk_home_ends_at_car(server):
     last = pts_out[-1]
     lat, lon = (last["lat"], last["lon"]) if isinstance(last, dict) else (last[0], last[1])
     assert abs(lat - car[0]) < 1e-4 and abs(lon - car[1]) < 1e-4
+
+
+def test_parking_garage_walk_home_ends_at_garage(server):
+    """P-hus en bit från lägenheten: GPS:en tappas vid inkörningen och föraren går sedan hem (300 m)
+    utan att något stopp registrerats. Resan slutar vid p-huset."""
+    tr = Track().stand(30).drive(3000).drive(60, kmh=15)
+    car = (tr.lat, tr.lon)
+    tr.gap(60, meters=40, bearing="E").drive(300, kmh=5, bearing="E").stand(60)
+    pts = _pts(tr)
+    ph = Phone(server["client"])
+    ph.send("a", pts)
+    left = pts[-1][1] - 120_000
+    body = {"device_id": "tel-1", "sessions": [{"key": "a", "start": pts[0][1], "points": [],
+                                                 "left_car": left, "drive_end": pts[-1][1] + 1000}]}
+    assert server["client"].post("/api/phone/points", json=body).status_code == 200
+    trips = _trips(server["client"])
+    assert len(trips) == 1 and trips[0]["status"] == "closed"
+    assert abs(trips[0]["distance_km"] - 3.06) < 0.05
+    detail = server["client"].get(f"/api/trips/{trips[0]['id']}").json()
+    assert abs(detail["end"]["lat"] - car[0]) < 1e-4 and abs(detail["end"]["lon"] - car[1]) < 1e-4
+    assert 300 < detail["walk_m"] < 420

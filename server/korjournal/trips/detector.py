@@ -31,12 +31,13 @@ from ..geo import haversine_m
 KMH = 1 / 3.6
 # Promenad från bilen: telefonen loggar tills den märker att beaconen i bilen är borta, och följer
 # under tiden med föraren. Resan kortas bara av när telefonen säger att den lämnat bilen (car_left),
-# aldrig av farten ensam – en bilkö i gångfart ser likadan ut.
+# aldrig av farten ensam – en bilkö i gångfart ser likadan ut. Var bilen parkerades: sista stoppet,
+# annars punkten före ett GPS-bortfall (p-hus/garage), annars sista punkten i bilfart.
 # Fart över detta två fixar i rad är bilkörning (stoppen före glöms).
 WALK_MAX_KMH = 9.0
 # Kortare förflyttning än så efter stoppet bryr vi oss inte om; längre än så är ingen promenad.
 WALK_MIN_M = 10.0
-WALK_MAX_M = 500.0
+WALK_MAX_M = 800.0
 MAX_STOPS = 50
 
 
@@ -122,6 +123,11 @@ class TripDetector:
         # Stopp sedan senaste bilfarten: (tid, lat, lon, sträcka, bortfallssträcka, körtid) där farten
         # gick under stoppgränsen. Nollställs när bilen kör igen.
         self._stops: list[tuple] = []
+        # Sista punkten i bilfart, och punkten före ett GPS-bortfall efter den (bilen körde in i ett
+        # p-hus/garage) – samma form som stoppen. Används när inget stopp hann registreras.
+        self._last_car: tuple | None = None
+        self._gap_park: tuple | None = None
+        self._last_drive_ts: datetime | None = None     # senaste gången bilfart två fixar i rad
         self._fast_count = 0
         self._was_still = False
         # När telefonen märkte att den lämnat bilen (beaconen hördes inte längre), annars None.
@@ -296,6 +302,11 @@ class TripDetector:
         assert self.trip is not None
         if prev is None:
             prev = Fix(self.trip.last_ts, self.trip.last_lat, self.trip.last_lon, speed=0.0)
+        if fix.after_gap and self._last_car is not None and not self._stops and self._gap_park is None:
+            # GPS:en tappades efter bilfarten utan att bilen hunnit stå still med fix (t.ex. inkörning i
+            # p-hus): bilen parkerades troligen där sista punkten före bortfallet togs.
+            t = self.trip
+            self._gap_park = (prev.ts, prev.lat, prev.lon, t.distance_m, t.gap_distance_m, t.moving_s)
         self._accumulate(fix, prev, gap)
         events: list[Event] = [PointAdded(fix, self.trip)]
         speed = self._speed(fix, prev)
@@ -331,6 +342,9 @@ class TripDetector:
             self._fast_count += 1
             if self._fast_count >= 2:
                 self._stops = []
+                self._gap_park = None
+                self._last_drive_ts = fix.ts
+            self._last_car = (fix.ts, fix.lat, fix.lon, t.distance_m, t.gap_distance_m, t.moving_s)
             self._was_still = False
             return
         self._fast_count = 0
@@ -340,23 +354,36 @@ class TripDetector:
             del self._stops[:-MAX_STOPS]
         self._was_still = still
 
-    def _walk_start(self, end_lat: float, end_lon: float) -> tuple | None:
-        """Där föraren lämnade bilen, om telefonen sagt att den gjort det: det sista stoppet innan
-        telefonen slutade höra beaconen. Föraren satt i bilen när den stannade, så det stoppet ligger
-        alltid före; ett senare stopp kan bara vara en paus under promenaden. Därför kortas resan
-        aldrig av mitt i en körning, bara (som mest) lite för lite."""
+    def _walk_start(self, end_lat: float, end_lon: float) -> tuple[tuple | None, str]:
+        """Där föraren lämnade bilen, om telefonen sagt att den gjort det, och annars varför inte.
+
+        Bilen parkerades (i den ordningen):
+        1. där GPS:en tappades efter bilfarten utan att bilen stått still med fix (p-hus/garage),
+        2. vid det sista stoppet innan telefonen slutade höra beaconen – föraren satt i bilen när den
+           stannade, så det stoppet ligger alltid före; ett senare stopp kan bara vara en paus under promenaden,
+        3. vid sista punkten i bilfart (föraren gick direkt utan att något stopp registrerades).
+        Alla ligger efter sista bilfarten, så resan kortas aldrig av mitt i en körning."""
         t = self.trip
         left = self.car_left
         if left is None or t is None or left <= t.start_ts:
-            return None
+            return None, ""
+        if self._last_drive_ts is not None and self._last_drive_ts > left:
+            return None, "drove-after-left"     # glapp i Bluetooth: telefonen satt kvar i bilen
         before = [s for s in self._stops if s[0] <= left]
-        if not before:
-            return None
-        park = before[-1]
-        walked = t.distance_m - park[3]
-        if not WALK_MIN_M <= haversine_m(park[1], park[2], end_lat, end_lon) <= WALK_MAX_M or walked > WALK_MAX_M * 1.5:
-            return None
-        return park
+        if self._gap_park is not None and self._gap_park[0] <= left:
+            park = self._gap_park
+        elif before:
+            park = before[-1]
+        elif self._last_car is not None and self._last_car[0] <= left:
+            park = self._last_car
+        else:
+            return None, "no-park"
+        d = haversine_m(park[1], park[2], end_lat, end_lon)
+        if d < WALK_MIN_M:
+            return None, "near"
+        if d > WALK_MAX_M:
+            return None, "far"
+        return park, ""
 
     def _end_trip(self, reason: str) -> TripEnded:
         t = self.trip
@@ -365,7 +392,9 @@ class TripDetector:
             end_ts, (end_lat, end_lon) = self._stop_since, self._stop_pos
         else:
             end_ts, end_lat, end_lon = t.last_ts, t.last_lat, t.last_lon
-        park = self._walk_start(end_lat, end_lon)
+        park, why = self._walk_start(end_lat, end_lon)
+        if why:
+            reason += f"+walk-skipped:{why}"
         walk_m = 0.0
         if park is not None:
             walk_m = max(0.0, t.distance_m - park[3])
@@ -377,6 +406,9 @@ class TripDetector:
             reason += "+walk"
         ev = TripEnded(t, end_ts, end_lat, end_lon, reason, walk_m)
         self._stops = []
+        self._last_car = None
+        self._gap_park = None
+        self._last_drive_ts = None
         self._fast_count = 0
         self._was_still = False
         self.car_left = None
